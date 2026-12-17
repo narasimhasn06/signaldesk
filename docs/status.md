@@ -6,8 +6,8 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 | Day | Topic | Status |
 | --- | --- | --- |
-| 1 | Repo, skeleton and CI | 🟡 In progress — run script all green (40/40 tests); screen checks + first push next |
-| 2 | Accounts and sandboxes | ⚪ Not started |
+| 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
+| 2 | Accounts and sandboxes | 🟡 Next — guide to be written |
 | 3 | News radar (ingestion) | ⚪ |
 | 4 | Topic scoring and topic cards | ⚪ |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
@@ -21,10 +21,18 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Open items carried between days
 
+- Save `N8N_ENCRYPTION_KEY` and seed passwords in the password manager
 - HeyGen plan not bought yet (needed on Day 2)
 - New Instagram professional account not created yet (needed on Day 2)
 
 ## Log
+
+### 17 Dec 2026 (19:45 IST) — Day 1 validated
+
+- Screen checks passed, including the demo viewer (Viewer badge, Dhruvika + Kodu Labs only) after quoting the `#` password in `.env`.
+- GitHub: `d080cdd` → `5260e97` (Dependabot SDK 11 PR merged by mistake) → `4347aaa` (Dependabot rule) → `1f964b7` (Dockerfile back to .NET 10 SDK). CI #6 green. PR #1 (aspnet 11) closed.
+- Step 18 repo settings reported done. Still to confirm: `N8N_ENCRYPTION_KEY` and seed passwords in the password manager.
+- Full status note in `day-guides/day-01.md`. Next: Day 2 (accounts and sandboxes) — ask for the Day 2 guide.
 
 ### 17 Dec 2026 (19:00 IST) — Day 1 run script all green
 

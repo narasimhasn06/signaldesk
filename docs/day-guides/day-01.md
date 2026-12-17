@@ -374,14 +374,26 @@ Say **"validate Day 1"**. Claude checks the list below with you, ticks it here a
 
 ## Validate Day 1
 
-- [ ] Stack runs locally — `/health` 200, web on 5176, Mailpit (8028) and n8n (5682) reachable; n8n owner account created
-- [ ] Sign in as the owner and switch between the three workspaces
-- [ ] Brand profile saves and reloads; Viewer sees it read-only; Editor can save
-- [ ] Wrong sign-ins hit 429; demo viewer cannot see the Narasimha SN workspace
-- [ ] Tests pass locally (40 expected; count noted: ___)
-- [ ] First commit pushed; CI green on GitHub (api, web, stack, secrets) — commit id: ___, CI run #: ___
-- [ ] Repo security toggles on (Dependabot alerts + updates, Secret Protection, push protection), About box filled, ruleset `main-safety` active
-- [ ] `N8N_ENCRYPTION_KEY` and seed passwords saved in the password manager
+**Validated 17 Dec 2026, 19:45 IST.**
+
+- [x] Stack runs locally — `/health` 200, web on 5176, Mailpit (8028) and n8n (5682) reachable; n8n owner account created
+- [x] Sign in as the owner and switch between the three workspaces
+- [x] Brand profile saves and reloads; Viewer sees it read-only; Editor can save
+- [x] Wrong sign-ins hit 429; demo viewer sees only Dhruvika AI Advisory and Kodu Labs (never Narasimha SN)
+- [x] Tests pass locally (40/40)
+- [x] First commit `d080cdd` pushed; CI green on GitHub (api, web, stack, secrets) — CI #1, and #6 on `1f964b7`
+- [x] Repo security toggles, About box and `main-safety` ruleset (reported done)
+- [ ] `N8N_ENCRYPTION_KEY` and seed passwords saved in the password manager — confirm when done
+
+### Day 1 status note
+
+- **Commits:** `d080cdd` Day 1 skeleton → `5260e97` (Dependabot PR #2, SDK 11, merged by mistake) → `4347aaa` Dependabot rule + `.env` quoting note → `1f964b7` Dockerfile back to the .NET 10 SDK. CI #6 green.
+- **What was built:** Core / Infrastructure / Api / Worker / Tests (40 tests), migration `Day1Workspaces`, three seeded workspaces and four users, brand-profile screen, activity log, test email, rate limits, security headers, Docker Compose (db 5436, api 8092, Mailpit 8028/1028, n8n 5682), CI with four jobs, Dependabot, gitleaks.
+- **Issues met and fixed:**
+  - Windows **Smart App Control** blocked locally built DLLs (0x800711C7) → turned off on this laptop.
+  - Demo password contained `#`; Vite's `.env` reader cut it there → quote such values with single quotes (`.env.example` now says so; the run script strips the quotes).
+  - Dependabot proposed `dotnet/sdk` and `dotnet/aspnet` 11.0 → the aspnet one broke the stack job (a .NET 10 app can't run on the 11 runtime). PR #1 closed, PR #2 merged then reverted; `dependabot.yml` now ignores major/minor bumps of the .NET images and groups them.
+- **Rule from now on:** close, don't merge, any Dependabot PR that moves .NET from 10 to 11.
 
 ## Troubleshooting
 
