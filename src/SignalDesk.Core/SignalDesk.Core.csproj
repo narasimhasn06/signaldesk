@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain types and pure rules. No package references, so it stays easy to test. -->
+</Project>

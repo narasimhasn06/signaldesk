@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SignalDesk.Core/SignalDesk.Core.csproj" />
+    <Project Path="src/SignalDesk.Infrastructure/SignalDesk.Infrastructure.csproj" />
+    <Project Path="src/SignalDesk.Api/SignalDesk.Api.csproj" />
+    <Project Path="src/SignalDesk.Worker/SignalDesk.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SignalDesk.Tests/SignalDesk.Tests.csproj" />
+  </Folder>
+</Solution>

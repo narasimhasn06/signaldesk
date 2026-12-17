@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <UserSecretsId>3f0e9a6c-1b7d-4f2e-8c35-0b9d7a4e6c21</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalDesk.Core\SignalDesk.Core.csproj" />
+    <ProjectReference Include="..\SignalDesk.Infrastructure\SignalDesk.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

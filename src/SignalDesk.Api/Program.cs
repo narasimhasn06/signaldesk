@@ -1,0 +1,60 @@
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Serilog.Events;
+using SignalDesk.Api;
+using SignalDesk.Api.Auth;
+using SignalDesk.Api.Endpoints;
+using SignalDesk.Infrastructure;
+using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Seed;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSerilog(log => log
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Service", "api")
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}"));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
+builder.Services.AddSignalDeskAuth(builder.Configuration);
+builder.Services.AddSignalDeskRateLimits(builder.Configuration);
+builder.Services.AddSignalDeskErrors();
+
+var app = builder.Build();
+
+app.UseCorrelationId();
+app.UseSecurityHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+app.UseSerilogRequestLogging();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Liveness: the process is up. Readiness: the database answers too.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health/ready", async (SignalDeskDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ready" })
+        : Results.Problem("Database is not reachable.", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
+
+app.MapAuthEndpoints();
+app.MapWorkspaceEndpoints();
+
+// Locally (Docker) the API applies migrations and seeds the demo data on start. Tests do this themselves.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>().Database.MigrateAsync();
+    if (app.Configuration.GetValue<bool>("Seed:DemoData"))
+        await scope.ServiceProvider.GetRequiredService<DemoSeeder>().RunAsync();
+}
+
+app.Run();
+
+public partial class Program;

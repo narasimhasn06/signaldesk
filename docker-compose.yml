@@ -1,0 +1,59 @@
+name: signaldesk
+
+# Ports sit beside GrowthDesk (5434/8090/5680/8026) and ClaimsDesk, all bound to this computer only.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: signaldesk
+      POSTGRES_USER: signaldesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: ["127.0.0.1:5436:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signaldesk -d signaldesk"]
+      interval: 5s
+      retries: 12
+
+  api:
+    build: { context: ., dockerfile: src/SignalDesk.Api/Dockerfile }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=db;Database=signaldesk;Username=signaldesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env}
+      Database__MigrateOnStartup: "true"
+      Seed__DemoData: "true"
+      Seed__OwnerPassword: ${SEED_OWNER_PASSWORD:?set SEED_OWNER_PASSWORD in .env}
+      Seed__EditorPassword: ${SEED_EDITOR_PASSWORD:-}
+      Seed__ViewerPassword: ${SEED_VIEWER_PASSWORD:-}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__From: ${EMAIL_FROM:-Echo <echo@signaldesk.test>}
+      RateLimits__LoginPerMinute: ${LOGIN_LIMIT_PER_MINUTE:-5}
+      RateLimits__RequestsPerMinute: ${REQUEST_LIMIT_PER_MINUTE:-120}
+    ports: ["127.0.0.1:8092:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  mailpit:                        # every email the app sends; read them at http://localhost:8028
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8028:8025", "127.0.0.1:1028:1025"]
+
+  n8n:                            # Echo's shift triggers from Day 3; editor at http://localhost:5682
+    image: docker.n8n.io/n8nio/n8n:latest
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}   # encrypts saved credentials: keep it safe
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+      N8N_SECURE_COOKIE: "false"  # plain http on localhost only
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      WEBHOOK_URL: http://localhost:5682/
+    ports: ["127.0.0.1:5682:5678"]
+    volumes: [n8ndata:/home/node/.n8n]
+
+volumes:
+  pgdata: {}
+  n8ndata: {}

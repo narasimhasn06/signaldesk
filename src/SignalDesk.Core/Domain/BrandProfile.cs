@@ -1,0 +1,24 @@
+namespace SignalDesk.Core.Domain;
+
+/// <summary>How a workspace sounds: Echo writes every draft from this.</summary>
+public sealed class BrandProfile
+{
+    public Guid WorkspaceId { get; set; }
+    public Workspace? Workspace { get; set; }
+
+    public string Voice { get; set; } = "";
+    public string Audience { get; set; } = "";
+    /// <summary>0 = casual, 100 = formal.</summary>
+    public int ToneFormal { get; set; } = 50;
+    /// <summary>0 = plain, 100 = technical.</summary>
+    public int ToneTechnical { get; set; } = 50;
+    /// <summary>0 = neutral, 100 = opinionated.</summary>
+    public int ToneOpinion { get; set; } = 50;
+    public List<string> BannedWords { get; set; } = [];
+    public List<string> DefaultHashtags { get; set; } = [];
+    /// <summary>Language codes: en, kn, hi.</summary>
+    public List<string> Languages { get; set; } = ["en"];
+
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public Guid? UpdatedBy { get; set; }
+}

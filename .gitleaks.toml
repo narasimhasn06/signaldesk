@@ -1,0 +1,15 @@
+# Secret scanning with gitleaks: default rules, plus values that are fake on purpose.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "CI-only and test-only values, not real secrets"
+regexes = [
+  '''ci-only-password''',
+  '''Ci-Only-Seed-Passw0rd!''',
+  '''test-only-signing-key[-\w!]*''',
+  '''Test-Password-123!''',
+]
+paths = [
+  '''(^|/)\.env\.example$''',
+]

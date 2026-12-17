@@ -1,0 +1,24 @@
+namespace SignalDesk.Core.Domain;
+
+/// <summary>Everything a person or Echo does, for the audit trail and (later) Echo's shift log.</summary>
+public sealed class ActivityLogEntry
+{
+    public long Id { get; set; }
+    /// <summary>Null for actions outside a workspace, such as signing in.</summary>
+    public Guid? WorkspaceId { get; set; }
+    /// <summary>A user id, "echo", or "anonymous".</summary>
+    public required string Actor { get; set; }
+    public required string Action { get; set; }
+    /// <summary>JSON object with extra detail.</summary>
+    public string Details { get; set; } = "{}";
+    public string? RequestId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class ActivityActions
+{
+    public const string LoginSucceeded = "auth.login";
+    public const string LoginFailed = "auth.login_failed";
+    public const string BrandProfileSaved = "brand_profile.saved";
+    public const string TestEmailSent = "email.test_sent";
+}

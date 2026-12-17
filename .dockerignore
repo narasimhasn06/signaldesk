@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+.git/
+.github/
+.env
+.env.*
+web/
+docs/
+scripts/
+tests/
+logs/
+.claude-outputs/

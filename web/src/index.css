@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* SignalDesk "Signal" design tokens: warm paper, ink text, one teal accent, amber for Echo.
+   Light and dark use the same token names, so components never branch on theme. */
+:root {
+  --paper: #f6f5f2;  --surface: #ffffff;  --sunken: #ecebe6;
+  --ink: #1a1c1e;    --muted: #5d6166;    --line: #dcdad3;
+  --brand: #0f766e;  --brand-hover: #0b5f58;  --on-brand: #ffffff;  --brand-soft: #d5efec;
+  --echo: #b45309;   --echo-soft: #fdecd3;
+  --ok: #1f7a4d;     --ok-soft: #dcf1e4;
+  --warn: #9a5b06;   --warn-soft: #fbecd2;
+  --bad: #b3372f;    --bad-soft: #f9dedb;
+  --info: #1f6f9a;   --info-soft: #d8ecf6;
+}
+.dark {
+  --paper: #101214;  --surface: #181b1e;  --sunken: #202428;
+  --ink: #e9eaeb;    --muted: #9ca2a8;    --line: #2c3136;
+  --brand: #2dd4bf;  --brand-hover: #5eead4;  --on-brand: #042f2e;  --brand-soft: #123532;
+  --echo: #fbbf24;   --echo-soft: #3a2a0c;
+  --ok: #5cc88d;     --ok-soft: #163224;
+  --warn: #e8b152;   --warn-soft: #372911;
+  --bad: #f08a82;    --bad-soft: #3a1c1a;
+  --info: #6fc0e8;   --info-soft: #13293a;
+}
+
+@theme inline {
+  --color-paper: var(--paper);   --color-surface: var(--surface);  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);       --color-muted: var(--muted);      --color-line: var(--line);
+  --color-brand: var(--brand);   --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);  --color-brand-soft: var(--brand-soft);
+  --color-echo: var(--echo);     --color-echo-soft: var(--echo-soft);
+  --color-ok: var(--ok);   --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);    --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);  --color-info-soft: var(--info-soft);
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --text-page: 1.625rem;  --text-page--line-height: 2rem;
+  --text-label: 0.75rem;  --text-label--line-height: 1rem;
+  --radius-card: 1rem;
+}
+
+body { background: var(--paper); color: var(--ink); font-family: var(--font-sans); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+input[type="range"] { accent-color: var(--brand); }
+
+@keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+.skeleton {
+  border-radius: 0.5rem;
+  background: linear-gradient(90deg, var(--sunken) 25%, var(--line) 50%, var(--sunken) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none } }

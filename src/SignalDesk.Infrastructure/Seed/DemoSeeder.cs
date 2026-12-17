@@ -1,0 +1,119 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SignalDesk.Core.Domain;
+using SignalDesk.Infrastructure.Persistence;
+
+namespace SignalDesk.Infrastructure.Seed;
+
+/// <summary>
+/// Creates the three workspaces, their brand profiles and the four users. Safe to run on every start:
+/// existing workspaces and brand profiles are left as they are (so edits survive a restart); a user's
+/// password is updated only when the seed password in .env no longer matches it.
+/// </summary>
+public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> hasher, IOptions<SeedOptions> options,
+    ILogger<DemoSeeder> log, TimeProvider clock)
+{
+    public const string OwnerEmail = "owner@signaldesk.test";
+    public const string EditorEmail = "editor@signaldesk.test";
+    public const string ViewerEmail = "viewer@kodulabs.test";
+    public const string DemoEmail = "demo@signaldesk.test";
+
+    public const string Dhruvika = "dhruvika";
+    public const string NarasimhaSn = "narasimha-sn";
+    public const string KoduLabs = "kodu-labs";
+
+    private sealed record WorkspaceSeed(string Slug, string Name, WorkspaceKind Kind, PermissionLevel Level, BrandProfile Profile);
+    private sealed record UserSeed(string Email, string Name, bool IsDemo, string Password, (string Slug, Role Role)[] Memberships);
+
+    public async Task RunAsync(CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var o = options.Value;
+
+        foreach (var w in Workspaces())
+        {
+            if (await db.Workspaces.AnyAsync(x => x.Slug == w.Slug, ct)) continue;
+            var workspace = new Workspace { Slug = w.Slug, Name = w.Name, Kind = w.Kind, PermissionLevel = w.Level, CreatedAt = now };
+            w.Profile.UpdatedAt = now;
+            workspace.BrandProfile = w.Profile;
+            db.Workspaces.Add(workspace);
+            log.LogInformation("Seeded workspace {Slug}", w.Slug);
+        }
+        await db.SaveChangesAsync(ct);
+
+        var bySlug = await db.Workspaces.ToDictionaryAsync(w => w.Slug, w => w.Id, ct);
+        UserSeed[] users =
+        [
+            new(OwnerEmail, "Narasimha Murthy SN", false, o.OwnerPassword,
+                [(Dhruvika, Role.Owner), (NarasimhaSn, Role.Owner), (KoduLabs, Role.Owner)]),
+            new(EditorEmail, "Riya (Editor)", false, o.EditorPassword, [(Dhruvika, Role.Editor)]),
+            new(ViewerEmail, "Kiran (Viewer)", false, o.ViewerPassword, [(KoduLabs, Role.Viewer)]),
+            // The public demo login: fictional workspaces only, never the real one.
+            new(DemoEmail, "Demo Viewer", true, o.DemoPassword, [(Dhruvika, Role.Viewer), (KoduLabs, Role.Viewer)]),
+        ];
+
+        foreach (var u in users)
+        {
+            if (string.IsNullOrWhiteSpace(u.Password))
+            {
+                log.LogWarning("No seed password set for {Email}; user skipped. Set it in .env.", u.Email);
+                continue;
+            }
+
+            var user = await db.Users.Include(x => x.Memberships).SingleOrDefaultAsync(x => x.Email == u.Email, ct);
+            if (user is null)
+            {
+                user = new AppUser { Email = u.Email, DisplayName = u.Name, IsDemo = u.IsDemo, CreatedAt = now };
+                user.PasswordHash = hasher.HashPassword(user, u.Password);
+                db.Users.Add(user);
+                log.LogInformation("Seeded user {Email}", u.Email);
+            }
+            else if (hasher.VerifyHashedPassword(user, user.PasswordHash, u.Password) == PasswordVerificationResult.Failed)
+            {
+                user.PasswordHash = hasher.HashPassword(user, u.Password);
+                log.LogInformation("Seed password changed for {Email}; hash updated", u.Email);
+            }
+
+            foreach (var (slug, role) in u.Memberships)
+            {
+                var workspaceId = bySlug[slug];
+                if (user.Memberships.Any(m => m.WorkspaceId == workspaceId)) continue;
+                user.Memberships.Add(new WorkspaceMember { WorkspaceId = workspaceId, UserId = user.Id, Role = role, CreatedAt = now });
+            }
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static WorkspaceSeed[] Workspaces() =>
+    [
+        new(Dhruvika, "Dhruvika AI Advisory", WorkspaceKind.Fictional, PermissionLevel.L2, new BrandProfile
+        {
+            Voice = "Clear, practical, slightly opinionated. Explains what changed and what a small business should do about it.",
+            Audience = "SMB founders in India adopting AI",
+            ToneFormal = 40, ToneTechnical = 50, ToneOpinion = 65,
+            BannedWords = ["revolutionary", "game-changer", "unleash"],
+            DefaultHashtags = ["#AI", "#AIforBusiness", "#SMB"],
+            Languages = ["en"],
+        }),
+        new(NarasimhaSn, "Narasimha SN", WorkspaceKind.Real, PermissionLevel.L2, new BrandProfile
+        {
+            Voice = "Hands-on builder explaining what changed in AI and how to use it in real automations.",
+            Audience = "Founders and developers automating with AI",
+            ToneFormal = 35, ToneTechnical = 75, ToneOpinion = 55,
+            BannedWords = ["revolutionary", "mind-blowing"],
+            DefaultHashtags = ["#AIAutomation", "#n8n", "#dotnet"],
+            Languages = ["en"],
+        }),
+        new(KoduLabs, "Kodu Labs", WorkspaceKind.Fictional, PermissionLevel.L1, new BrandProfile
+        {
+            Voice = "Developer-to-developer, code first, no hype.",
+            Audience = "Indian developers building with AI tools",
+            ToneFormal = 20, ToneTechnical = 90, ToneOpinion = 50,
+            BannedWords = ["synergy"],
+            DefaultHashtags = ["#DevTools", "#AIcoding"],
+            Languages = ["en", "kn", "hi"],
+        }),
+    ];
+}

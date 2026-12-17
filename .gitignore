@@ -1,0 +1,38 @@
+# Secrets — never committed
+.env
+.env.*
+!.env.example
+*.local.txt
+deploy/secrets*
+
+# .NET
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.rsuser
+.vs/
+TestResults/
+[Tt]est[Rr]esult*/
+*.binlog
+artifacts/
+
+# Node / web
+node_modules/
+web/dist/
+web/playwright-report/
+web/test-results/
+*.tsbuildinfo
+
+# Logs and editors
+logs/
+*.log
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Hand-over files Claude drops into the folder (archives it unpacks)
+.claude-outputs/
