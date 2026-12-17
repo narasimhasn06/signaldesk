@@ -30,7 +30,15 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The API targets .NET 10, so the SDK and runtime images must stay on 10.0 together.
+  # Patch updates come through the 10.0 tag itself; a move to .NET 11 is a deliberate upgrade, not a bot PR.
   - package-ecosystem: docker
     directory: "/src/SignalDesk.Api"
     schedule:
       interval: weekly
+    groups:
+      dotnet-images:
+        patterns: ["dotnet/*"]
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
