@@ -279,17 +279,26 @@ Say **"validate Day 2"**. Claude goes through the list below with you, ticks it 
 
 ## Validate Day 2
 
-- [ ] Gemini grounded test call returns sources
-- [ ] 3–4 base clips recorded and saved in `.local\base-clips\`
-- [ ] Voice clone `Narasimha (SignalDesk)` made; Dhruvika and Kodu Labs voices chosen; three voice ids noted
-- [ ] Lip-sync test plays (your voice, lips in sync); credits per test noted
-- [ ] Telegram hello message received
-- [ ] LinkedIn, Google and Meta (Instagram) apps created with their redirect URLs set
-- [ ] Instagram professional account's IG user id noted
-- [ ] R2 test upload readable at its public URL
-- [ ] `/api/integrations/status` shows all seven services configured
-- [ ] Tests pass (47), CI green, no secrets in git (gitleaks green)
-- [ ] New keys saved in the password manager (plus the Day 1 carry-over: `N8N_ENCRYPTION_KEY` and seed passwords)
+_Validated 21 Dec 2026 (20:05 IST)._
+
+- [x] Gemini grounded test call returns sources — `gemini-3.5-flash-lite`, 3–4 sources
+- [x] Base clips recorded and saved in `.local\base-clips\` — 9 originals at 1080×1920; use 01/02/03 (blue) and 07 (white), 06/08 after trimming
+- [x] Voice clone `Narasimha (SignalDesk) v3` made; presenter voices chosen (Raju for Dhruvika; Viraj Hindi + Sushant R Kannada for Kodu Labs); four voice ids noted
+- [x] Lip-sync test plays (your voice, lips in sync); 4,172 credits for a 15 s clip noted → hybrid Shorts on Starter
+- [x] Telegram hello message received (@signaldesk_echo_bot)
+- [x] LinkedIn, Google and Meta (Instagram) apps created with their redirect URLs set
+- [x] Instagram account's IG user id noted (17841410735826409); publishing allowed
+- [x] R2 test upload readable at its public URL
+- [x] `/api/integrations/status` shows all seven services configured
+- [x] Tests pass (48), CI #10 green, no secrets in git (gitleaks green after the false-positive fix)
+- [x] New keys saved in the browser password manager (15 entries, incl. `N8N_ENCRYPTION_KEY` and seed passwords); import CSV deleted
+
+### Day 2 status note
+
+- **Done:** all seven outside services work end to end; Day 2 code (typed settings, `/api/integrations/status`, check script) built first time; 48/48 tests; CI green on `3fdde85`.
+- **Changed from the plan:** HeyGen → ElevenLabs voice clone + Eleven Lipsync; Gemini 2.5 models closed to new keys → `gemini-3.5-flash-lite` with prepay billing (₹1,000, auto-reload off); Instagram-login route closed to new apps → **Unified login** with a never-expiring system-user token (`INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_USER_ID`), business portfolio Narasimhasn; YouTube project owned by narasimha.automation@outlook.com (the channel owner).
+- **Decided:** hybrid Shorts (face for hook + close only, ~5,000 credits each) on the ElevenLabs Starter plan.
+- **Carried forward:** YouTube API audit decision before Day 9 (uploads stay private until audited; Testing-mode refresh tokens expire after 7 days); add the deployed LinkedIn/YouTube redirect URLs on Day 10; optional Google budget alert.
 
 ## Troubleshooting
 

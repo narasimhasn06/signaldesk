@@ -7,7 +7,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | Day | Topic | Status |
 | --- | --- | --- |
 | 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
-| 2 | Accounts and sandboxes | 🟡 In progress — Sittings 1–2 done 21 Dec (all seven services working); Sitting 3 (build, commit, CI) next |
+| 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
 | 3 | News radar (ingestion) | ⚪ |
 | 4 | Topic scoring and topic cards | ⚪ |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
@@ -21,12 +21,21 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Open items carried between days
 
-- Save `N8N_ENCRYPTION_KEY` and seed passwords in the password manager
 - ElevenLabs: hybrid Shorts on Starter (decided 21 Dec); revisit Creator plan if publishing volume needs it
-- Instagram: @narasimha.automation created 19 Dec 2026 (Creator account, linked from the YouTube channel); warm up by hand before the Day 2 Step 7 API connection
+- Instagram: @narasimha.automation has 0 posts — post a few by hand before the first API Reel (Day 10) so the account looks active
+- Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 21 Dec 2026 (20:05 IST) — Day 2 validated
+
+- All 11 checks ticked in `day-guides/day-02.md` (full status note there). Keys imported into the browser password manager (15 entries) with `scripts/export-keys-for-browser.ps1`; import CSV deleted.
+- Next: Day 3 — news radar (RSS + Gemini grounded search, 06:30 IST). Bring any favourite AI news sources.
+
+### 21 Dec 2026 (20:00 IST) — CI #10 green
+
+- `3fdde85` (gitleaks fix): CI #10 green on api, web, stack, secrets. Ready for "validate Day 2".
 
 ### 21 Dec 2026 (19:55 IST) — CI #8: gitleaks false positive
 
