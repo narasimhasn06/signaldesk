@@ -1,0 +1,90 @@
+namespace SignalDesk.Infrastructure.Integrations;
+
+// Typed settings for every outside service SignalDesk talks to (Day 2).
+// Values come from .env through docker-compose.yml (e.g. GEMINI_API_KEY -> Ai__Gemini__ApiKey).
+// None of them is required to start the app: a missing key only switches that feature off,
+// and GET /api/integrations/status says which keys are still missing. See docs/setup-accounts.md.
+
+/// <summary>Which text model Echo writes and searches with. Gemini only for now.</summary>
+public sealed class AiOptions
+{
+    public const string Section = "Ai";
+    public string Provider { get; set; } = "gemini";
+    public GeminiOptions Gemini { get; set; } = new();
+}
+
+public sealed class GeminiOptions
+{
+    public string ApiKey { get; set; } = "";
+    /// <summary>Model id from Google AI Studio. Grounding with Google Search on Gemini 3 models needs the paid tier.</summary>
+    public string Model { get; set; } = "gemini-3.5-flash-lite";
+}
+
+/// <summary>
+/// ElevenLabs: the cloned voice reads each script (text to speech), then Eleven Lipsync re-mouths a
+/// recorded base clip to that audio. Both bill the ElevenLabs plan's credits.
+/// </summary>
+public sealed class ElevenLabsOptions
+{
+    public const string Section = "ElevenLabs";
+    public string ApiKey { get; set; } = "";
+    public string BaseUrl { get; set; } = "https://api.elevenlabs.io";
+    public string TtsModel { get; set; } = "eleven_multilingual_v2";
+    public string LipsyncModel { get; set; } = "eleven_lipsync_v1";
+}
+
+/// <summary>Echo's Telegram bot. Only the owner chat id may act on topic cards (Day 4).</summary>
+public sealed class TelegramOptions
+{
+    public const string Section = "Telegram";
+    public string BotToken { get; set; } = "";
+    public string OwnerChatId { get; set; } = "";
+}
+
+public sealed class LinkedInOptions
+{
+    public const string Section = "LinkedIn";
+    public string ClientId { get; set; } = "";
+    public string ClientSecret { get; set; } = "";
+    public string RedirectUri { get; set; } = "http://localhost:8092/api/channels/linkedin/callback";
+}
+
+/// <summary>Google OAuth client for the YouTube Data API v3 (upload + read).</summary>
+public sealed class YouTubeOptions
+{
+    public const string Section = "YouTube";
+    public string ClientId { get; set; } = "";
+    public string ClientSecret { get; set; } = "";
+    public string RedirectUri { get; set; } = "http://localhost:8092/api/channels/youtube/callback";
+}
+
+/// <summary>Instagram API with Instagram Login (Business Login for Instagram): no Facebook Page needed.</summary>
+public sealed class InstagramOptions
+{
+    public const string Section = "Instagram";
+    /// <summary>
+    /// Meta now gives new apps only "API setup with Unified login": a login configuration issues a
+    /// system-user access token that never expires. SignalDesk publishes with that token for one IG user id.
+    /// </summary>
+    public string AccessToken { get; set; } = "";
+    /// <summary>The Instagram professional account id (17841...) shown next to the account in the App Dashboard.</summary>
+    public string UserId { get; set; } = "";
+    /// <summary>Optional: the Meta app id and secret (App settings > Basic), used only to debug or inspect tokens.</summary>
+    public string AppId { get; set; } = "";
+    public string AppSecret { get; set; } = "";
+    public string GraphBaseUrl { get; set; } = "https://graph.facebook.com";
+    /// <summary>Meta wants an https redirect, so this points at the deployed API (Day 10).</summary>
+    public string RedirectUri { get; set; } = "https://api.signaldesk.narasimhasn.com/api/channels/instagram/callback";
+}
+
+/// <summary>Cloudflare R2 (S3-compatible) for rendered media. Instagram fetches videos from PublicBaseUrl.</summary>
+public sealed class R2Options
+{
+    public const string Section = "R2";
+    public string AccountId { get; set; } = "";
+    public string AccessKeyId { get; set; } = "";
+    public string SecretAccessKey { get; set; } = "";
+    public string Bucket { get; set; } = "signaldesk-media";
+    public string PublicBaseUrl { get; set; } = "";
+    public string ServiceUrl => $"https://{AccountId}.r2.cloudflarestorage.com";
+}

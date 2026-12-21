@@ -9,6 +9,7 @@ regexes = [
   '''Ci-Only-Seed-Passw0rd!''',
   '''test-only-signing-key[-\w!]*''',
   '''Test-Password-123!''',
+  '''test-only-elevenlabs-key-0000''',
 ]
 paths = [
   '''(^|/)\.env\.example$''',

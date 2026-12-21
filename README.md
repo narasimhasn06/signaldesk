@@ -12,7 +12,7 @@
 ## Stack
 
 ASP.NET Core (.NET 10) API + Worker · Postgres + EF Core · React + Vite + Tailwind · n8n · Docker Compose · GitHub Actions (build, tests, stack smoke test, gitleaks).
-Coming: Gemini (research and writing), HeyGen (avatar video), FFmpeg, Cloudflare R2, Telegram approvals, LinkedIn / YouTube / Instagram APIs.
+Coming: Gemini (research and writing), ElevenLabs (cloned voice + lip sync on recorded base clips), FFmpeg, Cloudflare R2, Telegram approvals, LinkedIn / YouTube / Instagram APIs.
 
 ## Run it locally
 

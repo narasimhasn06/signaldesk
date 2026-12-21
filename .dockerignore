@@ -11,3 +11,4 @@ scripts/
 tests/
 logs/
 .claude-outputs/
+.local

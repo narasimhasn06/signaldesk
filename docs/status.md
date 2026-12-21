@@ -7,7 +7,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | Day | Topic | Status |
 | --- | --- | --- |
 | 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
-| 2 | Accounts and sandboxes | 🟡 Next — guide to be written |
+| 2 | Accounts and sandboxes | 🟡 In progress — Sittings 1–2 done 21 Dec (all seven services working); Sitting 3 (build, commit, CI) next |
 | 3 | News radar (ingestion) | ⚪ |
 | 4 | Topic scoring and topic cards | ⚪ |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
@@ -22,10 +22,125 @@ Newest entry at the top. Each day gets a status note when it is validated.
 ## Open items carried between days
 
 - Save `N8N_ENCRYPTION_KEY` and seed passwords in the password manager
-- HeyGen plan not bought yet (needed on Day 2)
-- New Instagram professional account not created yet (needed on Day 2)
+- ElevenLabs: hybrid Shorts on Starter (decided 21 Dec); revisit Creator plan if publishing volume needs it
+- Instagram: @narasimha.automation created 19 Dec 2026 (Creator account, linked from the YouTube channel); warm up by hand before the Day 2 Step 7 API connection
+- Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 21 Dec 2026 (19:46 IST) — Step 10.2 full check green
+
+- `day2-check.ps1`: Gemini OK (3 sources), ElevenLabs key OK (skip = no credits spent), Telegram OK, Instagram OK, R2 OK, API status **7 of 7 configured**. Secret scan of files to commit: clean.
+
+### 21 Dec 2026 (19:42 IST) — Step 10.1 build + tests green
+
+- `day1-run.ps1` all green: Day 2 C# compiled first time, API image rebuilt, **48/48 tests passed**, web lint 0 / build OK. (First attempt failed with a Docker BuildKit "rpc error … EOF" right after Docker Desktop started; a plain re-run fixed it.)
+- Next: 10.2 full check (API should report seven services configured), commit, push, CI.
+
+### 21 Dec 2026 (19:28 IST) — Step 8 R2 done · Sitting 2 complete
+
+- Bucket `signaldesk-media`, custom domain `media-signaldesk.narasimhasn.com` active, scoped token in `.env`; test upload readable at the public URL. (Check script now also verifies Docker is running and keeps the aws-cli output out of the summary.)
+- Next: Sitting 3 — Step 10 build + 48 tests, full check, commit, push, CI; then "validate Day 2".
+
+### 21 Dec 2026 (19:05 IST) — Step 7 Instagram done
+
+- `day2-check.ps1 -Only instagram`: OK — @narasimha.automation (17841410735826409) via SignalDesk System User token; publishing allowed (0/100 in 24 h). Next: Step 8 Cloudflare R2.
+
+### 21 Dec 2026 (18:58 IST) — Instagram switched to the Unified-login token
+
+- @narasimha.automation added to the Narasimhasn portfolio; system-user token generated (never expires).
+- Code: `InstagramOptions` now needs `INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_USER_ID` (Meta app id/secret optional); docker-compose, `.env.example`, `.env` (user id + Meta app id prefilled), status rule + 1 new test (now 48 expected), check script reads the token from `.env`. Not compiled yet.
+
+### 21 Dec 2026 (18:25 IST) — Step 7 Instagram: Meta flow changed
+
+- New Meta apps get only **Unified login** (business portfolio required → Narasimhasn). Login configuration `1472219468431041` (system-user token, never expires) created; redirect URL saved. SignalDesk will store one long-lived token instead of an Instagram OAuth app id/secret — code, check script and Day 2/Day 10 guides to be updated once the token works.
+
+### 21 Dec 2026 (17:40 IST) — Step 6 Google/YouTube
+
+- Project `signaldesk-518411` (owner narasimha.automation@outlook.com, the channel owner): YouTube Data API v3 enabled, consent screen in Testing, Web client "SignalDesk local" with the localhost YouTube redirect; `GOOGLE_CLIENT_ID/SECRET` in `.env`. Next: Step 7 Instagram.
+
+### 21 Dec 2026 (17:00 IST) — Step 5 LinkedIn app
+
+- SignalDesk Company Page + developer app (id 264669903) created and verified; both products added; local redirect URL saved. Details in `setup-accounts.md`.
+
+### 21 Dec 2026 (16:25 IST) — Decided: hybrid Shorts on Starter
+
+- Format: **hybrid Short** — lip-synced face only for the hook (~10 s) and close (~5 s), cloned voice over visuals in between (~5,000 credits each). Stay on Starter; move to Creator later only if volume needs it. Lip-sync test video approved. Step 4 done; next Step 5 LinkedIn.
+
+### 21 Dec 2026 (16:25 IST) — Lip-sync test passed (Step 4.4)
+
+- Voice v3 + Eleven Lipsync on `base-02-15s.mp4`: completed in ~90 s, output 1080×1920 24 fps, mouth looks natural on frame check. **4,172 credits** (≈270 credits per second of video). Credits used this month now ~11,060 of 30,530.
+- Cost model and hybrid-Short option written into `setup-accounts.md`; plan decision (Starter vs Creator, hybrid vs full talking head) due before Day 6.
+
+### 21 Dec 2026 (16:15 IST) — Presenter voices chosen (Step 4.3)
+
+- ElevenLabs API key `signaldesk` (restricted) works: Starter plan, 6,888 / 30,530 credits used. Check script now lists library voices too (`voice_type=non-default`).
+- Voices in collection NM-Collections: Dhruvika AI Advisory = Raju `3gsg3cxXyFLcGIfNbM6C` (English, Indian); Kodu Labs = Viraj `CN3wrf4wja2qO5yPhs0E` (Hindi) + Sushant R `dpt1m3zwZwMGSVaWVR5I` (Kannada). Own clone: `99S8Az8ZETlmuUpFeDdW`.
+- Next: Step 4.4 lip-sync test.
+
+### 21 Dec 2026 (15:40 IST) — Step 3 Telegram done · Sitting 1 complete
+
+- Bot **Echo (SignalDesk)** created (separate from GrowthDesk Alerts); token + owner chat id in `.env`; hello message received 15:33.
+- Bot picture: `docs/brand/echo-avatar.png` (SignalDesk signal mark, 640×640, full-bleed for Telegram's circle crop).
+- Next: Sitting 2 — Step 4 ElevenLabs API key + lip-sync test (voice `99S8Az8ZETlmuUpFeDdW`, base-02), then LinkedIn, Google/YouTube, Instagram, R2.
+
+### 21 Dec 2026 (15:08 IST) — Step 2 Gemini done
+
+- `day2-check.ps1 -Only gemini`: OK, gemini-3.5-flash-lite, 4 grounded sources. Budget alert form on account `0187E8-B103C1-58DC78` reached (optional). Next: Step 3 Telegram.
+
+### 21 Dec 2026 (15:00 IST) — Gemini billing on (prepay)
+
+- SignalDesk AI key now Tier 1 · Prepay on billing account `0187E8-B103C1-58DC78`; ₹1,000 prepaid (minimum), auto-reload off, so spend is capped by the balance. Budget alert failed because the console page was on the old, closed account (`01B1A8…`, n8n project); optional to redo on the new account.
+
+### 21 Dec 2026 (14:50 IST) — Gemini: 2.5 models closed, billing needed
+
+- New key gets 404 "no longer available to new users" on gemini-2.5-flash and gemini-2.5-flash-lite. Switched to `gemini-3.5-flash-lite` (code default, docker-compose, .env, .env.example, check script, setup-accounts). Grounding on Gemini 3 is paid-tier only (5,000 grounded prompts/month free), so billing + ₹500 budget alert are back on. Check script gained `-ListModels`.
+
+### 21 Dec 2026 (14:40 IST) — Gemini billing not needed yet
+
+- Checked: Google AI Pro subscription does not cover Gemini API keys; but gemini-2.5-flash has Search grounding free (500 RPD). Decision: free-tier key, no billing for now. Day 2 guide Step 2 updated.
+
+### 21 Dec 2026 (14:25 IST) — Voice clone chosen (Step 1 done)
+
+- Two Instant Voice Clones compared; chosen: `Narasimha (SignalDesk) v3`, voice id `99S8Az8ZETlmuUpFeDdW` (sample from base-03, cleaned). v2 (`EKDCbY6P0c7Ru4uvugYj`, from base-02) not used.
+- Step 1 complete: base clips + voice clone. Next: Step 2 Gemini, Step 3 Telegram.
+
+### 21 Dec 2026 (14:10 IST) — Original base clips checked
+
+- 9 originals, all 1080×1920 at ~30 fps. New blue-shirt clips: base-01 (68 s), 02, 03, 04; base-05…09 are the originals of the earlier white-polo clips.
+- Use: base-01/02/03 (blue, steady), base-07 (white, steady); base-06 and base-08 after trimming (hand gestures / end). Skip: base-05 (low angle, close), base-09 (camera moves, head cut off). base-04 usable but framed far.
+- New voice sample from the original base-02: `.local/voice-samples/voice-sample-v2-base02.mp3`.
+
+### 21 Dec 2026 (13:15 IST) — Base clips reviewed
+
+- 7 clips + 5 photos in `.local/base-clips/`. All clips are 478×850 (sent through a sharing app that compressed them), not 1080p; originals needed.
+- Usable after trimming: base-01, base-02, base-05 (white polo, glasses, seated). Redo or drop: base-03/base-04 (camera moves, low angle, head cut off), base-06 (40 s, too short, far away), base-07 (sleeveless vest, moves toward the camera).
+- Photos are not used by Eleven Lipsync, and they don't match the clips' look (no glasses, different beard and shirt).
+- Voice sample made for the Instant Voice Clone: `.local/voice-samples/voice-sample-base02.mp3` (107 s, 192 kbps, mono).
+
+### 20 Dec 2026 (12:40 IST) — Day 2 Sitting 1 started
+
+- Checked: no Day 2 keys in `.env` yet, no base clips; Day 2 code (Step 9) still uncommitted and not compiled.
+- Claude appended the empty Day 2 key block from `.env.example` to `.env` (old `.env` backed up to `.local/env-backup-before-day2`) and created `.local/base-clips/`.
+- Next: Step 1 base clips + voice clone, Step 2 Gemini, Step 3 Telegram.
+
+### 19 Dec 2026 (23:55 IST) — Avatar route changed to ElevenLabs
+
+- Decided: no HeyGen. ElevenLabs (existing Starter plan) does the voice clone and text to speech, and **Eleven Lipsync** re-mouths 3–4 base clips he records once. Fictional presenters (Dhruvika, Kodu Labs) get AI-generated base clips on Day 6.
+- Claude changed the uncommitted Day 2 code: `HeyGenOptions` → `ElevenLabsOptions` (`ELEVENLABS_API_KEY`, TTS model `eleven_multilingual_v2`, lip-sync model `eleven_lipsync_v1`), status endpoint, tests, docker-compose, `.env.example`, gitleaks allowlist, README.
+- `scripts/day2-check.ps1`: HeyGen section replaced by `-Only elevenlabs` (`-ListVoices`; `-VoiceId <id> -BaseClip <mp4>` runs a real voice + lip-sync test and prints the credits it used).
+- Day 2 guide: Step 1 is now "record base clips + voice clone", Step 4 "ElevenLabs key, presenter voices, lip-sync test"; validate list and troubleshooting updated. Plan doc Days 2, 6 and 7 updated to match.
+
+### 19 Dec 2026 (23:20 IST) — Instagram account ready
+
+- Created @narasimha.automation (Creator, separate from YesterOops) and added it to the @narasimha-automation YouTube links.
+- Day 2 still in progress: Step 9 code written but not yet built or committed; his Steps 1–8 next.
+
+### 17 Dec 2026 (20:30 IST) — Day 2 guide and code written
+
+- `day-guides/day-02.md` written after checking each provider's current docs. Changes from the plan: Instagram uses **Instagram Login** (no Facebook Page; `INSTAGRAM_APP_ID/SECRET`), Gemini needs **billing on** for Search grounding on Gemini 3 (default model `gemini-2.5-flash`), HeyGen API runs on a **separate prepaid wallet**, R2 domain is **`media-signaldesk.narasimhasn.com`**, and YouTube uploads stay **private until an API audit**.
+- Step 9 done by Claude (not compiled yet): typed settings for all seven services, `GET /api/integrations/status` (owners only), 7 new tests, `scripts/day2-check.ps1`, `docs/setup-accounts.md`, Day 2 names in `.env.example` and `docker-compose.yml`.
+- Next: Sitting 1 — Step 1 base clips + voice clone, Step 2 Gemini, Step 3 Telegram.
 
 ### 17 Dec 2026 (19:45 IST) — Day 1 validated
 

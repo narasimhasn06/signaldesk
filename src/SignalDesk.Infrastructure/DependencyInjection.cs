@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Email;
+using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Seed;
 
@@ -30,6 +31,21 @@ public static class DependencyInjection
         services.Configure<SeedOptions>(config.GetSection(SeedOptions.Section));
         services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSignalDeskIntegrations(config);
+        return services;
+    }
+
+    /// <summary>Day 2: settings for every outside service. Clients that use them arrive from Day 3 on.</summary>
+    public static IServiceCollection AddSignalDeskIntegrations(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<AiOptions>(config.GetSection(AiOptions.Section));
+        services.Configure<ElevenLabsOptions>(config.GetSection(ElevenLabsOptions.Section));
+        services.Configure<TelegramOptions>(config.GetSection(TelegramOptions.Section));
+        services.Configure<LinkedInOptions>(config.GetSection(LinkedInOptions.Section));
+        services.Configure<YouTubeOptions>(config.GetSection(YouTubeOptions.Section));
+        services.Configure<InstagramOptions>(config.GetSection(InstagramOptions.Section));
+        services.Configure<R2Options>(config.GetSection(R2Options.Section));
+        services.AddScoped<IntegrationStatusReader>();
         return services;
     }
 

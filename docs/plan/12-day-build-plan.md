@@ -1,5 +1,7 @@
 # SignalDesk — 12-Day Build Plan
 
+> **Update 19 Dec 2026:** the avatar route changed from HeyGen to **ElevenLabs** (voice clone + Eleven Lipsync on base clips you record once). Days 2, 6 and 7 below still describe HeyGen in this copy; the live plan ([Claude Doc](https://claude.ai/artifact/AsJq2eZMqCvgM9MmTk38H2)) and `day-guides/day-02.md` are up to date.
+
 Dec 17, 2026 · Narasimha Murthy SN
 
 > Folder copy of the Claude Doc "SignalDesk — 12-Day Build Plan" (https://claude.ai/artifact/AsJq2eZMqCvgM9MmTk38H2), taken 17 Dec 2026. From now on this folder is the reference; day-by-day guides live in `docs/day-guides/`.

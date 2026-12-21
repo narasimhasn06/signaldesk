@@ -18,6 +18,7 @@ namespace SignalDesk.Tests;
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Password = "Test-Password-123!";
+    public const string FakeElevenLabsKey = "test-only-elevenlabs-key-0000";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -37,6 +38,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["RateLimits:RequestsPerMinute"] = "100000",
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = "1",              // nothing listens here: the test email must fail cleanly
+            ["ElevenLabs:ApiKey"] = FakeElevenLabsKey, // only to prove the status endpoint never echoes a key
+            ["Telegram:BotToken"] = "",
         }));
     }
 

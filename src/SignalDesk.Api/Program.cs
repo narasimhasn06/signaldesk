@@ -45,6 +45,7 @@ app.MapGet("/health/ready", async (SignalDeskDbContext db, CancellationToken ct)
 
 app.MapAuthEndpoints();
 app.MapWorkspaceEndpoints();
+app.MapIntegrationEndpoints();
 
 // Locally (Docker) the API applies migrations and seeds the demo data on start. Tests do this themselves.
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))

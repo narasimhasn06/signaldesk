@@ -43,8 +43,8 @@ SignalDesk is a separate project from GrowthDesk (it is **not** a GrowthDesk mod
 
 | Workspace | Type | Channels | Avatar | Shows off |
 | --- | --- | --- | --- | --- |
-| Dhruvika AI Advisory | Fictional, main story | LinkedIn, YouTube, Instagram (demo/sandbox output) | HeyGen stock avatar | Full pipeline end to end |
-| Narasimha SN | Real, dogfooding | His LinkedIn, YouTube @narasimha-automation, new Instagram professional account | His HeyGen digital twin | Live posts and real metrics |
+| Dhruvika AI Advisory | Fictional, main story | LinkedIn, YouTube, Instagram (demo/sandbox output) | AI-generated presenter base clip + ElevenLabs voice + lip sync | Full pipeline end to end |
+| Narasimha SN | Real, dogfooding | His LinkedIn, YouTube @narasimha-automation, new Instagram professional account | His recorded base clips + his ElevenLabs voice clone + lip sync | Live posts and real metrics |
 | Kodu Labs | Fictional dev-tools startup | YouTube, Instagram | Second stock avatar | Second brand voice, Kannada/Hindi Shorts, code-heavy visuals |
 
 ### Roles
@@ -53,7 +53,7 @@ Owner (approves, publishes, changes permission level) · Editor (edits drafts, r
 
 ## Stack (summary)
 
-ASP.NET Core (.NET 10) API + Worker · React + Vite + Tailwind web · Postgres (Docker locally, Neon in production) · n8n · Gemini (text, Google Search grounding, embeddings) · HeyGen API (avatar video) · FFmpeg (composition) · Cloudflare R2 (media) · Telegram bot (approvals) · Brevo from hello@narasimhasn.com (weekly report) · LinkedIn Posts API, YouTube Data API v3, Instagram Graph API · Render + Vercel + Neon + cron-job.org (hosting).
+ASP.NET Core (.NET 10) API + Worker · React + Vite + Tailwind web · Postgres (Docker locally, Neon in production) · n8n · Gemini (text, Google Search grounding, embeddings) · ElevenLabs (voice clone, text to speech, Eleven Lipsync on recorded base clips) · FFmpeg (composition) · Cloudflare R2 (media) · Telegram bot (approvals) · Brevo from hello@narasimhasn.com (weekly report) · LinkedIn Posts API, YouTube Data API v3, Instagram Graph API · Render + Vercel + Neon + cron-job.org (hosting).
 
 Full detail: [`plan/12-day-build-plan.md`](plan/12-day-build-plan.md).
 
@@ -86,13 +86,15 @@ Same as GrowthDesk:
 | 17 Dec 2026 | Fictional client **Dhruvika AI Advisory** (Brightwave dropped — it is a real AI company) |
 | 17 Dec 2026 | Founder in the scenario is Narasimha Murthy SN himself |
 | 17 Dec 2026 | Two avatar modes: HeyGen stock avatar for Dhruvika, his own digital twin for his personal workspace |
+| 19 Dec 2026 | Avatar route changed from HeyGen to **ElevenLabs** (his existing Starter plan): instant voice clone + Eleven Lipsync re-mouths 3–4 base clips he records once. No HeyGen plan bought. Fictional presenters use AI-generated base clips |
 | 17 Dec 2026 | Built in parallel with GrowthDesk |
 | 17 Dec 2026 | New Instagram professional account for technical/freelance content (separate from YesterOops), matching @narasimha-automation on YouTube |
 | 17 Dec 2026 | This folder (`D:\ws\Projects\Portfolio-Build\signaldesk`) is the reference for SignalDesk documents |
 
 ### Open decisions
 
-- [ ] HeyGen plan: Creator plan (monthly) for the digital twin and voice clone + small pay-as-you-go API wallet — confirm rates on Day 2 (not bought yet)
+- [x] Avatar route: ElevenLabs instead of HeyGen (decided 19 Dec 2026)
+- [ ] ElevenLabs plan size: Starter vs the next tier — decide after the Day 2 lip-sync test shows credits per Short
 - [ ] Production orchestration: n8n on Render vs the Worker's own scheduler — decide on Day 10
 - [ ] Instagram handle for the new professional account (e.g. @narasimha.automation) — create before Day 2 Step 7
 
