@@ -30,7 +30,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ### 21 Dec 2026 (19:55 IST) — CI #8: gitleaks false positive
 
-- Commit `deda663` pushed; api, web, stack green; **secrets** failed: default `linkedin-client-id` rule matched the C# parameter list `LinkedInOptions linkedIn, YouTubeOptions youTube…` in `IntegrationStatus.cs:13` — not a key. Fix: allowlist regex in `.gitleaks.toml` + fingerprint in new `.gitleaksignore`. No secret was exposed.
+- Commit `deda663` pushed; api, web, stack green; **secrets** failed: the default `linkedin-client-id` rule matched an options parameter list (type and parameter names) in `IntegrationStatus.cs` line 13 — not a key. CI #9 then flagged the notes that quoted it. Fix: allowlist with `regexTarget = "line"` in `.gitleaks.toml`, fingerprints in `.gitleaksignore`, notes reworded. No secret was exposed.
 
 ### 21 Dec 2026 (19:46 IST) — Step 10.2 full check green
 

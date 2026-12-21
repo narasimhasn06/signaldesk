@@ -1,3 +1,5 @@
-# False positives already in git history (gitleaks fingerprints). Real secrets never go here: rotate them instead.
-# 21 Dec 2026: C# parameter names "LinkedInOptions linkedIn, YouTubeOptions youTube" matched the default linkedin-client-id rule.
+# Known false positives already in git history (gitleaks fingerprints). Never list real secrets here: rotate them instead.
+# 21 Dec 2026: an options parameter list in IntegrationStatus.cs, and two notes describing it, matched the default linkedin-client-id rule.
 deda663873c75721d352f0e3de1167d059f7e61f:src/SignalDesk.Infrastructure/Integrations/IntegrationStatus.cs:linkedin-client-id:13
+09ad7937222d710462cf8bced110a0703082aac8:docs/status.md:linkedin-client-id:33
+09ad7937222d710462cf8bced110a0703082aac8:.gitleaksignore:linkedin-client-id:2

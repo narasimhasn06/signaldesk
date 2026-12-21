@@ -4,14 +4,15 @@ useDefault = true
 
 [allowlist]
 description = "CI-only and test-only values, not real secrets"
+# Match these patterns against the whole line (default is only the captured secret).
+regexTarget = "line"
 regexes = [
   '''ci-only-password''',
   '''Ci-Only-Seed-Passw0rd!''',
   '''test-only-signing-key[-\w!]*''',
   '''Test-Password-123!''',
   '''test-only-elevenlabs-key-0000''',
-  # C# parameter lists such as "LinkedInOptions linkedIn, YouTubeOptions youTube" trip the
-  # default linkedin-client-id rule; they are type/parameter names, not keys.
+  # C# options parameter lists trip the default linkedin-client-id rule; they are type names, not keys.
   '''LinkedInOptions\s+linkedIn\b''',
 ]
 paths = [
