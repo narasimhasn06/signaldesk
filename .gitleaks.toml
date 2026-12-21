@@ -10,6 +10,9 @@ regexes = [
   '''test-only-signing-key[-\w!]*''',
   '''Test-Password-123!''',
   '''test-only-elevenlabs-key-0000''',
+  # C# parameter lists such as "LinkedInOptions linkedIn, YouTubeOptions youTube" trip the
+  # default linkedin-client-id rule; they are type/parameter names, not keys.
+  '''LinkedInOptions\s+linkedIn\b''',
 ]
 paths = [
   '''(^|/)\.env\.example$''',

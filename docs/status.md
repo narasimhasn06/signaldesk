@@ -28,6 +28,10 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 21 Dec 2026 (19:55 IST) — CI #8: gitleaks false positive
+
+- Commit `deda663` pushed; api, web, stack green; **secrets** failed: default `linkedin-client-id` rule matched the C# parameter list `LinkedInOptions linkedIn, YouTubeOptions youTube…` in `IntegrationStatus.cs:13` — not a key. Fix: allowlist regex in `.gitleaks.toml` + fingerprint in new `.gitleaksignore`. No secret was exposed.
+
 ### 21 Dec 2026 (19:46 IST) — Step 10.2 full check green
 
 - `day2-check.ps1`: Gemini OK (3 sources), ElevenLabs key OK (skip = no credits spent), Telegram OK, Instagram OK, R2 OK, API status **7 of 7 configured**. Secret scan of files to commit: clean.
