@@ -173,16 +173,23 @@ When CI is green, say **"validate Day 5"** and include the LinkedIn post link.
 
 ## Validate Day 5
 
-- [ ] Picking a topic creates a pack with all four drafts (Step 1 and the Studio page)
-- [ ] A deliberately invented claim is flagged and blocks approval (Step 3)
-- [ ] LinkedIn connected for the Narasimha SN workspace (Step 2)
-- [ ] One approved post appears on your LinkedIn with working links; screenshot saved (Step 4)
-- [ ] Dhruvika (fictional) stops at "ready to publish" with no real channel connected (Step 5)
-- [ ] Tests pass, CI green (Step 6)
+- [x] Picking a topic creates a pack with all four drafts (Step 1 and the Studio page)
+- [x] A deliberately invented claim is flagged and blocks approval (Step 3)
+- [x] LinkedIn connected for the Narasimha SN workspace (Step 2)
+- [x] One approved post appears on your LinkedIn with working links; screenshot saved (Step 4)
+- [x] Dhruvika (fictional) stops at "ready to publish" with no real channel connected (Step 5)
+- [x] Tests pass, CI green (Step 6)
 
 ### Day 5 status note
 
-_(filled in at "validate Day 5")_
+**Validated 22 Dec 2026 (17:15 IST). Gate 1 passed: the first real LinkedIn post went out from SignalDesk.** CI #17 green on `5699fde` (Day 5 code `655f4b7`).
+
+- `day5-run.ps1`: build, migration `Day5Content`, stack, **145/145 tests**, web OK. The pack for "Anthropic releases Claude Sonnet 5.6 and Opus 5.6" was written by `gemini-3.5-flash-lite` with 12 claims, all supported, and sent to Telegram.
+- Invented-claim check: "It is also 37% faster than last month's model." was flagged (No source), the pack went to Needs fixes and Approve disappeared; removing it restored Waiting for approval.
+- LinkedIn connected (token encrypted, about 60 days). Post published 22 Dec 16:50 via web: https://www.linkedin.com/feed/update/urn:li:share:754110033243207680/. Formatting, hashtags and the three source links (shortened to lnkd.in by LinkedIn) came through.
+- Dhruvika: two packs written; Approve stopped at Ready to publish ("Fictional workspace…").
+- Fixed while running: `Claim` renamed `ContentClaim` (clashed with System.Security.Claims); saving one draft now re-checks only that draft; naming the outlets is no longer a claim; a draft sent to Telegram again retires the older copy's buttons; gitleaks false positive on `LinkedInClient linkedIn` parameter lists allow-listed.
+- Open: the fact-check reads only feed summaries, so qualifiers in the full article can be missed (the 2x usage limit is a holiday promotion for subscribers). Prefer outlets without a paywall. The writer returned a 75-word script (target 120–150): fix before Day 6's voice-over. Gemini verdicts vary between runs.
 
 ---
 

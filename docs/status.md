@@ -10,7 +10,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
 | 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
-| 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | 🟡 Code written 22 Dec 2026 — run `day5-run.ps1`, connect LinkedIn, approve |
+| 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
 | 6 | Avatar studio | ⚪ |
 | 7 | Split-screen composer and captions | ⚪ |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
@@ -25,10 +25,18 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Instagram: @narasimha.automation has 0 posts — post a few by hand before the first API Reel (Day 10) so the account looks active
 - Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
 - Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
+- Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall; writer's script came out at 75 words (needs 120–150 before Day 6)
 - Until Day 10's deployment the 06:30 IST shift needs the laptop awake with Docker Desktop running
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 (17:15 IST) — Day 5 validated, Gate 1 passed
+
+- First real LinkedIn post from SignalDesk (Claude Sonnet/Opus 5.6), approved on the web after an invented-claim test blocked approval as designed. Dhruvika stops at ready to publish. 145/145 tests; CI #17 green.
+- Fixes during the run: ContentClaim rename, per-draft re-check, outlet names not counted as claims, Telegram resend retires old buttons, gitleaks allowlist for `LinkedInClient linkedIn`.
+- Open: fact-check against full article text (not only feed summaries); prefer non-paywalled sources; script length 120–150 words before Day 6; consider editing the live post to say the doubled limit is a holiday promotion.
+- Next: Day 6 — avatar studio (script to avatar video).
 
 ### 22 Dec 2026 (16:40 IST) — Day 5 code written
 

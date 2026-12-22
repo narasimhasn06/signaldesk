@@ -124,7 +124,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         {p.statusReason && p.status !== 'Published' && <p className="mt-2 text-sm text-muted">{p.statusReason}</p>}
         {p.approvedAt && <p className="mt-1 text-label text-muted">Approved {when(p.approvedAt, workspace.timezone)} by {p.approvedByName} via {p.approvedVia}</p>}
 
-        {p.status !== 'Published' && p.status !== 'Writing' && (
+        {p.status !== 'Published' && p.status !== 'Writing' && !(p.status === 'ReadyToPublish' && p.approval.decision !== 'Publish') && (
           <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${p.approval.decision === 'Blocked' ? 'bg-bad-soft text-bad' : p.approval.decision === 'Publish' ? 'bg-ok-soft text-ok' : 'bg-sunken text-muted'}`}>
             <span className="font-medium">{p.approval.decision === 'Blocked' ? 'Approval blocked: ' : 'Approve: '}</span>{p.approval.reason}
           </div>
