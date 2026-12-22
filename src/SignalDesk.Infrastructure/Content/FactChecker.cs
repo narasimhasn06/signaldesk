@@ -1,0 +1,178 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using SignalDesk.Core.Content;
+using SignalDesk.Core.Domain;
+using SignalDesk.Infrastructure.Ai;
+
+namespace SignalDesk.Infrastructure.Content;
+
+public sealed record CheckResult(List<ContentClaim> Claims, string CheckedBy, List<string> Notes);
+
+/// <summary>
+/// The second pass: every factual claim in the drafts is matched to a source, or marked unsupported (which blocks approval).
+/// Gemini reads the drafts against the sources; the number check runs every time as well, with or without Gemini,
+/// so a made-up figure is caught even when the model misses it.
+/// </summary>
+public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
+{
+    public const int MaxClaims = 25;
+
+    public async Task<CheckResult> CheckAsync(Guid packId, IReadOnlyList<Draft> drafts, IReadOnlyList<PackSource> sources,
+        DateTime now, CancellationToken ct)
+    {
+        var claims = new List<ContentClaim>();
+        var notes = new List<string>();
+        var checkedBy = "numbers";
+
+        if (gemini.IsConfigured)
+        {
+            try
+            {
+                var answer = await gemini.GenerateJsonAsync(Prompt(drafts, sources), ct);
+                using var doc = GeminiClient.ParseJson(answer);
+                if (doc is null) notes.Add("Gemini's fact-check answer had no JSON; only numbers were checked.");
+                else
+                {
+                    claims.AddRange(Read(doc.RootElement, packId, sources, now));
+                    checkedBy = "gemini+numbers";
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            {
+                log.LogWarning("Gemini fact-check failed: {Message}", ex.Message);
+                notes.Add($"Gemini fact-check failed ({(ex.Message.Length > 120 ? ex.Message[..120] + "…" : ex.Message)}); only numbers were checked.");
+            }
+        }
+
+        claims.AddRange(Numbers(packId, drafts, sources, now, claims));
+        return new CheckResult(claims, checkedBy, notes);
+    }
+
+    public static string Prompt(IReadOnlyList<Draft> drafts, IReadOnlyList<PackSource> sources)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("You are a strict fact-checker. Find every factual claim in the DRAFTS and check it against the SOURCES.");
+        sb.AppendLine("A claim is a statement of fact: a number, a name, a date, what a product does, who did or said what.");
+        sb.AppendLine("Opinions, advice, questions, hooks and calls to action are not claims. Saying which outlets or sources reported");
+        sb.AppendLine("the story (\"as reported by ...\", \"Sources: ...\") is not a claim either.");
+        sb.AppendLine("supported = true only if a source states it or clearly implies it. Anything else is false, even if you believe it is true.");
+        sb.AppendLine();
+        sb.AppendLine("SOURCES:");
+        foreach (var s in sources) sb.AppendLine($"[{s.Number}] {s.SourceName}: {s.Title}. {s.Summary}");
+        sb.AppendLine();
+        sb.AppendLine("DRAFTS:");
+        foreach (var d in drafts)
+        {
+            sb.AppendLine($"--- {Name(d.Channel)} ---");
+            if (d.Title.Length > 0) sb.AppendLine(d.Title);
+            sb.AppendLine(WithoutLinks(d.Body));
+            foreach (var l in d.Lines) sb.AppendLine(l);
+        }
+        sb.AppendLine();
+        sb.AppendLine($"Answer with JSON only: {{\"claims\":[{{\"draft\":\"linkedin|script|youtube|instagram\",\"claim\":\"the claim's words, as short as possible\",\"source\":1,\"supported\":true,\"reason\":\"under 15 words\"}}]}}");
+        sb.AppendLine($"\"source\" is the number of the source that backs it, or null. List each distinct claim once, at most {MaxClaims}.");
+        return sb.ToString();
+    }
+
+    /// <summary>Reads the checker's JSON. Unknown drafts and empty claims are skipped.</summary>
+    public static List<ContentClaim> Read(JsonElement root, Guid packId, IReadOnlyList<PackSource> sources, DateTime now)
+    {
+        var list = new List<ContentClaim>();
+        var items = root.ValueKind == JsonValueKind.Array ? root
+            : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("claims", out var c) && c.ValueKind == JsonValueKind.Array ? c
+            : default;
+        if (items.ValueKind != JsonValueKind.Array) return list;
+        foreach (var e in items.EnumerateArray().Take(MaxClaims))
+        {
+            if (e.ValueKind != JsonValueKind.Object) continue;
+            var text = e.TryGetProperty("claim", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : "";
+            var channel = e.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.String ? Channel(d.GetString()!) : null;
+            if (text.Length == 0 || channel is null) continue;
+            var supported = e.TryGetProperty("supported", out var s) && s.ValueKind == JsonValueKind.True;
+            PackSource? source = null;
+            if (e.TryGetProperty("source", out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var num))
+                source = sources.FirstOrDefault(x => x.Number == num);
+            if (supported && source is null) supported = false;   // "supported" with no source to show is not good enough
+            var reason = e.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString()!.Trim() : "";
+            list.Add(new ContentClaim
+            {
+                PackId = packId, Channel = channel.Value, Text = Cut(text, 400),
+                Verdict = supported ? ClaimVerdict.Supported : ClaimVerdict.Unsupported,
+                SourceUrl = supported ? source!.Url : null,
+                Reason = Cut(reason.Length > 0 ? reason : supported ? "Stated in the source." : "No source says this.", 200),
+                CheckedBy = "gemini", CheckedAt = now,
+            });
+        }
+        return list;
+    }
+
+    /// <summary>Every sentence that states a number: supported when each number is in a source, else unsupported.</summary>
+    public static List<ContentClaim> Numbers(Guid packId, IReadOnlyList<Draft> drafts, IReadOnlyList<PackSource> sources, DateTime now,
+        IReadOnlyList<ContentClaim> already)
+    {
+        var sourceText = string.Join("\n", sources.Select(s => $"{s.Title}. {s.Summary}"));
+        var list = new List<ContentClaim>();
+        foreach (var d in drafts)
+        {
+            var text = string.Join("\n", new[] { d.Title, d.Body }.Concat(d.Lines));
+            foreach (var sentence in FactNumbers.Sentences(text))
+            {
+                var numbers = FactNumbers.Claimed(sentence);
+                if (numbers.Count == 0) continue;
+                var missing = FactNumbers.Unsupported(sentence, sourceText).SelectMany(p => p.Missing).Distinct().ToList();
+                if (missing.Count > 0)
+                {
+                    // Gemini may already have flagged the same sentence.
+                    if (already.Any(c => c.Channel == d.Channel && c.Verdict == ClaimVerdict.Unsupported && Overlaps(c.Text, sentence))) continue;
+                    list.Add(new ContentClaim
+                    {
+                        PackId = packId, Channel = d.Channel, Text = Cut(sentence, 400), Verdict = ClaimVerdict.Unsupported,
+                        Reason = $"{string.Join(", ", missing)} is not in any source.", CheckedBy = "numbers", CheckedAt = now,
+                    });
+                }
+                else if (!already.Any(c => c.Channel == d.Channel && Overlaps(c.Text, sentence)))
+                {
+                    var source = sources.FirstOrDefault(s => numbers.All(n => FactNumbers.Unsupported(n, $"{s.Title}. {s.Summary}").Count == 0));
+                    list.Add(new ContentClaim
+                    {
+                        PackId = packId, Channel = d.Channel, Text = Cut(sentence, 400), Verdict = ClaimVerdict.Supported,
+                        SourceUrl = source?.Url ?? sources.FirstOrDefault()?.Url,
+                        Reason = $"{string.Join(", ", numbers.Distinct())} appear{(numbers.Distinct().Count() == 1 ? "s" : "")} in the sources.",
+                        CheckedBy = "numbers", CheckedAt = now,
+                    });
+                }
+            }
+        }
+        return list;
+    }
+
+    public static ContentChannel? Channel(string name) => name.Trim().ToLowerInvariant() switch
+    {
+        "linkedin" => ContentChannel.LinkedIn,
+        "script" or "video" or "short" => ContentChannel.Script,
+        "youtube" => ContentChannel.YouTube,
+        "instagram" => ContentChannel.Instagram,
+        _ => null,
+    };
+
+    public static string Name(ContentChannel c) => c switch
+    {
+        ContentChannel.LinkedIn => "linkedin",
+        ContentChannel.Script => "script",
+        ContentChannel.YouTube => "youtube",
+        _ => "instagram",
+    };
+
+    private static bool Overlaps(string a, string b)
+    {
+        var x = a.Trim().TrimEnd('.');
+        var y = b.Trim().TrimEnd('.');
+        return x.Length > 0 && y.Length > 0 && (x.Contains(y, StringComparison.OrdinalIgnoreCase) || y.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string WithoutLinks(string body) =>
+        System.Text.RegularExpressions.Regex.Replace(body, @"https?://\S+", "");
+
+    private static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+}

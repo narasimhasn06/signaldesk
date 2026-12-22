@@ -140,3 +140,94 @@ export type TopicSettings = {
   focusKeywords: string[]
   canEdit: boolean
 }
+
+// Day 5: content packs, claims and channels
+
+export type ChannelName = 'linkedin' | 'script' | 'youtube' | 'instagram'
+export type PackStatus = 'Writing' | 'NeedsFixes' | 'AwaitingApproval' | 'ReadyToPublish' | 'Publishing' | 'Published' | 'PublishFailed' | 'Failed'
+
+export type Draft = {
+  channel: ChannelName
+  version: number
+  versions: number
+  title: string
+  body: string
+  comment: string
+  tags: string[]
+  lines: string[]
+  createdAt: string
+  origin: string
+  createdByName: string
+  issues: string[]
+  characters: number
+  words: number
+}
+
+export type PackClaim = {
+  id: string
+  channel: ChannelName
+  text: string
+  verdict: 'Supported' | 'Unsupported'
+  sourceUrl: string | null
+  sourceName: string | null
+  reason: string
+  checkedBy: string
+}
+
+export type Pack = {
+  id: string
+  topicId: string
+  topicTitle: string
+  status: PackStatus
+  statusReason: string | null
+  createdAt: string
+  updatedAt: string
+  writtenBy: string
+  checkedBy: string
+  checkedAt: string | null
+  notes: string[]
+  drafts: Draft[]
+  claims: PackClaim[]
+  sources: { number: number; url: string; name: string; title: string }[]
+  publications: { channel: ChannelName; succeeded: boolean; url: string | null; error: string | null; createdAt: string }[]
+  approval: { decision: 'Publish' | 'ReadyOnly' | 'Blocked'; reason: string }
+  canEdit: boolean
+  canApprove: boolean
+  telegramReady: boolean
+  sentAt: string | null
+  approvedAt: string | null
+  approvedVia: string | null
+  approvedByName: string | null
+}
+
+export type PackSummary = {
+  id: string
+  topicId: string
+  topicTitle: string
+  status: PackStatus
+  createdAt: string
+  updatedAt: string
+  claims: number
+  unsupported: number
+  writtenBy: string
+  publishedUrl: string | null
+}
+
+export type PackList = { packs: PackSummary[]; canEdit: boolean }
+export type PackAction = { message: string; pack: Pack }
+export type DraftInput = { title?: string; body?: string; comment?: string; tags?: string[]; lines?: string[] }
+
+export type ContentSettings = { linkPlacement: 'Body' | 'FirstComment'; allowEmoji: boolean; canEdit: boolean }
+
+export type ChannelState = {
+  channel: string
+  connected: boolean
+  accountName: string | null
+  expiresAt: string | null
+  expiresSoon: boolean
+  expired: boolean
+  connectedAt: string | null
+  canConnect: boolean
+  reason: string | null
+}
+export type ChannelList = { channels: ChannelState[]; canManage: boolean }

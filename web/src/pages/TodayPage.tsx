@@ -14,8 +14,8 @@ const levels = {
 } as const
 
 const plan = [
-  { day: 'Day 5', text: 'Pick a topic → LinkedIn post, Short script, YouTube and Instagram text, fact-checked.' },
   { day: 'Days 6–8', text: 'Avatar video, split-screen Short with captions, review in the Studio.' },
+  { day: 'Day 9', text: 'YouTube and Instagram publishing from the same approved pack.' },
 ]
 
 const filterLabels: Record<string, string> = {

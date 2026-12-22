@@ -1,9 +1,13 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
+using SignalDesk.Infrastructure.Channels;
+using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
@@ -38,6 +42,26 @@ public static class DependencyInjection
         services.AddSignalDeskIntegrations(config);
         services.AddSignalDeskRadar(config);
         services.AddSignalDeskTopics(config);
+        services.AddSignalDeskContent(config);
+        return services;
+    }
+
+    /// <summary>Day 5: writer, fact-check, content packs, LinkedIn and encrypted channel tokens.</summary>
+    public static IServiceCollection AddSignalDeskContent(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<ContentOptions>(config.GetSection(ContentOptions.Section));
+        // Channel tokens are encrypted with Data Protection; the key ring lives in Postgres so it survives container rebuilds.
+        services.AddDataProtection().SetApplicationName("SignalDesk");
+        services.AddSingleton<Microsoft.Extensions.Options.IConfigureOptions<KeyManagementOptions>>(sp =>
+            new Microsoft.Extensions.Options.ConfigureOptions<KeyManagementOptions>(o => o.XmlRepository = new DbXmlRepository(sp.GetRequiredService<IServiceScopeFactory>())));
+        services.AddHttpClient(LinkedInClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton<ContentQueue>();
+        services.AddSingleton<TokenProtector>();
+        services.AddScoped<LinkedInClient>();
+        services.AddScoped<LinkedInConnector>();
+        services.AddScoped<ContentWriter>();
+        services.AddScoped<FactChecker>();
+        services.AddScoped<ContentPackService>();
         return services;
     }
 

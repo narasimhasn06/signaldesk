@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost } from '../lib/api'
@@ -123,6 +124,9 @@ function TopicCard({ topic: t, position, workspace, canDecide, others, onChanged
         <p className="mt-3 text-sm text-muted">
           {t.status} {when(t.decidedAt, workspace.timezone)} by {t.decidedByName ?? 'someone'} via {t.decidedVia}
         </p>
+      )}
+      {t.status === 'Picked' && (
+        <Link to={`/studio?topic=${t.id}`} className="mt-2 inline-block text-sm font-medium text-brand hover:underline">Content pack in the Studio →</Link>
       )}
       {canDecide && waiting && (
         <div className="mt-4 flex flex-wrap items-center gap-2">

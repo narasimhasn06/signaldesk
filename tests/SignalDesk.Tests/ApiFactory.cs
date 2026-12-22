@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Seed;
@@ -27,6 +28,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>Day 3: every HTTP call the news radar makes lands here instead of the internet.</summary>
     public FakeNewsWeb FakeWeb { get; } = new();
+
+    /// <summary>Day 5: LinkedIn's OAuth, userinfo, Posts and comments.</summary>
+    public FakeLinkedIn LinkedIn { get; } = new();
+    public const string LinkedInClientId = "test-linkedin-client";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -52,11 +57,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Telegram:WebhookSecret"] = TelegramSecret,
             ["Ai:Gemini:ApiKey"] = "",           // grounded search is skipped in tests
             ["Radar:ShiftKey"] = ShiftKey,
+            // Day 5: packs are built on request in tests (no background writer racing the assertions).
+            ["Content:AutoBuildOnPick"] = "false",
+            ["LinkedIn:ClientId"] = LinkedInClientId,
+            ["LinkedIn:ClientSecret"] = "test-linkedin-secret",
+            ["LinkedIn:AuthBaseUrl"] = "https://linkedin.test",
+            ["LinkedIn:ApiBaseUrl"] = "https://api.linkedin.test",
         }));
         builder.ConfigureTestServices(services =>
         {
             foreach (var name in new[] { RadarOptions.HttpClient, RadarOptions.NoRedirectClient, RadarOptions.GeminiClient })
                 services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new PassThrough(FakeWeb));
+            services.AddHttpClient(LinkedInClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new PassThroughLinkedIn(LinkedIn));
         });
     }
 
@@ -64,6 +76,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private sealed class PassThrough(FakeNewsWeb web) : DelegatingHandler(web)
     {
         protected override void Dispose(bool disposing) { /* keep the shared fake web alive */ }
+    }
+
+    private sealed class PassThroughLinkedIn(FakeLinkedIn linkedIn) : DelegatingHandler(linkedIn)
+    {
+        protected override void Dispose(bool disposing) { /* keep the shared fake alive */ }
     }
 
     public async Task InitializeAsync()

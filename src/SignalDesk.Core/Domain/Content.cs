@@ -1,0 +1,170 @@
+namespace SignalDesk.Core.Domain;
+
+// Day 5: content packs. A picked topic becomes four drafts (LinkedIn post, Short script, YouTube text, Instagram caption),
+// every factual claim in them is checked against the topic's sources, and the owner approves before anything is published.
+
+public enum ContentChannel
+{
+    LinkedIn = 0,
+    /// <summary>The 45–60 s Short script plus its on-screen headlines.</summary>
+    Script = 1,
+    YouTube = 2,
+    Instagram = 3,
+}
+
+public enum PackStatus
+{
+    /// <summary>The writer is working on it.</summary>
+    Writing = 0,
+    /// <summary>At least one claim has no source: approval is blocked until it is edited out.</summary>
+    NeedsFixes = 1,
+    AwaitingApproval = 2,
+    /// <summary>Approved, but this workspace can't publish (L1, fictional, or no channel connected yet).</summary>
+    ReadyToPublish = 3,
+    Publishing = 4,
+    Published = 5,
+    PublishFailed = 6,
+    /// <summary>The writer failed and nothing usable was produced.</summary>
+    Failed = 7,
+}
+
+public enum ClaimVerdict
+{
+    Supported = 0,
+    Unsupported = 1,
+}
+
+/// <summary>Where the source links of a LinkedIn post go.</summary>
+public enum LinkPlacement
+{
+    /// <summary>At the end of the post (default).</summary>
+    Body = 0,
+    /// <summary>In a first comment Echo adds right after posting.</summary>
+    FirstComment = 1,
+}
+
+public sealed class ContentPack
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    /// <summary>One pack per topic; Regenerate writes new draft versions into the same pack.</summary>
+    public Guid TopicId { get; set; }
+    public PackStatus Status { get; set; } = PackStatus.Writing;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    /// <summary>"gemini:{model}" or "template" (no Gemini key, or Gemini failed).</summary>
+    public string WrittenBy { get; set; } = "";
+    /// <summary>"gemini+numbers" or "numbers": how the claims were checked.</summary>
+    public string CheckedBy { get; set; } = "";
+    public DateTime? CheckedAt { get; set; }
+    /// <summary>What the writer or checker wants the owner to know (fallbacks, limits).</summary>
+    public List<string> Notes { get; set; } = [];
+
+    public long? TelegramMessageId { get; set; }
+    public DateTime? SentAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    /// <summary>A user id, or "telegram:{chat id}".</summary>
+    public string? ApprovedBy { get; set; }
+    public string? ApprovedVia { get; set; }
+    /// <summary>Why the pack stopped at ready to publish, or why publishing failed.</summary>
+    public string? StatusReason { get; set; }
+
+    public List<Draft> Drafts { get; set; } = [];
+    public List<ContentClaim> Claims { get; set; } = [];
+}
+
+/// <summary>One version of one channel's text. Edits and regenerations add versions; the newest is current.</summary>
+public sealed class Draft
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PackId { get; set; }
+    public ContentChannel Channel { get; set; }
+    public int Version { get; set; } = 1;
+    public bool IsCurrent { get; set; } = true;
+    /// <summary>YouTube title; empty for the other channels.</summary>
+    public string Title { get; set; } = "";
+    /// <summary>The post, the spoken script, the YouTube description or the Instagram caption, as it will go out.</summary>
+    public string Body { get; set; } = "";
+    /// <summary>LinkedIn: the first comment with the source links (when links go in the first comment).</summary>
+    public string Comment { get; set; } = "";
+    /// <summary>YouTube tags; Instagram and LinkedIn hashtags are part of the body.</summary>
+    public List<string> Tags { get; set; } = [];
+    /// <summary>Script: the 3–4 on-screen headline lines for the visual half.</summary>
+    public List<string> Lines { get; set; } = [];
+    public DateTime CreatedAt { get; set; }
+    /// <summary>"echo" for the writer, else a user id or "telegram:{chat id}".</summary>
+    public string CreatedBy { get; set; } = "echo";
+    /// <summary>"writer", "regenerate" or "edit".</summary>
+    public string Origin { get; set; } = "writer";
+}
+
+/// <summary>A factual statement found in a draft, and whether a source backs it.</summary>
+public sealed class ContentClaim
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PackId { get; set; }
+    public ContentChannel Channel { get; set; }
+    public string Text { get; set; } = "";
+    public ClaimVerdict Verdict { get; set; }
+    public string? SourceUrl { get; set; }
+    public string Reason { get; set; } = "";
+    /// <summary>"gemini" or "numbers".</summary>
+    public string CheckedBy { get; set; } = "";
+    public DateTime CheckedAt { get; set; }
+}
+
+/// <summary>A workspace's connected account on a channel. The token is stored encrypted (ASP.NET Data Protection).</summary>
+public sealed class ChannelConnection
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    /// <summary>"linkedin" (YouTube and Instagram follow on Days 9–10).</summary>
+    public string Channel { get; set; } = "";
+    /// <summary>LinkedIn: the member URN (urn:li:person:…), the post author.</summary>
+    public string AccountId { get; set; } = "";
+    public string AccountName { get; set; } = "";
+    /// <summary>The access token, encrypted. Never sent to the browser.</summary>
+    public string ProtectedToken { get; set; } = "";
+    public string Scopes { get; set; } = "";
+    public DateTime ExpiresAt { get; set; }
+    public DateTime ConnectedAt { get; set; }
+    public string ConnectedBy { get; set; } = "";
+    public DateTime? LastUsedAt { get; set; }
+}
+
+/// <summary>A draft that went out: the post's id and link on the channel, or the error.</summary>
+public sealed class Publication
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    public Guid PackId { get; set; }
+    public Guid DraftId { get; set; }
+    public ContentChannel Channel { get; set; }
+    public bool Succeeded { get; set; }
+    /// <summary>LinkedIn: urn:li:share:… or urn:li:ugcPost:….</summary>
+    public string? ExternalId { get; set; }
+    public string? Url { get; set; }
+    /// <summary>LinkedIn first comment with the links, when that placement is used.</summary>
+    public string? CommentId { get; set; }
+    public string? Error { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+}
+
+/// <summary>How a workspace's posts are written and published.</summary>
+public sealed class ContentSettings
+{
+    public Guid WorkspaceId { get; set; }
+    public LinkPlacement LinkPlacement { get; set; } = LinkPlacement.Body;
+    /// <summary>Off: Echo writes without emoji (and strips any the model adds).</summary>
+    public bool AllowEmoji { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>ASP.NET Data Protection key ring, kept in Postgres so encrypted tokens survive container rebuilds.</summary>
+public sealed class DataProtectionKeyRow
+{
+    public int Id { get; set; }
+    public string? FriendlyName { get; set; }
+    public string? Xml { get; set; }
+}

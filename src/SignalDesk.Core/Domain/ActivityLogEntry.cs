@@ -32,4 +32,14 @@ public static class ActivityActions
     public const string TopicCombined = "topic.combined";
     public const string TopicSettingsSaved = "topic_settings.saved";
     public const string TelegramRejected = "telegram.rejected";
+    public const string PackBuilt = "pack.built";
+    public const string PackEdited = "pack.edited";
+    public const string PackRegenerated = "pack.regenerated";
+    public const string PackApproved = "pack.approved";
+    public const string PackPublished = "pack.published";
+    public const string PackPublishFailed = "pack.publish_failed";
+    public const string PackSent = "pack.sent";
+    public const string ChannelConnected = "channel.connected";
+    public const string ChannelDisconnected = "channel.disconnected";
+    public const string ContentSettingsSaved = "content_settings.saved";
 }

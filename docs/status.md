@@ -10,7 +10,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
 | 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
-| 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
+| 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | 🟡 Code written 22 Dec 2026 — run `day5-run.ps1`, connect LinkedIn, approve |
 | 6 | Avatar studio | ⚪ |
 | 7 | Split-screen composer and captions | ⚪ |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
@@ -29,6 +29,14 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 (16:40 IST) — Day 5 code written
+
+- Content packs: a Pick queues the writer (one Gemini JSON call) for a LinkedIn post, a 45–60 s Short script with 3–4 headlines, YouTube title/description/tags and an Instagram caption. Echo adds the real source links (news sites first, video and search-only links last) and hashtags itself.
+- Fact-check: a second Gemini call matches every claim to a numbered source, and a number check (works without Gemini) flags any figure not in a source. An unsupported claim blocks approval until edited out; every save re-checks.
+- Approval and publishing: owner only, web or Telegram (Approve / Edit on web / Regenerate). L1 and fictional workspaces stop at ready to publish. LinkedIn OAuth (openid, profile, w_member_social) stores the member token encrypted with Data Protection (key ring in Postgres); Posts API text post as the member; optional links in a first comment; never posted twice.
+- Web: Studio page (drafts with versions, issues, claims, sources, approve/publish), Settings → Channels and Writing. Tests: pack schema, number check, escaping, publish rules, token round trip, invented-claim block, roles, L1, LinkedIn connect + publish against a fake LinkedIn, Telegram approve.
+- Next: `scripts\day5-run.ps1`, then guide Steps 2–6.
 
 ### 22 Dec 2026 (15:35 IST) — Day 4 validated
 

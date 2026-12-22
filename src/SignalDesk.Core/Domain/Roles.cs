@@ -11,4 +11,10 @@ public static class RoleRules
     /// <summary>Pick, skip or combine topics: the owner and editors (Telegram is owner-only).</summary>
     public static bool CanDecideTopics(Role role) => role is Role.Owner or Role.Editor;
     public static bool CanEditTopicSettings(Role role) => role is Role.Owner;
+    /// <summary>Day 5: edit drafts and regenerate a pack.</summary>
+    public static bool CanEditDrafts(Role role) => role is Role.Owner or Role.Editor;
+    /// <summary>Approving can publish under the owner's name, so only the owner may.</summary>
+    public static bool CanApprove(Role role) => role is Role.Owner;
+    public static bool CanConnectChannels(Role role) => role is Role.Owner;
+    public static bool CanEditContentSettings(Role role) => role is Role.Owner;
 }

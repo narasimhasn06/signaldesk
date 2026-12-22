@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ChipInput from '../components/ChipInput'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
-import { ago, runTone } from '../lib/format'
-import type { BrandProfile, BrandProfileInput, NewsSource, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
+import { ago, runTone, when } from '../lib/format'
+import type { BrandProfile, BrandProfileInput, ChannelList, ContentSettings, NewsSource, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const LANGUAGES = [
@@ -29,6 +29,8 @@ export default function SettingsPage() {
       <PageHeader title="Settings" subtitle={current.name} />
       {/* key: switching workspace starts a fresh form */}
       <BrandProfileForm key={current.slug} workspace={current} />
+      <ChannelsCard key={`channels-${current.slug}`} workspace={current} />
+      <WritingCard key={`writing-${current.slug}`} workspace={current} />
       <SourcesCard key={`sources-${current.slug}`} workspace={current} />
       <TopicScoring key={`topics-${current.slug}`} workspace={current} />
       {current.role === 'Owner' && <TestEmail workspace={current} />}
@@ -360,6 +362,98 @@ function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: Top
           {saved && <span role="status" className="text-sm text-ok">Saved. Use "Rebuild from latest shift" on Topics to see the effect.</span>}
         </div>
       )}
+    </Card>
+  )
+}
+
+/** Day 5: connected accounts. LinkedIn now; YouTube and Instagram follow on Days 9–10. */
+function ChannelsCard({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/channels`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['channels', workspace.slug], queryFn: () => api<ChannelList>(url) })
+  // LinkedIn sends the browser back to /settings?linkedin=connected|error&message=…
+  const [note] = useState(() => {
+    const p = new URLSearchParams(window.location.search)
+    const status = p.get('linkedin')
+    if (!status) return null
+    return { ok: status === 'connected', text: p.get('message') ?? '' }
+  })
+  const connect = useMutation({
+    mutationFn: () => apiPost<{ url: string }>(`${url}/linkedin/connect`),
+    onSuccess: r => { window.location.href = r.url },
+  })
+  const disconnect = useMutation({
+    mutationFn: () => apiDelete(`${url}/linkedin`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['channels', workspace.slug] }),
+  })
+  const li = q.data?.channels.find(c => c.channel === 'linkedin')
+
+  return (
+    <Card title="Channels" className="mt-4">
+      {note && <p role="status" className={`mb-3 text-sm ${note.ok ? 'text-ok' : 'text-bad'}`}>{note.text}</p>}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {!q.data && !q.error && <Skeleton className="h-12 w-full" />}
+      {li && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="font-medium">LinkedIn</span>
+          {li.connected
+            ? <Chip tone={li.expired ? 'bad' : li.expiresSoon ? 'warn' : 'ok'}>{li.expired ? 'Expired' : `Connected as ${li.accountName}`}</Chip>
+            : <Chip>Not connected</Chip>}
+          {li.connected && li.expiresAt && (
+            <span className={`text-label ${li.expiresSoon || li.expired ? 'text-warn' : 'text-muted'}`}>
+              {li.expired ? 'Reconnect to publish again.' : `Token valid until ${when(li.expiresAt, workspace.timezone)}${li.expiresSoon ? ' · expires within 7 days, reconnect soon' : ''}`}
+            </span>
+          )}
+          {q.data?.canManage && li.canConnect && (
+            <Button variant={li.connected ? 'quiet' : 'primary'} onClick={() => connect.mutate()} disabled={connect.isPending}>
+              {connect.isPending ? 'Opening LinkedIn…' : li.connected ? 'Reconnect' : 'Connect LinkedIn'}
+            </Button>
+          )}
+          {q.data?.canManage && li.connected && (
+            <Button variant="quiet" onClick={() => { if (window.confirm('Disconnect LinkedIn? Echo will stop publishing here until you reconnect.')) disconnect.mutate() }}
+              disabled={disconnect.isPending}>Disconnect</Button>
+          )}
+          {!li.canConnect && li.reason && <span className="text-label text-muted">{li.reason}</span>}
+          {(connect.error || disconnect.error) && <span role="alert" className="text-bad">{((connect.error ?? disconnect.error) as Error).message}</span>}
+        </div>
+      )}
+      <p className="mt-3 text-label text-muted">Echo posts as you, only after you approve a draft. The token is stored encrypted and never shown.</p>
+    </Card>
+  )
+}
+
+/** Day 5: how Echo writes and where the source links go. */
+function WritingCard({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/content-settings`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['content-settings', workspace.slug], queryFn: () => api<ContentSettings>(url) })
+  const save = useMutation({
+    mutationFn: (s: Omit<ContentSettings, 'canEdit'>) => apiPut<ContentSettings>(url, s),
+    onSuccess: d => queryClient.setQueryData(['content-settings', workspace.slug], d),
+  })
+  if (q.error) return <div className="mt-4"><ErrorNote message={(q.error as Error).message} /></div>
+  if (!q.data) return <Card className="mt-4"><Skeleton className="h-24 w-full" /></Card>
+  const s = q.data
+  const ro = !s.canEdit
+  return (
+    <Card title="Writing" className="mt-4">
+      <fieldset className="space-y-1 text-sm" disabled={ro || save.isPending}>
+        <legend className="mb-1 font-medium">LinkedIn source links</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="links" checked={s.linkPlacement === 'Body'} onChange={() => save.mutate({ linkPlacement: 'Body', allowEmoji: s.allowEmoji })} />
+          At the end of the post
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="links" checked={s.linkPlacement === 'FirstComment'} onChange={() => save.mutate({ linkPlacement: 'FirstComment', allowEmoji: s.allowEmoji })} />
+          In a first comment Echo adds right after posting
+        </label>
+      </fieldset>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={s.allowEmoji} disabled={ro || save.isPending} onChange={e => save.mutate({ linkPlacement: s.linkPlacement, allowEmoji: e.target.checked })} />
+        Allow emoji in drafts
+      </label>
+      <p className="mt-2 text-label text-muted">Applies to packs written from now on. {ro && 'Only the owner can change these.'}</p>
+      {save.error && <p role="alert" className="mt-2 text-sm text-bad">{(save.error as Error).message}</p>}
     </Card>
   )
 }

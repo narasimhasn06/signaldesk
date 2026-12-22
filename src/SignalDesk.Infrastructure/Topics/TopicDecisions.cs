@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
+using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Telegram;
 
@@ -15,7 +16,7 @@ public sealed record DecisionResult(bool Ok, string Message, Topic? Topic = null
 /// and update the Telegram card (its buttons go once the decision is made). Also sends a build's cards to Telegram.
 /// </summary>
 public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegram, IActivityLogger activity,
-    IOptions<TopicsOptions> options, TimeProvider clock, ILogger<TopicDecisions> log)
+    IOptions<TopicsOptions> options, IOptions<ContentOptions> content, ContentQueue queue, TimeProvider clock, ILogger<TopicDecisions> log)
 {
     public Task<DecisionResult> PickAsync(Topic t, string actor, string via, string? requestId, CancellationToken ct = default) =>
         DecideAsync(t, TopicStatus.Picked, ActivityActions.TopicPicked, actor, via, requestId, ct);
@@ -36,7 +37,13 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
         await db.SaveChangesAsync(ct);
         await activity.LogAsync(t.WorkspaceId, actor, action, new { topicId = t.Id, t.Title, via }, requestId, ct);
         await RefreshCardAsync(t, ct);
-        return new(true, status == TopicStatus.Picked ? "Picked. Echo will write it up (Day 5)." : "Skipped.", t);
+        // Day 5: the writer takes a minute, so it runs in the background; the pack shows on the Studio page (and Telegram).
+        if (status == TopicStatus.Picked && content.Value.AutoBuildOnPick)
+        {
+            queue.Enqueue(new ContentJob("build", t.Id, actor));
+            return new(true, "Picked. Echo is writing the content pack (about a minute).", t);
+        }
+        return new(true, status == TopicStatus.Picked ? "Picked." : "Skipped.", t);
     }
 
     /// <summary>Merges <paramref name="from"/> into <paramref name="into"/>: its news, sources and links move over.</summary>

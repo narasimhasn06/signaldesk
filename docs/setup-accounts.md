@@ -81,6 +81,7 @@ If a key was ever pushed to GitHub: rotate it first, then tell Claude so the his
 - Developer app **SignalDesk**, app id `264669903`, Client ID `869hwf5wo8pvon`, verified with the Page 21 Dec 2026.
 - Products added: Share on LinkedIn (Default Tier), Sign In with LinkedIn using OpenID Connect (Standard Tier).
 - Redirect URL: `http://localhost:8092/api/channels/linkedin/callback` (add the deployed one on Day 10). Access token lifetime 2 months.
+- Day 5: SignalDesk asks for `openid profile w_member_social` and posts as the member (`urn:li:person:…`) through the Posts API (`LINKEDIN_API_VERSION`, default `202605`). The member token is stored encrypted in `channel_connections` (Data Protection key ring in the `data_protection_keys` table), never in `.env`. Reconnect from Settings → Channels when it expires; Settings warns 7 days before.
 
 ## YouTube (checked 21 Dec 2026)
 

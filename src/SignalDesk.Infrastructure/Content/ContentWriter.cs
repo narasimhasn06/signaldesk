@@ -1,0 +1,142 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using SignalDesk.Core.Content;
+using SignalDesk.Core.Domain;
+using SignalDesk.Infrastructure.Ai;
+
+namespace SignalDesk.Infrastructure.Content;
+
+public sealed class ContentOptions
+{
+    public const string Section = "Content";
+    /// <summary>Picking a topic starts the writer in the background. Tests switch it off and build packs on request.</summary>
+    public bool AutoBuildOnPick { get; set; } = true;
+    /// <summary>Where the web app runs; Telegram's "Edit on web" and the LinkedIn callback point here.</summary>
+    public string WebBaseUrl { get; set; } = "http://localhost:5176";
+    /// <summary>The most news items the writer and checker read for one topic.</summary>
+    public int MaxSources { get; set; } = 8;
+}
+
+public sealed record WriterInput(Workspace Workspace, BrandProfile? Profile, ContentSettings Settings, Topic Topic, IReadOnlyList<PackSource> Sources);
+
+public sealed record WriterResult(WrittenPack Pack, string WrittenBy, List<string> Notes);
+
+/// <summary>
+/// One Gemini call (JSON answer) writes all four drafts from the topic card, its sources and the brand profile.
+/// Without a key, or when Gemini fails twice, a template builds plainer drafts from the topic card so the flow still works.
+/// </summary>
+public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> log)
+{
+    public async Task<WriterResult> WriteAsync(WriterInput input, CancellationToken ct)
+    {
+        var notes = new List<string>();
+        if (!gemini.IsConfigured)
+        {
+            notes.Add("No GEMINI_API_KEY: the drafts come from the topic card (template writer).");
+            return new(Template(input), "template", notes);
+        }
+
+        List<string> problems = [];
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                var answer = await gemini.GenerateJsonAsync(Prompt(input, problems), ct);
+                using var doc = GeminiClient.ParseJson(answer);
+                problems = [];
+                if (doc is null) { problems.Add("the answer had no JSON"); continue; }
+                var pack = ContentRules.Parse(doc.RootElement, problems);
+                if (pack is not null) return new(pack, $"gemini:{gemini.Model}", notes);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            {
+                log.LogWarning("Gemini writer failed: {Message}", ex.Message);
+                notes.Add($"Gemini writer failed ({Short(ex.Message)}); used the template writer.");
+                return new(Template(input), "template", notes);
+            }
+        }
+        notes.Add($"Gemini's answer didn't have the pack's shape ({string.Join("; ", problems.Take(3))}); used the template writer.");
+        return new(Template(input), "template", notes);
+    }
+
+    public static string Prompt(WriterInput input, IReadOnlyList<string> previousProblems)
+    {
+        var p = input.Profile;
+        var t = input.Topic;
+        var sb = new StringBuilder();
+        sb.AppendLine($"You write social media posts for \"{input.Workspace.Name}\", in its own voice.");
+        if (p is not null)
+        {
+            sb.AppendLine($"Voice: {p.Voice}");
+            sb.AppendLine($"Audience: {p.Audience}");
+            sb.AppendLine($"Tone (0-100): formal {p.ToneFormal}, technical {p.ToneTechnical}, opinionated {p.ToneOpinion}.");
+            if (p.BannedWords.Count > 0) sb.AppendLine($"Never use these words: {string.Join(", ", p.BannedWords)}.");
+        }
+        sb.AppendLine(input.Settings.AllowEmoji ? "A few emoji are fine." : "Do not use any emoji.");
+        sb.AppendLine();
+        sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
+        sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine.");
+        sb.AppendLine();
+        sb.AppendLine($"TOPIC: {t.Title}");
+        if (t.WhatHappened.Length > 0) sb.AppendLine($"What happened: {t.WhatHappened}");
+        if (t.WhyItMatters.Length > 0) sb.AppendLine($"Why it matters: {t.WhyItMatters}");
+        if (t.Angle.Length > 0) sb.AppendLine($"Suggested angle: {t.Angle}");
+        sb.AppendLine();
+        sb.AppendLine("SOURCES:");
+        foreach (var s in input.Sources)
+            sb.AppendLine($"[{s.Number}] {s.SourceName}: {s.Title}. {s.Summary}");
+        sb.AppendLine();
+        sb.AppendLine("Write four drafts and answer with JSON only, in exactly this shape:");
+        sb.AppendLine("""
+            {"linkedin":{"text":"...","hashtags":["...","...","..."]},
+             "script":{"hook":"...","beats":["...","...","..."],"cta":"...","headlines":["...","...","..."]},
+             "youtube":{"title":"...","description":"...","tags":["..."]},
+             "instagram":{"caption":"...","hashtags":["..."]}}
+            """);
+        sb.AppendLine("""
+            LinkedIn text: plain text. A one-line hook, a blank line, 3 to 5 short points (each on its own line starting with "- "),
+            a blank line, then one question for readers. Under 1,000 characters. No links and no hashtags in the text (Echo adds the
+            source links and the 3 hashtags you list).
+            Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta. The hook is under 10 words
+            and makes people stay. Three beats: what happened, why it matters, what to do about it. The cta asks people to follow
+            for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
+            YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.
+            Instagram: caption of 2-4 short sentences that names the sources; 5-8 hashtags.
+            Hashtags and tags are single words without spaces or the # sign.
+            """);
+        if (previousProblems.Count > 0)
+            sb.AppendLine($"Your last answer had these problems, fix them: {string.Join("; ", previousProblems.Take(5))}.");
+        return sb.ToString();
+    }
+
+    /// <summary>Plain drafts from the topic card, for when Gemini is not available.</summary>
+    public static WrittenPack Template(WriterInput input)
+    {
+        var t = input.Topic;
+        var points = new[] { t.WhatHappened, t.WhyItMatters, t.Angle }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        if (points.Count == 0) points.Add(t.Title);
+        var linkedIn = $"{t.Title}\n\n{string.Join("\n", points.Select(x => "- " + x))}\n\nWhat would you build with this?";
+        var brandTags = input.Profile?.DefaultHashtags ?? [];
+        var hook = string.Join(' ', t.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
+        var beats = points.Count >= 3 ? points : [.. points, "Here is what to watch next."];
+        var headlines = new[] { t.Title, FirstSentence(t.WhyItMatters), "Sources in the description" }
+            .Where(h => h.Length > 0).Select(h => Cut(h, 45)).ToList();
+        var caption = $"{t.Title}\n\n{string.Join(" ", points.Take(2))}";
+        return new WrittenPack(
+            linkedIn, [.. brandTags, "AI", "AINews", "Automation"],
+            hook, beats, "Follow for more AI news, explained simply.", headlines,
+            Cut(t.Title, ContentRules.YouTubeTitleMax), string.Join(" ", points.Take(2)), ["AI", "AI news", "artificial intelligence", "automation"],
+            caption, [.. brandTags, "AI", "AINews", "ArtificialIntelligence", "Tech", "Automation"]);
+    }
+
+    private static string FirstSentence(string s)
+    {
+        var end = s.IndexOfAny(['.', '!', '?']);
+        return (end > 0 ? s[..end] : s).Trim();
+    }
+
+    private static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
+
+    private static string Short(string s) => s.Length > 120 ? s[..120] + "…" : s;
+}

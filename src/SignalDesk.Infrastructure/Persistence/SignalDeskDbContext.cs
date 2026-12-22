@@ -17,6 +17,13 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<TopicSource> TopicSources => Set<TopicSource>();
     public DbSet<TopicSettings> TopicSettings => Set<TopicSettings>();
+    public DbSet<ContentPack> ContentPacks => Set<ContentPack>();
+    public DbSet<Draft> Drafts => Set<Draft>();
+    public DbSet<ContentClaim> Claims => Set<ContentClaim>();
+    public DbSet<ChannelConnection> ChannelConnections => Set<ChannelConnection>();
+    public DbSet<Publication> Publications => Set<Publication>();
+    public DbSet<ContentSettings> ContentSettings => Set<ContentSettings>();
+    public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -160,6 +167,98 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasKey(s => s.WorkspaceId);
             e.Property(s => s.FocusKeywords).HasColumnType("text[]");
             e.HasOne<Workspace>().WithOne().HasForeignKey<TopicSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 5: content packs, claims, channel connections and publications.
+        b.Entity<ContentPack>(e =>
+        {
+            e.ToTable("content_packs");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => p.TopicId).IsUnique();
+            e.HasIndex(p => new { p.WorkspaceId, p.CreatedAt });
+            e.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(p => p.WrittenBy).HasMaxLength(80);
+            e.Property(p => p.CheckedBy).HasMaxLength(40);
+            e.Property(p => p.Notes).HasColumnType("text[]");
+            e.Property(p => p.ApprovedBy).HasMaxLength(64);
+            e.Property(p => p.ApprovedVia).HasMaxLength(20);
+            e.Property(p => p.StatusReason).HasMaxLength(600);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(p => p.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Topic>().WithMany().HasForeignKey(p => p.TopicId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Draft>(e =>
+        {
+            e.ToTable("drafts");
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Id).ValueGeneratedNever();
+            e.Property(d => d.Channel).HasConversion<string>().HasMaxLength(20);
+            e.Property(d => d.Title).HasMaxLength(200);
+            e.Property(d => d.Body).HasMaxLength(6000);
+            e.Property(d => d.Comment).HasMaxLength(1500);
+            e.Property(d => d.Tags).HasColumnType("text[]");
+            e.Property(d => d.Lines).HasColumnType("text[]");
+            e.Property(d => d.CreatedBy).HasMaxLength(64);
+            e.Property(d => d.Origin).HasMaxLength(20);
+            e.HasIndex(d => new { d.PackId, d.Channel, d.Version }).IsUnique();
+            e.HasOne<ContentPack>().WithMany(p => p.Drafts).HasForeignKey(d => d.PackId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ContentClaim>(e =>
+        {
+            e.ToTable("claims");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.Property(c => c.Channel).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Verdict).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Text).HasMaxLength(500);
+            e.Property(c => c.SourceUrl).HasMaxLength(1000);
+            e.Property(c => c.Reason).HasMaxLength(300);
+            e.Property(c => c.CheckedBy).HasMaxLength(20);
+            e.HasIndex(c => c.PackId);
+            e.HasOne<ContentPack>().WithMany(p => p.Claims).HasForeignKey(c => c.PackId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ChannelConnection>(e =>
+        {
+            e.ToTable("channel_connections");
+            e.HasKey(c => c.Id);
+            e.HasIndex(c => new { c.WorkspaceId, c.Channel }).IsUnique();
+            e.Property(c => c.Channel).HasMaxLength(20);
+            e.Property(c => c.AccountId).HasMaxLength(200);
+            e.Property(c => c.AccountName).HasMaxLength(200);
+            e.Property(c => c.Scopes).HasMaxLength(300);
+            e.Property(c => c.ConnectedBy).HasMaxLength(64);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Publication>(e =>
+        {
+            e.ToTable("publications");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Channel).HasConversion<string>().HasMaxLength(20);
+            e.Property(p => p.ExternalId).HasMaxLength(200);
+            e.Property(p => p.Url).HasMaxLength(500);
+            e.Property(p => p.CommentId).HasMaxLength(200);
+            e.Property(p => p.Error).HasMaxLength(600);
+            e.Property(p => p.CreatedBy).HasMaxLength(64);
+            e.HasIndex(p => p.PackId);
+            e.HasIndex(p => new { p.WorkspaceId, p.CreatedAt });
+            e.HasOne<ContentPack>().WithMany().HasForeignKey(p => p.PackId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ContentSettings>(e =>
+        {
+            e.ToTable("content_settings");
+            e.HasKey(s => s.WorkspaceId);
+            e.Property(s => s.LinkPlacement).HasConversion<string>().HasMaxLength(20);
+            e.HasOne<Workspace>().WithOne().HasForeignKey<ContentSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DataProtectionKeyRow>(e =>
+        {
+            e.ToTable("data_protection_keys");
+            e.HasKey(k => k.Id);
         });
 
         ApplySnakeCaseColumns(b);

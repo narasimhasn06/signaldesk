@@ -57,6 +57,12 @@ public sealed class LinkedInOptions
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
     public string RedirectUri { get; set; } = "http://localhost:8092/api/channels/linkedin/callback";
+    /// <summary>Day 5: OpenID Connect (who the member is) and Share on LinkedIn (post as the member).</summary>
+    public string Scopes { get; set; } = "openid profile w_member_social";
+    /// <summary>LinkedIn's REST API version header (YYYYMM). Versions are retired about a year after release.</summary>
+    public string ApiVersion { get; set; } = "202605";
+    public string AuthBaseUrl { get; set; } = "https://www.linkedin.com";
+    public string ApiBaseUrl { get; set; } = "https://api.linkedin.com";
 }
 
 /// <summary>Google OAuth client for the YouTube Data API v3 (upload + read).</summary>

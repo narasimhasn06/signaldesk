@@ -45,6 +45,8 @@ services:
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       LinkedIn__ClientId: ${LINKEDIN_CLIENT_ID:-}
       LinkedIn__ClientSecret: ${LINKEDIN_CLIENT_SECRET:-}
+      LinkedIn__ApiVersion: ${LINKEDIN_API_VERSION:-202605}
+      Content__WebBaseUrl: ${WEB_BASE_URL:-http://localhost:5176}
       YouTube__ClientId: ${GOOGLE_CLIENT_ID:-}
       YouTube__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Instagram__AccessToken: ${INSTAGRAM_ACCESS_TOKEN:-}

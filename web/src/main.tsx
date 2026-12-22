@@ -10,6 +10,7 @@ import ComingSoonPage from './pages/ComingSoonPage'
 import SettingsPage from './pages/SettingsPage'
 import NewsPage from './pages/NewsPage'
 import TopicsPage from './pages/TopicsPage'
+import StudioPage from './pages/StudioPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -20,7 +21,7 @@ const router = createBrowserRouter([
       { path: '/', element: <TodayPage /> },
       { path: '/news', element: <NewsPage /> },
       { path: '/topics', element: <TopicsPage /> },
-      { path: '/studio', element: <ComingSoonPage title="Studio" day={5} /> },
+      { path: '/studio', element: <StudioPage /> },
       { path: '/calendar', element: <ComingSoonPage title="Calendar" day={10} /> },
       { path: '/echo', element: <ComingSoonPage title="Echo" day={11} /> },
       { path: '/metrics', element: <ComingSoonPage title="Metrics" day={12} /> },
