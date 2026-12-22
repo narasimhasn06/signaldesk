@@ -118,8 +118,10 @@ public class ComposeRulesTests
         Assert.Contains("[vc]subtitles=filename=/t/captions.ass[vout]", filter);
         Assert.Contains("[5:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=duration=4,asetpts=N/SR/TB[a1]", filter);
         Assert.Contains("anullsrc=r=44100:cl=stereo,atrim=duration=1.5[a0]", filter);
-        Assert.Contains("[7:a]aresample=44100,aformat=channel_layouts=stereo,atrim=duration=11.4,volume=-24dB,afade=t=in:d=1,afade=t=out:st=9.9:d=1.5[bed]", filter);
-        Assert.Contains("[voice][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]", filter);
+        Assert.Contains("[voice]asplit=2[vm][vk];[vm]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[vn]", filter);
+        Assert.Contains("[7:a]aresample=44100,aformat=channel_layouts=stereo,atrim=duration=11.4,loudnorm=I=-29:TP=-2:LRA=7,aresample=44100,afade=t=in:d=1,afade=t=out:st=9.9:d=1.5[bedraw]", filter);
+        Assert.Contains("[bedraw][vk]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=350[bed]", filter);
+        Assert.Contains("[vn][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=disabled,aresample=44100[aout]", filter);
 
         var quiet = ComposeCommands.Final(plan with { MusicPath = null }).Args;
         Assert.Contains("[voice]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]", quiet[quiet.ToList().IndexOf("-filter_complex") + 1]);

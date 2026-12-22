@@ -19,8 +19,8 @@ public sealed class MediaOptions
     // Day 7: the composer.
     /// <summary>Royalty-free music for the bed under the voice (.mp3). Docker mounts .local\music here; empty = no music.</summary>
     public string MusicPath { get; set; } = "/data/music";
-    /// <summary>Music level under the voice, in dB.</summary>
-    public double MusicDb { get; set; } = -24;
+    /// <summary>How far the music bed sits under the voice, in LU (both are levelled first; the bed also ducks under speech).</summary>
+    public double MusicDb { get; set; } = -15;
     public string FontBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf";
     public string FontRegular { get; set; } = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
     public string FontHindiBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf";

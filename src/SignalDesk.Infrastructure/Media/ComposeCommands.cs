@@ -25,7 +25,7 @@ public sealed record Segment(bool IsVideo, string Path, double Duration);
 public sealed record VoicePart(string? Path, double Duration);
 
 public sealed record ComposePlan(IReadOnlyList<Segment> Video, IReadOnlyList<VoicePart> Voice, string BarPng, string AssPath,
-    string? MusicPath, string Output, double MusicDb = -24);
+    string? MusicPath, string Output, double MusicDb = -15);
 
 /// <summary>
 /// Builds the ffmpeg commands of the Day 7 composer: one per card (a 1080×1920 PNG drawn with drawtext) and one for
@@ -186,9 +186,16 @@ public static class ComposeCommands
         const string loud = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100";
         if (music is int m)
         {
-            filters.Add($"[{m}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=duration={F(total)},volume={F(p.MusicDb)}dB,"
-                + $"afade=t=in:d=1,afade=t=out:st={F(Math.Max(0, total - 1.5))}:d=1.5[bed]");
-            filters.Add($"[voice][bed]amix=inputs=2:duration=first:normalize=0,{loud}[aout]");
+            // The voice and the music are levelled separately, never the mix: music tracks are mastered far louder than
+            // speech (-7 to -10 LUFS against about -20), and levelling the mix lifts the music in every pause. The bed
+            // sits MusicDb below the voice and ducks a further ~6 dB while someone speaks (sidechain on the voice).
+            filters.Add("[voice]asplit=2[vm][vk]");
+            filters.Add($"[vm]{loud}[vn]");
+            filters.Add($"[{m}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=duration={F(total)},"
+                + $"loudnorm=I={F(-14 + p.MusicDb)}:TP=-2:LRA=7,aresample=44100,"
+                + $"afade=t=in:d=1,afade=t=out:st={F(Math.Max(0, total - 1.5))}:d=1.5[bedraw]");
+            filters.Add("[bedraw][vk]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=350[bed]");
+            filters.Add("[vn][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=disabled,aresample=44100[aout]");
         }
         else filters.Add($"[voice]{loud}[aout]");
 
