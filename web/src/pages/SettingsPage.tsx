@@ -4,7 +4,7 @@ import ChipInput from '../components/ChipInput'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
 import { ago, runTone, when } from '../lib/format'
-import type { BrandProfile, BrandProfileInput, ChannelList, ContentSettings, NewsSource, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
+import type { BrandProfile, BrandProfileInput, ChannelList, ContentSettings, NewsSource, Presenter, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const LANGUAGES = [
@@ -31,6 +31,7 @@ export default function SettingsPage() {
       <BrandProfileForm key={current.slug} workspace={current} />
       <ChannelsCard key={`channels-${current.slug}`} workspace={current} />
       <WritingCard key={`writing-${current.slug}`} workspace={current} />
+      <PresenterCard key={`presenter-${current.slug}`} workspace={current} />
       <SourcesCard key={`sources-${current.slug}`} workspace={current} />
       <TopicScoring key={`topics-${current.slug}`} workspace={current} />
       {current.role === 'Owner' && <TestEmail workspace={current} />}
@@ -454,6 +455,80 @@ function WritingCard({ workspace }: { workspace: Workspace }) {
       </label>
       <p className="mt-2 text-label text-muted">Applies to packs written from now on. {ro && 'Only the owner can change these.'}</p>
       {save.error && <p role="alert" className="mt-2 text-sm text-bad">{(save.error as Error).message}</p>}
+    </Card>
+  )
+}
+
+/** Day 6: who presents the Short: the ElevenLabs voice, lip sync or voice only, base clips, and how to say tricky words. */
+function PresenterCard({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/presenter`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['presenter', workspace.slug], queryFn: () => api<Presenter>(url) })
+  const [form, setForm] = useState<Omit<Presenter, 'availableClips' | 'canEdit' | 'problem' | 'fictional'> | null>(null)
+  const save = useMutation({
+    mutationFn: (f: NonNullable<typeof form>) => apiPut<Presenter>(url, f),
+    onSuccess: d => { queryClient.setQueryData(['presenter', workspace.slug], d); setForm(null) },
+  })
+  if (q.error) return <div className="mt-4"><ErrorNote message={(q.error as Error).message} /></div>
+  if (!q.data) return <Card className="mt-4"><Skeleton className="h-40 w-full" /></Card>
+  const p = q.data
+  const f = form ?? { voiceId: p.voiceId, avatarEngine: p.avatarEngine, baseClips: p.baseClips, pronunciations: p.pronunciations }
+  const ro = !p.canEdit || save.isPending
+  const fields = save.error instanceof ApiError ? save.error.fields : {}
+  const err = (k: string) => fields[k]?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)
+  const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch })
+  const toggleClip = (c: string) => set({ baseClips: f.baseClips.includes(c) ? f.baseClips.filter(x => x !== c) : [...f.baseClips, c] })
+  const missing = f.baseClips.filter(c => !p.availableClips.includes(c))
+  return (
+    <Card title="Presenter" className="mt-4">
+      <form className="space-y-4 text-sm" onSubmit={e => { e.preventDefault(); save.mutate(f) }}>
+        <div>
+          <label htmlFor="voice" className="font-medium">ElevenLabs voice id</label>
+          <input id="voice" value={f.voiceId} disabled={ro} onChange={e => set({ voiceId: e.target.value.trim() })}
+            className="mt-1 block w-full max-w-md rounded-lg border border-line bg-surface px-3 py-2 font-mono" placeholder="e.g. a cloned voice id" />
+          {err('voiceId')}
+        </div>
+        <fieldset disabled={ro}>
+          <legend className="font-medium">Video</legend>
+          <label className="mt-1 flex items-center gap-2">
+            <input type="radio" name="engine" checked={f.avatarEngine === 'VoiceOnly'} onChange={() => set({ avatarEngine: 'VoiceOnly' })} />
+            Voice only (voice over visuals)
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="engine" disabled={p.fictional} checked={f.avatarEngine === 'Lipsync'} onChange={() => set({ avatarEngine: 'Lipsync' })} />
+            Lip sync a recorded face for the hook and the close {p.fictional && <span className="text-label text-muted">(not for fictional workspaces)</span>}
+          </label>
+          {err('avatarEngine')}
+        </fieldset>
+        {f.avatarEngine === 'Lipsync' && (
+          <fieldset disabled={ro}>
+            <legend className="font-medium">Base clips</legend>
+            {p.availableClips.length === 0 && <p className="text-label text-muted">No clips found. Put the recorded .mp4 files in .local\base-clips on the computer running SignalDesk.</p>}
+            <div className="mt-1 flex flex-wrap gap-3">
+              {p.availableClips.map(c => (
+                <label key={c} className="flex items-center gap-1.5"><input type="checkbox" checked={f.baseClips.includes(c)} onChange={() => toggleClip(c)} />{c}</label>
+              ))}
+            </div>
+            {missing.length > 0 && <p className="mt-1 text-label text-bad">Not found in the clips folder: {missing.join(', ')}</p>}
+            <p className="mt-1 text-label text-muted">Echo picks one clip per pack, so videos don't all start the same way.</p>
+            {err('baseClips')}
+          </fieldset>
+        )}
+        <div>
+          <ChipInput id="pron" label="Pronunciations" hint="word=how to say it, e.g. n8n=n eight n. Press Enter after each one." max={40}
+            values={f.pronunciations} disabled={ro} onChange={v => set({ pronunciations: v })} />
+          {err('pronunciations')}
+        </div>
+        {p.canEdit && (
+          <div className="flex items-center gap-2">
+            <Button type="submit" disabled={ro || form === null}>{save.isPending ? 'Saving…' : 'Save presenter'}</Button>
+            {form && <Button type="button" variant="quiet" onClick={() => setForm(null)}>Cancel</Button>}
+          </div>
+        )}
+        {!p.canEdit && <p className="text-label text-muted">Your role cannot change the presenter.</p>}
+        {p.problem && <p className="text-sm text-bad">{p.problem}</p>}
+        {save.error && !Object.keys(fields).length && <p role="alert" className="text-sm text-bad">{(save.error as Error).message}</p>}
+      </form>
     </Card>
   )
 }

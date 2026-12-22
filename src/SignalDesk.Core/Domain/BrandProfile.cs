@@ -21,6 +21,15 @@ public sealed class BrandProfile
     /// <summary>Language codes: en, kn, hi.</summary>
     public List<string> Languages { get; set; } = ["en"];
 
+    // Day 6: the presenter of the workspace's Shorts.
+    /// <summary>ElevenLabs voice id (the cloned voice for the real workspace, a library voice for the others).</summary>
+    public string VoiceId { get; set; } = "";
+    public AvatarEngine AvatarEngine { get; set; } = AvatarEngine.VoiceOnly;
+    /// <summary>Recorded base clips (file names in the base-clips folder) the face parts are cut from.</summary>
+    public List<string> BaseClips { get; set; } = [];
+    /// <summary>"LLM=L L M": how the voice should say a word it gets wrong. Applied as whole words before text to speech.</summary>
+    public List<string> Pronunciations { get; set; } = [];
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public Guid? UpdatedBy { get; set; }
 }

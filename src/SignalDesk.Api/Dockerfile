@@ -9,6 +9,10 @@ COPY src/ src/
 RUN dotnet publish src/SignalDesk.Api/SignalDesk.Api.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# Day 6: ffmpeg cuts the face clips out of the recorded base clips before lip sync.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080

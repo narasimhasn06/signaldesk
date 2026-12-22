@@ -4,6 +4,7 @@ using Serilog.Events;
 using SignalDesk.Api;
 using SignalDesk.Api.Auth;
 using SignalDesk.Api.Content;
+using SignalDesk.Api.Media;
 using SignalDesk.Api.Endpoints;
 using SignalDesk.Api.Telegram;
 using SignalDesk.Infrastructure;
@@ -29,6 +30,8 @@ builder.Services.AddSignalDeskErrors();
 builder.Services.AddHostedService<TelegramPollingService>();
 // Day 5: the writer runs in the background after a Pick.
 builder.Services.AddHostedService<ContentWorker>();
+// Day 6: avatar renders (voice, lip sync, R2) run in the background too.
+builder.Services.AddHostedService<MediaWorker>();
 
 var app = builder.Build();
 
@@ -55,6 +58,7 @@ app.MapIntegrationEndpoints();
 app.MapRadarEndpoints();
 app.MapTopicEndpoints();
 app.MapContentEndpoints();
+app.MapMediaEndpoints();
 
 // Locally (Docker) the API applies migrations and seeds the demo data on start. Tests do this themselves.
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))

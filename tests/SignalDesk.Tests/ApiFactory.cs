@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Infrastructure.Channels;
+using SignalDesk.Infrastructure.Media;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Seed;
@@ -32,6 +33,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Day 5: LinkedIn's OAuth, userinfo, Posts and comments.</summary>
     public FakeLinkedIn LinkedIn { get; } = new();
     public const string LinkedInClientId = "test-linkedin-client";
+
+    /// <summary>Day 6: ElevenLabs voice and lip sync, R2 and ffmpeg.</summary>
+    public FakeElevenLabs Eleven { get; } = new();
+    public FakeStorage Storage { get; } = new();
+    public FakeVideoTools Video { get; } = new();
+
+    /// <summary>Stand-ins for the recorded base clips (only their names matter; the fake ffmpeg reads nothing).</summary>
+    public string BaseClips { get; } = MakeBaseClips();
+
+    private static string MakeBaseClips()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "signaldesk-test-clips", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        foreach (var name in new[] { "base-01.mp4", "base-02.mp4", "base-03.mp4" }) File.WriteAllText(Path.Combine(dir, name), "clip");
+        return dir;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -63,12 +80,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["LinkedIn:ClientSecret"] = "test-linkedin-secret",
             ["LinkedIn:AuthBaseUrl"] = "https://linkedin.test",
             ["LinkedIn:ApiBaseUrl"] = "https://api.linkedin.test",
+            // Day 6: renders run on request in tests (RenderService.ProcessNextAsync), not in the background.
+            ["Media:WorkerEnabled"] = "false",
+            ["Media:BaseClipsPath"] = BaseClips,
+            ["ElevenLabs:BaseUrl"] = "https://api.elevenlabs.test",
         }));
         builder.ConfigureTestServices(services =>
         {
             foreach (var name in new[] { RadarOptions.HttpClient, RadarOptions.NoRedirectClient, RadarOptions.GeminiClient })
                 services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new PassThrough(FakeWeb));
             services.AddHttpClient(LinkedInClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new PassThroughLinkedIn(LinkedIn));
+            services.AddHttpClient(ElevenLabsClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(Eleven));
+            services.AddSingleton<IMediaStorage>(Storage);
+            services.AddSingleton<IVideoTools>(Video);
+            services.AddSingleton(new RenderTiming { PollDelayFactor = 0, RetryDelay = TimeSpan.Zero });
         });
     }
 
@@ -76,6 +101,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private sealed class PassThrough(FakeNewsWeb web) : DelegatingHandler(web)
     {
         protected override void Dispose(bool disposing) { /* keep the shared fake web alive */ }
+    }
+
+    private sealed class Keep(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override void Dispose(bool disposing) { /* keep the shared fake alive */ }
     }
 
     private sealed class PassThroughLinkedIn(FakeLinkedIn linkedIn) : DelegatingHandler(linkedIn)

@@ -47,7 +47,17 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
                 problems = [];
                 if (doc is null) { problems.Add("the answer had no JSON"); continue; }
                 var pack = ContentRules.Parse(doc.RootElement, problems);
-                if (pack is not null) return new(pack, $"gemini:{gemini.Model}", notes);
+                if (pack is not null)
+                {
+                    // Day 6: the script becomes a voice-over, so a short one gets one more try.
+                    var words = ContentRules.Words(string.Join(" ", new[] { pack.ScriptHook }.Concat(pack.ScriptBeats).Append(pack.ScriptCta)));
+                    if (words >= ContentRules.ScriptMinWords || attempt == 2)
+                    {
+                        if (words < ContentRules.ScriptMinWords) notes.Add($"The Short script is {words} words (aim for 120–150); lengthen it before rendering.");
+                        return new(pack, $"gemini:{gemini.Model}", notes);
+                    }
+                    problems.Add($"the script (hook + beats + cta) is only {words} words; it must total 120-150 words, so make each beat 30-40 words");
+                }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
             {
@@ -98,7 +108,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             LinkedIn text: plain text. A one-line hook, a blank line, 3 to 5 short points (each on its own line starting with "- "),
             a blank line, then one question for readers. Under 1,000 characters. No links and no hashtags in the text (Echo adds the
             source links and the 3 hashtags you list).
-            Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta. The hook is under 10 words
+            Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta (each beat 30-40 words,
+            count them). The hook is under 10 words
             and makes people stay. Three beats: what happened, why it matters, what to do about it. The cta asks people to follow
             for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
             YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.

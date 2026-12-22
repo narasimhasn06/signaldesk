@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
+using SignalDesk.Core.Media;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
 
@@ -69,6 +70,24 @@ public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> 
                     _ => ["developer", "coding", "code", "open source", "sdk", "api", "github", "model", "benchmark"],
                 },
             });
+        }
+        await db.SaveChangesAsync(ct);
+
+        // Day 6: presenter voice and clips, for profiles that have none yet (an owner's own choice is left alone).
+        foreach (var (slug, workspaceId) in bySlug)
+        {
+            var profile = await db.BrandProfiles.SingleOrDefaultAsync(p => p.WorkspaceId == workspaceId, ct);
+            if (profile is null || profile.VoiceId.Length > 0) continue;
+            (profile.VoiceId, profile.AvatarEngine, profile.BaseClips) = slug switch
+            {
+                // The cloned voice "Narasimha (SignalDesk) v3" and the blue-shirt base clips recorded on Day 2.
+                NarasimhaSn => ("99S8Az8ZETlmuUpFeDdW", AvatarEngine.Lipsync, new List<string> { "base-01.mp4", "base-02.mp4", "base-03.mp4" }),
+                // Library voices; fictional workspaces have no recorded presenter, so voice only.
+                Dhruvika => ("3gsg3cxXyFLcGIfNbM6C", AvatarEngine.VoiceOnly, new List<string>()),
+                _ => ("CN3wrf4wja2qO5yPhs0E", AvatarEngine.VoiceOnly, new List<string>()),
+            };
+            if (profile.Pronunciations.Count == 0) profile.Pronunciations = [.. MediaRules.DefaultPronunciations];
+            log.LogInformation("Seeded presenter settings for {Slug}", slug);
         }
         await db.SaveChangesAsync(ct);
         UserSeed[] users =

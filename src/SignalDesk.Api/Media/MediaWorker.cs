@@ -1,0 +1,55 @@
+using Microsoft.Extensions.Options;
+using SignalDesk.Infrastructure.Media;
+
+namespace SignalDesk.Api.Media;
+
+/// <summary>
+/// Renders queued avatar renders one at a time (ElevenLabs lip sync runs two jobs at most per workspace, and one at a
+/// time keeps the measured credit use per render accurate). Renders cut off by a restart start again.
+/// </summary>
+public sealed class MediaWorker(IServiceScopeFactory scopes, IOptions<MediaOptions> options, ILogger<MediaWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        if (!options.Value.WorkerEnabled)
+        {
+            log.LogInformation("Media worker is off (Media:WorkerEnabled=false)");
+            return;
+        }
+        await Task.Yield();
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var requeued = await scope.ServiceProvider.GetRequiredService<RenderService>().RequeueInterruptedAsync(stop);
+            if (requeued > 0) log.LogInformation("Requeued {Count} render(s) cut off by a restart", requeued);
+        }
+        catch (Exception ex) when (!stop.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "Could not requeue interrupted renders");
+        }
+
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var done = await scope.ServiceProvider.GetRequiredService<RenderService>().ProcessNextAsync(stop);
+                if (done is not null)
+                {
+                    log.LogInformation("Render {RenderId}: {Status} {Error}", done.Id, done.Status, done.Error);
+                    continue;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                log.LogError(ex, "Media worker error; retrying in 15 s");
+                try { await Task.Delay(TimeSpan.FromSeconds(15), stop); } catch (OperationCanceledException) { break; }
+            }
+        }
+    }
+}

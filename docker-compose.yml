@@ -60,6 +60,10 @@ services:
       R2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-}
       # Day 3: n8n sends this in the X-Echo-Key header to start the 06:30 IST shift. Empty = scheduled start off.
       Radar__ShiftKey: ${ECHO_SHIFT_KEY:-}
+      # Day 6: the avatar studio cuts the face clips from the base clips recorded on Day 2 (mounted read-only).
+      Media__BaseClipsPath: /data/base-clips
+    volumes:
+      - ./.local/base-clips:/data/base-clips:ro
     ports: ["127.0.0.1:8092:8080"]
     depends_on:
       db: { condition: service_healthy }

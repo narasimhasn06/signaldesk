@@ -231,6 +231,13 @@ public class ContentApiTests(ApiFactory factory)
         Assert.Contains("Already published", await again.Content.ReadAsStringAsync());
         Assert.Equal(postsBefore + 1, factory.LinkedIn.Posts.Count());
         Assert.Equal(HttpStatusCode.Conflict, (await EditAsync(owner, ws, pack.Id, "linkedin", new { body = "changed" })).StatusCode);
+
+        // Day 6: the Short script (not yet on any channel) stays editable, and the pack stays published.
+        var script = await EditAsync(owner, ws, pack.Id, "script", new { body = "Hook line for the Short.\n\nA longer body for the video.\n\nFollow for more." });
+        script.EnsureSuccessStatusCode();
+        var kept = (await script.Content.ReadFromJsonAsync<ActionBody>())!.Pack;
+        Assert.Equal("Published", kept.Status);
+        Assert.Equal(postsBefore + 1, factory.LinkedIn.Posts.Count());
     }
 
     [Fact]

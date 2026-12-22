@@ -17,4 +17,8 @@ public static class RoleRules
     public static bool CanApprove(Role role) => role is Role.Owner;
     public static bool CanConnectChannels(Role role) => role is Role.Owner;
     public static bool CanEditContentSettings(Role role) => role is Role.Owner;
+    /// <summary>Day 6: a render spends ElevenLabs credits, so only the owner starts one.</summary>
+    public static bool CanRender(Role role) => role is Role.Owner;
+    /// <summary>Voice, presenter clips and pronunciations: owner and editors.</summary>
+    public static bool CanEditPresenter(Role role) => role is Role.Owner or Role.Editor;
 }

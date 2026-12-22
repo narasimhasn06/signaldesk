@@ -13,7 +13,8 @@ using SignalDesk.Infrastructure.Telegram;
 namespace SignalDesk.Api.Endpoints;
 
 public sealed record DraftDto(string Channel, int Version, int Versions, string Title, string Body, string Comment, IReadOnlyList<string> Tags,
-    IReadOnlyList<string> Lines, DateTime CreatedAt, string Origin, string CreatedByName, IReadOnlyList<string> Issues, int Characters, int Words);
+    IReadOnlyList<string> Lines, DateTime CreatedAt, string Origin, string CreatedByName, IReadOnlyList<string> Issues, int Characters, int Words,
+    bool Editable = false);
 
 public sealed record ClaimDto(Guid Id, string Channel, string Text, string Verdict, string? SourceUrl, string? SourceName, string Reason, string CheckedBy);
 
@@ -242,7 +243,7 @@ public static class ContentEndpoints
             FactChecker.Name(d.Channel), d.Version, pack.Drafts.Count(x => x.Channel == d.Channel), d.Title, d.Body, d.Comment, d.Tags, d.Lines,
             d.CreatedAt, d.Origin, Name(d.CreatedBy),
             ContentRules.Issues(d.Channel, d.Title, d.Body, d.Tags, d.Lines, settings.AllowEmoji, banned),
-            d.Body.Length, ContentRules.Words(d.Body))).ToList();
+            d.Body.Length, ContentRules.Words(d.Body), RoleRules.CanEditDrafts(access.Role) && ContentPackService.IsEditable(pack, d.Channel))).ToList();
         var claims = pack.Claims.OrderByDescending(c => c.Verdict).ThenBy(c => c.Channel).Select(c => new ClaimDto(c.Id, FactChecker.Name(c.Channel),
             c.Text, c.Verdict.ToString(), c.SourceUrl, sources.FirstOrDefault(s => s.Url == c.SourceUrl)?.SourceName, c.Reason, c.CheckedBy)).ToList();
 

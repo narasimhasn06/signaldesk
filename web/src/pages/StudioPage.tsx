@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost, apiPut } from '../lib/api'
 import { ago, when } from '../lib/format'
-import type { ChannelName, Draft, DraftInput, Pack, PackAction, PackList, PackStatus, Workspace } from '../lib/types'
+import type { ChannelName, Draft, DraftInput, Pack, PackAction, PackList, PackStatus, RenderInfo, RenderList, RenderStatus, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const statusLabel: Record<PackStatus, string> = {
@@ -175,6 +175,8 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
 
       <Drafts workspace={workspace} pack={p} onSaved={(r) => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() }} />
 
+      {p.status !== 'Writing' && p.status !== 'Failed' && <VideoCard workspace={workspace} pack={p} />}
+
       <Card title="Sources">
         <ol className="space-y-1 text-sm">
           {p.sources.map(s => (
@@ -216,7 +218,7 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
     },
     onSuccess: onSaved,
   })
-  const ro = !pack.canEdit
+  const ro = !draft.editable
   const dirty = form.body !== draft.body || form.title !== draft.title || form.comment !== draft.comment
     || form.tags !== draft.tags.join(', ') || form.lines !== draft.lines.join('\n')
   const input = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm'
@@ -262,7 +264,106 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
           {save.error && <span role="alert" className="text-sm text-bad">{(save.error as Error).message}</span>}
         </div>
       )}
-      {ro && pack.status !== 'Published' && <p className="text-label text-muted">Read only: {pack.status === 'Writing' ? 'Echo is writing.' : 'your role cannot edit drafts.'}</p>}
+      {ro && <p className="text-label text-muted">Read only: {pack.status === 'Writing' ? 'Echo is writing.' : pack.status === 'Published' && draft.channel === 'linkedin' ? 'this post is already on LinkedIn.' : 'your role cannot edit drafts.'}</p>}
+    </div>
+  )
+}
+
+const renderTone: Record<RenderStatus, Tone> = { Queued: 'info', Rendering: 'info', Ready: 'ok', Failed: 'bad' }
+const partLabel: Record<string, string> = { hook: 'Hook', body: 'Body', close: 'Close' }
+
+/** Day 6: the Short's voice (cloned voice) and, for the real presenter, lip-synced face clips for hook and close. */
+function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
+  const url = `/api/workspaces/${workspace.slug}/packs/${pack.id}`
+  const queryClient = useQueryClient()
+  const q = useQuery({
+    queryKey: ['renders', workspace.slug, pack.id],
+    queryFn: () => api<RenderList>(`${url}/renders`),
+    refetchInterval: (query) => query.state.data?.renders.some(r => r.status === 'Queued' || r.status === 'Rendering') ? 5_000 : false,
+  })
+  const start = useMutation({
+    mutationFn: () => apiPost<{ message: string; renders: RenderList }>(`${url}/render`),
+    onSuccess: d => queryClient.setQueryData(['renders', workspace.slug, pack.id], d.renders),
+  })
+  if (q.error) return <ErrorNote message={(q.error as Error).message} />
+  if (!q.data) return <Card><Skeleton className="h-32 w-full" /></Card>
+  const d = q.data
+  const latest = d.renders[0]
+  const running = latest && (latest.status === 'Queued' || latest.status === 'Rendering')
+  const blocked = pack.claims.some(c => c.channel === 'script' && c.verdict === 'Unsupported')
+  const script = pack.drafts.find(x => x.channel === 'script')
+  const lipsync = d.engine === 'Lipsync'
+  return (
+    <Card title={`Video · ${lipsync ? 'voice + lip-synced face (hook and close)' : 'voice only'}`}>
+      <p className="text-sm text-muted">
+        Echo reads the Short script in the presenter voice{lipsync ? ', then lip-syncs your recorded face to the hook and the close. The body plays over visuals on Day 7.' : '. This workspace has no recorded presenter, so the Short uses voice over visuals.'}
+        {script && <> The script is {script.words} words (aim for 120–150).</>}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {d.canRender && (
+          <Button onClick={() => {
+            const note = lipsync ? 'Lip sync costs about 270 ElevenLabs credits per second of face video.' : 'Voice costs about 1 ElevenLabs credit per character.'
+            if (window.confirm(`Render the video for this pack now? ${note}`)) start.mutate()
+          }} disabled={start.isPending || !!running || !!d.problem || blocked}>
+            {running ? 'Rendering…' : latest?.status === 'Ready' ? 'Render again' : 'Render video'}
+          </Button>
+        )}
+        {!d.canRender && <span className="text-label text-muted">Only the owner can start a render.</span>}
+        {d.totalCredits > 0 && <span className="text-label text-muted">This pack so far: {d.totalCredits.toLocaleString()} credits ≈ ${d.totalUsd.toFixed(2)}</span>}
+      </div>
+      {d.problem && <p className="mt-2 text-sm text-bad">{d.problem}</p>}
+      {blocked && <p className="mt-2 text-sm text-bad">The Short script has a claim without a source. Fix it before rendering.</p>}
+      {start.error && <p role="alert" className="mt-2 text-sm text-bad">{(start.error as Error).message}</p>}
+      {latest && <RenderView render={latest} workspace={workspace} />}
+      {d.renders.length > 1 && (
+        <details className="mt-3 text-label text-muted">
+          <summary className="cursor-pointer">Earlier renders ({d.renders.length - 1})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {d.renders.slice(1).map(r => <li key={r.id}>{when(r.createdAt, workspace.timezone)} · {r.status} · v{r.draftVersion} · {r.estimatedCredits.toLocaleString()} credits{r.error ? ` · ${r.error}` : ''}</li>)}
+          </ul>
+        </details>
+      )}
+    </Card>
+  )
+}
+
+function RenderView({ render: r, workspace }: { render: RenderInfo; workspace: Workspace }) {
+  const parts = ['hook', 'body', 'close'] as const
+  return (
+    <div className="mt-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip tone={renderTone[r.status]}>{r.status}</Chip>
+        <span className="text-label text-muted">{r.step} · script v{r.draftVersion} · {r.engine === 'Lipsync' ? `clip ${r.baseClip}` : 'voice only'} · started {ago(r.createdAt)}</span>
+      </div>
+      {r.error && <p role="alert" className="text-sm text-bad">{r.error}</p>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {parts.map(part => {
+          const face = r.assets.find(a => a.part === part && a.kind === 'face')
+          const voice = r.assets.find(a => a.part === part && a.kind === 'voice')
+          if (!face && !voice) return null
+          return (
+            <div key={part} className="rounded-lg border border-line p-2">
+              <p className="mb-1 text-label font-medium">{partLabel[part]} · {(face ?? voice)!.durationSeconds.toFixed(1)} s</p>
+              {face
+                ? <video src={face.url} controls playsInline preload="metadata" className="aspect-[9/16] w-full rounded bg-sunken" />
+                : voice && <audio src={voice.url} controls preload="none" className="w-full" />}
+            </div>
+          )
+        })}
+      </div>
+      {r.costs.length > 0 && (
+        <table className="w-full text-left text-label">
+          <thead className="text-muted"><tr><th className="py-1">Item</th><th>Units</th><th className="text-right">Credits</th><th className="text-right">≈ USD</th></tr></thead>
+          <tbody>
+            {r.costs.map((c, i) => (
+              <tr key={i} className="border-t border-line"><td className="py-1">{c.item}</td><td>{c.units.toLocaleString(undefined, { maximumFractionDigits: 1 })} {c.unit}</td><td className="text-right">{c.credits.toLocaleString()}</td><td className="text-right">${c.estimatedUsd.toFixed(3)}</td></tr>
+            ))}
+            <tr className="border-t border-line font-medium"><td className="py-1">Estimated total</td><td /><td className="text-right">{r.estimatedCredits.toLocaleString()}</td><td className="text-right">${r.estimatedUsd.toFixed(3)}</td></tr>
+            {r.measuredCredits !== null && <tr className="text-muted"><td className="py-1">Measured on the account</td><td /><td className="text-right">{r.measuredCredits.toLocaleString()}</td><td /></tr>}
+          </tbody>
+        </table>
+      )}
+      {r.finishedAt && <p className="text-label text-muted">Finished {when(r.finishedAt, workspace.timezone)}</p>}
     </div>
   )
 }

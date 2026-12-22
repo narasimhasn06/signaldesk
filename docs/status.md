@@ -11,7 +11,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
-| 6 | Avatar studio | ⚪ |
+| 6 | Avatar studio | 🟡 Built 22 Dec 2026 — waiting for the run (`day6-run.ps1`) |
 | 7 | Split-screen composer and captions | ⚪ |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
 | 9 | YouTube Shorts publishing | ⚪ |
@@ -25,11 +25,18 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Instagram: @narasimha.automation has 0 posts — post a few by hand before the first API Reel (Day 10) so the account looks active
 - Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
 - Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
-- Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall; writer's script came out at 75 words (needs 120–150 before Day 6)
+- Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall. Script length: writer now retries under 110 words (Day 6)
 - Until Day 10's deployment the 06:30 IST shift needs the laptop awake with Docker Desktop running
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 — Day 6 built (not yet run)
+
+- Avatar studio on ElevenLabs instead of HeyGen (the Day 2 hybrid decision): cloned voice for hook, body and close; Eleven Lipsync re-mouths a base clip for the hook and close; files in R2; cost entries per call plus measured credits; one retry then Failed + Telegram alert.
+- Dhruvika and Kodu Labs are voice only (library voices); no stock presenter.
+- Writer retries when the script is under 110 words; Short script, YouTube and Instagram drafts stay editable after the LinkedIn post is published.
+- Next: run `day6-run.ps1`, lengthen the Claude pack's script, render with `-Render`, then the Dhruvika and forced-failure checks.
 
 ### 22 Dec 2026 (17:15 IST) — Day 5 validated, Gate 1 passed
 

@@ -33,6 +33,13 @@ public sealed class ElevenLabsOptions
     public string BaseUrl { get; set; } = "https://api.elevenlabs.io";
     public string TtsModel { get; set; } = "eleven_multilingual_v2";
     public string LipsyncModel { get; set; } = "eleven_lipsync_v1";
+    /// <summary>Day 6 cost estimate: text to speech on eleven_multilingual_v2 is about 1 credit per character.</summary>
+    public double TtsCreditsPerCharacter { get; set; } = 1.0;
+    /// <summary>Measured on Day 2: Eleven Lipsync ≈ 270 credits per second of video sent.</summary>
+    // Measured on the account on Day 6 (two renders): about 107-134 credits per second of face video.
+    public double LipsyncCreditsPerSecond { get; set; } = 135;
+    /// <summary>Starter plan: US$5 for 30,000 credits a month.</summary>
+    public decimal UsdPerCredit { get; set; } = 0.000167m;
 }
 
 /// <summary>Echo's Telegram bot. Only the owner chat id may act on topic cards (Day 4).</summary>

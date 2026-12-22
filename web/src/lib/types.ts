@@ -161,6 +161,7 @@ export type Draft = {
   issues: string[]
   characters: number
   words: number
+  editable: boolean
 }
 
 export type PackClaim = {
@@ -231,3 +232,39 @@ export type ChannelState = {
   reason: string | null
 }
 export type ChannelList = { channels: ChannelState[]; canManage: boolean }
+
+// Day 6: avatar renders and the presenter
+
+export type RenderStatus = 'Queued' | 'Rendering' | 'Ready' | 'Failed'
+export type RenderAsset = { part: 'hook' | 'body' | 'close'; kind: 'voice' | 'timing' | 'face'; url: string; durationSeconds: number; bytes: number }
+export type RenderCost = { item: string; units: number; unit: string; credits: number; estimatedUsd: number }
+export type RenderInfo = {
+  id: string
+  status: RenderStatus
+  step: string
+  engine: 'VoiceOnly' | 'Lipsync'
+  voiceId: string
+  baseClip: string | null
+  draftVersion: number
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  measuredCredits: number | null
+  estimatedCredits: number
+  estimatedUsd: number
+  assets: RenderAsset[]
+  costs: RenderCost[]
+}
+export type RenderList = { renders: RenderInfo[]; canRender: boolean; problem: string | null; engine: string; totalCredits: number; totalUsd: number }
+
+export type Presenter = {
+  voiceId: string
+  avatarEngine: 'VoiceOnly' | 'Lipsync'
+  baseClips: string[]
+  pronunciations: string[]
+  availableClips: string[]
+  canEdit: boolean
+  problem: string | null
+  fictional: boolean
+}

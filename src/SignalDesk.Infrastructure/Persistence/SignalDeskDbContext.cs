@@ -24,6 +24,9 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<Publication> Publications => Set<Publication>();
     public DbSet<ContentSettings> ContentSettings => Set<ContentSettings>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
+    public DbSet<Render> Renders => Set<Render>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+    public DbSet<CostEntry> CostEntries => Set<CostEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -70,6 +73,11 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(p => p.BannedTopics).HasColumnType("text[]");
             e.Property(p => p.DefaultHashtags).HasColumnType("text[]");
             e.Property(p => p.Languages).HasColumnType("text[]");
+            // Day 6: presenter settings. Defaults so existing rows get values when the columns are added.
+            e.Property(p => p.VoiceId).HasMaxLength(80).HasDefaultValue("");
+            e.Property(p => p.AvatarEngine).HasConversion<string>().HasMaxLength(20).HasDefaultValue(AvatarEngine.VoiceOnly);
+            e.Property(p => p.BaseClips).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
+            e.Property(p => p.Pronunciations).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
         });
 
         b.Entity<ActivityLogEntry>(e =>
@@ -259,6 +267,53 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
         {
             e.ToTable("data_protection_keys");
             e.HasKey(k => k.Id);
+        });
+
+        // Day 6: renders, their files in R2, and what they cost.
+        b.Entity<Render>(e =>
+        {
+            e.ToTable("renders");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.Engine).HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.VoiceId).HasMaxLength(80);
+            e.Property(r => r.BaseClip).HasMaxLength(200);
+            e.Property(r => r.Step).HasMaxLength(100);
+            e.Property(r => r.Error).HasMaxLength(600);
+            e.Property(r => r.CreatedBy).HasMaxLength(64);
+            e.HasIndex(r => new { r.PackId, r.CreatedAt });
+            e.HasIndex(r => r.Status);
+            e.HasOne<ContentPack>().WithMany().HasForeignKey(r => r.PackId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<MediaAsset>(e =>
+        {
+            e.ToTable("media_assets");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Id).ValueGeneratedNever();
+            e.Property(a => a.Part).HasMaxLength(20);
+            e.Property(a => a.Kind).HasMaxLength(20);
+            e.Property(a => a.Key).HasMaxLength(300);
+            e.Property(a => a.Url).HasMaxLength(500);
+            e.Property(a => a.ContentType).HasMaxLength(60);
+            e.Property(a => a.ProviderJobId).HasMaxLength(100);
+            e.HasIndex(a => a.RenderId);
+            e.HasIndex(a => a.PackId);
+            e.HasOne<Render>().WithMany(r => r.Assets).HasForeignKey(a => a.RenderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CostEntry>(e =>
+        {
+            e.ToTable("cost_entries");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.Property(c => c.Provider).HasMaxLength(30);
+            e.Property(c => c.Item).HasMaxLength(60);
+            e.Property(c => c.Unit).HasMaxLength(20);
+            e.Property(c => c.EstimatedUsd).HasPrecision(12, 4);
+            e.HasIndex(c => new { c.WorkspaceId, c.CreatedAt });
+            e.HasIndex(c => c.PackId);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         ApplySnakeCaseColumns(b);

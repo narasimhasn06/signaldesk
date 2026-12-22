@@ -55,6 +55,13 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     public static bool IsEditable(PackStatus s) =>
         s is PackStatus.NeedsFixes or PackStatus.AwaitingApproval or PackStatus.ReadyToPublish or PackStatus.PublishFailed;
 
+    /// <summary>
+    /// Day 6: once the LinkedIn post is out, its draft is locked, but the Short script, YouTube and Instagram texts can
+    /// still be edited (they are published on later days).
+    /// </summary>
+    public static bool IsEditable(ContentPack pack, ContentChannel channel) =>
+        IsEditable(pack.Status) || (pack.Status == PackStatus.Published && channel != ContentChannel.LinkedIn);
+
     /// <summary>Writes the pack for a picked topic, or returns the one it already has.</summary>
     public async Task<PackResult> BuildAsync(Topic topic, string actor, string? requestId, CancellationToken ct)
     {
@@ -129,7 +136,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     /// <summary>Saves an edit as a new version and checks the claims again. Approval has to be given again.</summary>
     public async Task<PackResult> EditAsync(ContentPack pack, ContentChannel channel, DraftInput input, string actor, string? requestId, CancellationToken ct)
     {
-        if (!IsEditable(pack.Status)) return new(false, Locked(pack.Status), pack);
+        if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
         var current = Current(pack, channel);
         var body = (input.Body ?? current?.Body ?? "").Replace("\r\n", "\n").Trim();
         var title = (input.Title ?? current?.Title ?? "").Trim();
@@ -376,13 +383,19 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         pack.CheckedAt = now;
         pack.CheckedBy = result.CheckedBy;
         pack.Notes = [.. pack.Notes.Where(n => !n.Contains("fact-check", StringComparison.OrdinalIgnoreCase)), .. result.Notes];
+        pack.UpdatedAt = now;
+        // The LinkedIn post is out: the pack stays Published while the other drafts are edited.
+        if (pack.Status == PackStatus.Published && only is not null && only != ContentChannel.LinkedIn)
+        {
+            await db.SaveChangesAsync(ct);
+            return;
+        }
         pack.Status = pack.Claims.Any(c => c.Verdict == ClaimVerdict.Unsupported) ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
         // A changed draft needs a fresh approval.
         pack.ApprovedAt = null;
         pack.ApprovedBy = null;
         pack.ApprovedVia = null;
         pack.StatusReason = null;
-        pack.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
     }
 

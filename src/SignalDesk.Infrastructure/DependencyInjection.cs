@@ -8,6 +8,7 @@ using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
+using SignalDesk.Infrastructure.Media;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
@@ -43,6 +44,21 @@ public static class DependencyInjection
         services.AddSignalDeskRadar(config);
         services.AddSignalDeskTopics(config);
         services.AddSignalDeskContent(config);
+        services.AddSignalDeskMedia(config);
+        return services;
+    }
+
+    /// <summary>Day 6: the avatar studio (ElevenLabs voice and lip sync, ffmpeg, R2).</summary>
+    public static IServiceCollection AddSignalDeskMedia(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<MediaOptions>(config.GetSection(MediaOptions.Section));
+        services.AddHttpClient(ElevenLabsClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddHttpClient(R2Storage.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddSingleton<RenderTiming>();
+        services.AddScoped<ElevenLabsClient>();
+        services.AddScoped<IMediaStorage, R2Storage>();
+        services.AddSingleton<IVideoTools, FfmpegVideoTools>();
+        services.AddScoped<RenderService>();
         return services;
     }
 

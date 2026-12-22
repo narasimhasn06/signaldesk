@@ -14,7 +14,7 @@ const levels = {
 } as const
 
 const plan = [
-  { day: 'Days 6–8', text: 'Avatar video, split-screen Short with captions, review in the Studio.' },
+  { day: 'Days 7–8', text: 'Split-screen Short with captions from the Day 6 voice and face clips, review in the Studio.' },
   { day: 'Day 9', text: 'YouTube and Instagram publishing from the same approved pack.' },
 ]
 

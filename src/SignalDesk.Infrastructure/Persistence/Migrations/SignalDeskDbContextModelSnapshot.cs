@@ -129,6 +129,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("audience");
 
+                    b.Property<string>("AvatarEngine")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("VoiceOnly")
+                        .HasColumnName("avatar_engine");
+
                     b.PrimitiveCollection<List<string>>("BannedTopics")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -139,6 +147,13 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("banned_words");
 
+                    b.PrimitiveCollection<List<string>>("BaseClips")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("base_clips")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.PrimitiveCollection<List<string>>("DefaultHashtags")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -148,6 +163,13 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("languages");
+
+                    b.PrimitiveCollection<List<string>>("Pronunciations")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("pronunciations")
+                        .HasDefaultValueSql("'{}'::text[]");
 
                     b.Property<int>("ToneFormal")
                         .HasColumnType("integer")
@@ -174,6 +196,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("voice");
+
+                    b.Property<string>("VoiceId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasDefaultValue("")
+                        .HasColumnName("voice_id");
 
                     b.HasKey("WorkspaceId")
                         .HasName("pk_brand_profiles");
@@ -423,6 +453,71 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("content_settings", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.CostEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("Credits")
+                        .HasColumnType("bigint")
+                        .HasColumnName("credits");
+
+                    b.Property<decimal>("EstimatedUsd")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)")
+                        .HasColumnName("estimated_usd");
+
+                    b.Property<string>("Item")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("item");
+
+                    b.Property<Guid?>("PackId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid?>("RenderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("render_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
+
+                    b.Property<double>("Units")
+                        .HasColumnType("double precision")
+                        .HasColumnName("units");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cost_entries");
+
+                    b.HasIndex("PackId")
+                        .HasDatabaseName("ix_cost_entries_pack_id");
+
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_cost_entries_workspace_id_created_at");
+
+                    b.ToTable("cost_entries", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.DataProtectionKeyRow", b =>
                 {
                     b.Property<int>("Id")
@@ -522,6 +617,83 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_drafts_pack_id_channel_version");
 
                     b.ToTable("drafts", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MediaAsset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bytes");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PackId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_id");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("part");
+
+                    b.Property<string>("ProviderJobId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_job_id");
+
+                    b.Property<Guid>("RenderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("render_id");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("url");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_media_assets");
+
+                    b.HasIndex("PackId")
+                        .HasDatabaseName("ix_media_assets_pack_id");
+
+                    b.HasIndex("RenderId")
+                        .HasDatabaseName("ix_media_assets_render_id");
+
+                    b.ToTable("media_assets", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
@@ -692,6 +864,97 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_publications_workspace_id_created_at");
 
                     b.ToTable("publications", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Render", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BaseClip")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("base_clip");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_id");
+
+                    b.Property<int>("DraftVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("draft_version");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("engine");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<long?>("MeasuredCredits")
+                        .HasColumnType("bigint")
+                        .HasColumnName("measured_credits");
+
+                    b.Property<Guid>("PackId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_id");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("step");
+
+                    b.Property<string>("VoiceId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("voice_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_renders");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_renders_status");
+
+                    b.HasIndex("PackId", "CreatedAt")
+                        .HasDatabaseName("ix_renders_pack_id_created_at");
+
+                    b.ToTable("renders", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
@@ -1189,6 +1452,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_content_settings_workspaces_workspace_id");
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.CostEntry", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cost_entries_workspaces_workspace_id");
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.Draft", b =>
                 {
                     b.HasOne("SignalDesk.Core.Domain.ContentPack", null)
@@ -1197,6 +1470,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_drafts_content_packs_pack_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MediaAsset", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Render", null)
+                        .WithMany("Assets")
+                        .HasForeignKey("RenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_media_assets_renders_render_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
@@ -1224,6 +1507,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_publications_content_packs_pack_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Render", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.ContentPack", null)
+                        .WithMany()
+                        .HasForeignKey("PackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_renders_content_packs_pack_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
@@ -1323,6 +1616,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Navigation("Claims");
 
                     b.Navigation("Drafts");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Render", b =>
+                {
+                    b.Navigation("Assets");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Topic", b =>

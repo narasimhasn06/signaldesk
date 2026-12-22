@@ -42,4 +42,8 @@ public static class ActivityActions
     public const string ChannelConnected = "channel.connected";
     public const string ChannelDisconnected = "channel.disconnected";
     public const string ContentSettingsSaved = "content_settings.saved";
+    public const string RenderQueued = "render.queued";
+    public const string RenderReady = "render.ready";
+    public const string RenderFailed = "render.failed";
+    public const string PresenterSaved = "presenter.saved";
 }
