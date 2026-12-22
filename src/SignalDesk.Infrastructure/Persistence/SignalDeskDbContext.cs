@@ -14,6 +14,9 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<NewsItem> NewsItems => Set<NewsItem>();
     public DbSet<Shift> Shifts => Set<Shift>();
+    public DbSet<Topic> Topics => Set<Topic>();
+    public DbSet<TopicSource> TopicSources => Set<TopicSource>();
+    public DbSet<TopicSettings> TopicSettings => Set<TopicSettings>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -111,11 +114,52 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(n => n.CanonicalUrl).HasMaxLength(1000);
             e.Property(n => n.TitleKey).HasMaxLength(400);
             e.Property(n => n.SourceNames).HasColumnType("text[]");
+            e.Property(n => n.AlsoUrls).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
             e.Property(n => n.Origin).HasConversion<string>().HasMaxLength(20);
+            e.Property(n => n.Embedding).HasColumnType("real[]");
             e.HasIndex(n => new { n.WorkspaceId, n.CanonicalUrl }).IsUnique();
             e.HasIndex(n => new { n.WorkspaceId, n.PublishedAt });
             e.HasOne<Workspace>().WithMany().HasForeignKey(n => n.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Shift>().WithMany().HasForeignKey(n => n.ShiftId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 4: topics.
+        b.Entity<Topic>(e =>
+        {
+            e.ToTable("topics");
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Title).HasMaxLength(200);
+            e.Property(t => t.WhatHappened).HasMaxLength(600);
+            e.Property(t => t.WhyItMatters).HasMaxLength(400);
+            e.Property(t => t.Angle).HasMaxLength(300);
+            e.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(t => t.Breakdown).HasColumnType("jsonb");
+            e.Property(t => t.Links).HasColumnType("text[]");
+            e.Property(t => t.SourceNames).HasColumnType("text[]");
+            e.Property(t => t.Embedding).HasColumnType("real[]");
+            e.Property(t => t.DecidedBy).HasMaxLength(64);
+            e.Property(t => t.DecidedVia).HasMaxLength(20);
+            e.HasIndex(t => new { t.WorkspaceId, t.BuiltAt });
+            e.HasIndex(t => t.ShiftId);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(t => t.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Shift>().WithMany().HasForeignKey(t => t.ShiftId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<TopicSource>(e =>
+        {
+            e.ToTable("topic_sources");
+            e.HasKey(s => new { s.TopicId, s.NewsItemId });
+            e.HasOne<Topic>().WithMany(t => t.Sources).HasForeignKey(s => s.TopicId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.NewsItem).WithMany().HasForeignKey(s => s.NewsItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => s.NewsItemId);
+        });
+
+        b.Entity<TopicSettings>(e =>
+        {
+            e.ToTable("topic_settings");
+            e.HasKey(s => s.WorkspaceId);
+            e.Property(s => s.FocusKeywords).HasColumnType("text[]");
+            e.HasOne<Workspace>().WithOne().HasForeignKey<TopicSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         ApplySnakeCaseColumns(b);

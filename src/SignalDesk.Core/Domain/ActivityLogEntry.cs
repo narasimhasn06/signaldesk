@@ -25,4 +25,11 @@ public static class ActivityActions
     public const string SourceAdded = "source.added";
     public const string SourceChanged = "source.changed";
     public const string SourceDeleted = "source.deleted";
+    public const string TopicsBuilt = "topics.built";
+    public const string TopicCardSent = "topic.card_sent";
+    public const string TopicPicked = "topic.picked";
+    public const string TopicSkipped = "topic.skipped";
+    public const string TopicCombined = "topic.combined";
+    public const string TopicSettingsSaved = "topic_settings.saved";
+    public const string TelegramRejected = "telegram.rejected";
 }

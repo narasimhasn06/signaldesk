@@ -8,13 +8,16 @@ using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
+using SignalDesk.Infrastructure.Topics;
 
 namespace SignalDesk.Api.Endpoints;
 
 public sealed record ShiftDto(
     Guid Id, string Workspace, string Trigger, string StartedBy, DateTime StartedAt, DateTime? FinishedAt, string Status,
     int SourcesTotal, int SourcesFailed, int SourcesSkipped, int ItemsFetched, int ItemsFiltered, int ItemsNew, int ItemsMerged,
-    IReadOnlyList<SourceRun> Sources, IReadOnlyDictionary<string, int> Filtered);
+    IReadOnlyList<SourceRun> Sources, IReadOnlyDictionary<string, int> Filtered,
+    // Day 4: what the topic step did after this shift (only on the answer to a run, not in the history).
+    PipelineTopics? Topics = null);
 
 public sealed record NewsItemDto(
     Guid Id, string Title, string Summary, string Url, DateTime PublishedAt, DateTime FirstSeenAt,
@@ -38,7 +41,7 @@ public static class RadarEndpoints
     {
         // n8n's scheduled start: no user, a shared key in the X-Echo-Key header. Runs every workspace, or ?workspace=slug.
         app.MapPost("/api/shifts/start", async (HttpContext http, string? workspace, SignalDeskDbContext db, ShiftRunner runner,
-            IActivityLogger activity, IOptions<RadarOptions> options, CancellationToken ct) =>
+            MorningPipeline pipeline, IActivityLogger activity, IOptions<RadarOptions> options, CancellationToken ct) =>
         {
             var key = options.Value.ShiftKey;
             if (string.IsNullOrWhiteSpace(key))
@@ -61,7 +64,9 @@ public static class RadarEndpoints
                     var shift = await runner.RunAsync(w, ShiftTrigger.Schedule, "n8n", cache, ct);
                     await activity.LogAsync(w.Id, "echo", ActivityActions.ShiftRun,
                         new { shift.Id, status = shift.Status.ToString(), shift.ItemsNew, shift.SourcesFailed, trigger = "schedule" }, http.TraceIdentifier);
-                    shifts.Add(ToDto(shift, w.Slug));
+                    // Day 4: topics, and the cards to Telegram for workspaces that want them.
+                    var topics = await pipeline.AfterShiftAsync(w, shift, sendToTelegram: true, http.TraceIdentifier, ct);
+                    shifts.Add(ToDto(shift, w.Slug) with { Topics = topics });
                 }
                 catch (ShiftAlreadyRunningException ex)
                 {
@@ -80,7 +85,7 @@ public static class RadarEndpoints
 
         // The owner starts a shift by hand (Today page). Takes up to a minute or two.
         ws.MapPost("/shifts", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, ShiftRunner runner,
-            IActivityLogger activity, HttpContext http, CancellationToken ct) =>
+            MorningPipeline pipeline, IActivityLogger activity, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
@@ -90,7 +95,9 @@ public static class RadarEndpoints
                 var shift = await runner.RunAsync(access.Workspace, ShiftTrigger.Manual, principal.UserId().ToString(), ct: ct);
                 await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.ShiftRun,
                     new { shift.Id, status = shift.Status.ToString(), shift.ItemsNew, shift.SourcesFailed, trigger = "manual" }, http.TraceIdentifier);
-                return Results.Ok(ToDto(shift, slug));
+                // A run by hand builds topics but sends nothing to Telegram (the Topics page has a Send button).
+                var topics = await pipeline.AfterShiftAsync(access.Workspace, shift, sendToTelegram: false, http.TraceIdentifier, ct);
+                return Results.Ok(ToDto(shift, slug) with { Topics = topics });
             }
             catch (ShiftAlreadyRunningException ex)
             {

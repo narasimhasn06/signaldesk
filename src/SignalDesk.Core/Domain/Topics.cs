@@ -1,0 +1,85 @@
+namespace SignalDesk.Core.Domain;
+
+// Day 4: topics. After each shift Echo groups the news of the last 48 hours into topics (one story, many outlets),
+// scores them, writes a card for the best few and sends those cards to the owner on Telegram.
+
+public enum TopicStatus
+{
+    /// <summary>Scored but not among the cards of its build.</summary>
+    Candidate = 0,
+    /// <summary>One of the top cards, waiting for the owner.</summary>
+    Card = 1,
+    /// <summary>The owner picked it: Day 5's writer turns it into a content pack.</summary>
+    Picked = 2,
+    Skipped = 3,
+    /// <summary>Merged into another topic (CombinedIntoId).</summary>
+    Combined = 4,
+}
+
+public sealed class Topic
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    /// <summary>The shift whose news this topic was built from; a rebuild for the same shift replaces undecided topics.</summary>
+    public Guid ShiftId { get; set; }
+    public DateTime BuiltAt { get; set; }
+    /// <summary>1 = best of its build.</summary>
+    public int Rank { get; set; }
+    public TopicStatus Status { get; set; } = TopicStatus.Candidate;
+
+    public required string Title { get; set; }
+    public string WhatHappened { get; set; } = "";
+    public string WhyItMatters { get; set; } = "";
+    public string Angle { get; set; } = "";
+
+    /// <summary>0–100.</summary>
+    public int Score { get; set; }
+    /// <summary>JSON array of ScorePart: factor, points, max points and the reason in words.</summary>
+    public string Breakdown { get; set; } = "[]";
+    /// <summary>The 2–3 source links shown on the card.</summary>
+    public List<string> Links { get; set; } = [];
+    public List<string> SourceNames { get; set; } = [];
+    public int ItemCount { get; set; }
+    public DateTime NewestAt { get; set; }
+    /// <summary>Mean of the items' embeddings (null when Gemini embeddings were not available).</summary>
+    public float[]? Embedding { get; set; }
+
+    public long? TelegramMessageId { get; set; }
+    public DateTime? SentAt { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    /// <summary>A user id, or "telegram:{chat id}".</summary>
+    public string? DecidedBy { get; set; }
+    /// <summary>"web" or "telegram".</summary>
+    public string? DecidedVia { get; set; }
+    public Guid? CombinedIntoId { get; set; }
+    /// <summary>Telegram: Combine was tapped on this card first; the next Combine tap merges into it.</summary>
+    public DateTime? CombinePendingAt { get; set; }
+
+    public List<TopicSource> Sources { get; set; } = [];
+}
+
+/// <summary>Which news items a topic is made of.</summary>
+public sealed class TopicSource
+{
+    public Guid TopicId { get; set; }
+    public Guid NewsItemId { get; set; }
+    public NewsItem? NewsItem { get; set; }
+}
+
+/// <summary>How a workspace ranks topics. The five weights add up to 100.</summary>
+public sealed class TopicSettings
+{
+    public Guid WorkspaceId { get; set; }
+    public int WeightRecency { get; set; } = 20;
+    public int WeightSources { get; set; } = 25;
+    public int WeightDepth { get; set; } = 20;
+    public int WeightFit { get; set; } = 20;
+    public int WeightNovelty { get; set; } = 15;
+    /// <summary>How many top topics become cards (1–10).</summary>
+    public int CardsPerBuild { get; set; } = 6;
+    /// <summary>Send the cards to the owner's Telegram after each build.</summary>
+    public bool SendToTelegram { get; set; }
+    /// <summary>Words this audience cares about; a topic that mentions them fits better.</summary>
+    public List<string> FocusKeywords { get; set; } = [];
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}

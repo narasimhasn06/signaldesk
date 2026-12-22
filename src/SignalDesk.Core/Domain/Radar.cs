@@ -84,8 +84,12 @@ public sealed class NewsItem
     public List<string> SourceNames { get; set; } = [];
     public int SourceCount { get; set; } = 1;
     public int MaxSourceWeight { get; set; } = 3;
+    /// <summary>Day 4: links of the same story from other sites, kept when duplicates merge (up to 5).</summary>
+    public List<string> AlsoUrls { get; set; } = [];
     /// <summary>The kind of the first source that found it (Rss, HackerNews, GitHubTrending, GroundedSearch).</summary>
     public SourceKind Origin { get; set; }
+    /// <summary>Day 4: Gemini embedding of title + summary (768 numbers), null until embedded.</summary>
+    public float[]? Embedding { get; set; }
 }
 
 /// <summary>One run of Echo's morning shift for one workspace.</summary>

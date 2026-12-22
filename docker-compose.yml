@@ -36,9 +36,13 @@ services:
       Ai__Provider: ${AI_PROVIDER:-gemini}
       Ai__Gemini__ApiKey: ${GEMINI_API_KEY:-}
       Ai__Gemini__Model: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      Ai__Gemini__EmbeddingModel: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       ElevenLabs__ApiKey: ${ELEVENLABS_API_KEY:-}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__OwnerChatId: ${TELEGRAM_OWNER_CHAT_ID:-}
+      # Day 4: "polling" locally (the API asks Telegram for button taps); "webhook" once deployed (Day 10).
+      Telegram__UpdatesMode: ${TELEGRAM_UPDATES_MODE:-polling}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       LinkedIn__ClientId: ${LINKEDIN_CLIENT_ID:-}
       LinkedIn__ClientSecret: ${LINKEDIN_CLIENT_SECRET:-}
       YouTube__ClientId: ${GOOGLE_CLIENT_ID:-}

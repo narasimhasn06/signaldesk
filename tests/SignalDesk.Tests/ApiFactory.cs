@@ -22,6 +22,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string Password = "Test-Password-123!";
     public const string FakeElevenLabsKey = "test-only-elevenlabs-key-0000";
     public const string ShiftKey = "test-only-echo-shift-key";
+    public const string TelegramOwner = "111111";
+    public const string TelegramSecret = "test-only-telegram-webhook-secret";
 
     /// <summary>Day 3: every HTTP call the news radar makes lands here instead of the internet.</summary>
     public FakeNewsWeb FakeWeb { get; } = new();
@@ -45,7 +47,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = "1",              // nothing listens here: the test email must fail cleanly
             ["ElevenLabs:ApiKey"] = FakeElevenLabsKey, // only to prove the status endpoint never echoes a key
-            ["Telegram:BotToken"] = "",
+            ["Telegram:BotToken"] = "",          // no token: nothing is sent and polling stays off
+            ["Telegram:OwnerChatId"] = TelegramOwner,
+            ["Telegram:WebhookSecret"] = TelegramSecret,
             ["Ai:Gemini:ApiKey"] = "",           // grounded search is skipped in tests
             ["Radar:ShiftKey"] = ShiftKey,
         }));

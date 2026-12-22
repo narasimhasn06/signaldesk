@@ -14,7 +14,6 @@ const levels = {
 } as const
 
 const plan = [
-  { day: 'Day 4', text: '5–6 ranked topic cards on Telegram and the Topics page by 07:30 IST.' },
   { day: 'Day 5', text: 'Pick a topic → LinkedIn post, Short script, YouTube and Instagram text, fact-checked.' },
   { day: 'Days 6–8', text: 'Avatar video, split-screen Short with captions, review in the Studio.' },
 ]
@@ -85,6 +84,13 @@ function ShiftCard({ workspace, firstName }: { workspace: Workspace; firstName: 
         </>
       )}
       {latest && <ShiftSummary shift={latest} timeZone={workspace.timezone} />}
+      {run.data?.topics && (
+        <p role="status" className="mt-2 text-sm">
+          Echo grouped the news into {run.data.topics.topics} topics and made {run.data.topics.cards} cards.{' '}
+          <Link to="/topics" className="font-medium text-brand hover:underline">Open Topics →</Link>
+          {run.data.topics.notes.length > 0 && <span className="block text-label text-muted">{run.data.topics.notes.join(' · ')}</span>}
+        </p>
+      )}
 
       {isOwner && (
         <div className="mt-4 flex flex-wrap items-center gap-3">

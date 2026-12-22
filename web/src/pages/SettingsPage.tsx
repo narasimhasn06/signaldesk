@@ -4,7 +4,7 @@ import ChipInput from '../components/ChipInput'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
 import { ago, runTone } from '../lib/format'
-import type { BrandProfile, BrandProfileInput, NewsSource, SourceCategory, SourceList, Workspace } from '../lib/types'
+import type { BrandProfile, BrandProfileInput, NewsSource, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const LANGUAGES = [
@@ -30,6 +30,7 @@ export default function SettingsPage() {
       {/* key: switching workspace starts a fresh form */}
       <BrandProfileForm key={current.slug} workspace={current} />
       <SourcesCard key={`sources-${current.slug}`} workspace={current} />
+      <TopicScoring key={`topics-${current.slug}`} workspace={current} />
       {current.role === 'Owner' && <TestEmail workspace={current} />}
     </>
   )
@@ -281,5 +282,84 @@ function AddSource({ url, onAdded }: { url: string; onAdded: () => void }) {
       {Object.values(fields).flat().map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
       {add.error && Object.keys(fields).length === 0 && <p className="mt-1 text-label text-bad">{(add.error as Error).message}</p>}
     </form>
+  )
+}
+
+const WEIGHTS = [
+  { key: 'weightRecency', label: 'Recency', hint: 'newer stories score higher' },
+  { key: 'weightSources', label: 'Sources', hint: 'more independent sources, higher source weight' },
+  { key: 'weightDepth', label: 'Technical depth', hint: 'Gemini rates 1–5 for this audience' },
+  { key: 'weightFit', label: 'Audience fit', hint: 'mentions the focus keywords and audience words' },
+  { key: 'weightNovelty', label: 'Novelty', hint: 'penalty if picked in 14 days or shown in 3' },
+] as const
+
+type TopicSettingsInput = Omit<TopicSettings, 'canEdit'>
+
+function TopicScoring({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/topic-settings`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['topic-settings', workspace.slug], queryFn: () => api<TopicSettings>(url) })
+  if (q.error) return <div className="mt-4"><ErrorNote message={(q.error as Error).message} /></div>
+  if (!q.data) return <Card className="mt-4"><Skeleton className="h-40 w-full" /></Card>
+  return <TopicScoringEditor url={url} loaded={q.data} onSaved={d => queryClient.setQueryData(['topic-settings', workspace.slug], d)} />
+}
+
+function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: TopicSettings; onSaved: (s: TopicSettings) => void }) {
+  const [form, setForm] = useState<TopicSettingsInput>(() => { const { canEdit: _c, ...rest } = loaded; return rest })
+  const [saved, setSaved] = useState(false)
+  const save = useMutation({
+    mutationFn: () => apiPut<TopicSettings>(url, form),
+    onSuccess: d => { onSaved(d); setSaved(true); window.setTimeout(() => setSaved(false), 3000) },
+  })
+  const readOnly = !loaded.canEdit
+  const total = WEIGHTS.reduce((n, w) => n + form[w.key], 0)
+  const fields = save.error instanceof ApiError ? save.error.fields : {}
+  const set = <K extends keyof TopicSettingsInput>(k: K, v: TopicSettingsInput[K]) => { setSaved(false); setForm(f => ({ ...f, [k]: v })) }
+
+  return (
+    <Card title="Topic scoring" className="mt-4">
+      <p className="-mt-1 mb-3 text-sm text-muted">
+        After each shift Echo groups the news into topics and scores each one out of 100. The five weights below must add up to 100.
+        {readOnly && ' Only the owner can change them.'}
+      </p>
+      <div className="space-y-3">
+        {WEIGHTS.map(w => (
+          <div key={w.key}>
+            <div className="flex justify-between text-sm"><span><span className="font-medium">{w.label}</span> <span className="text-label text-muted">{w.hint}</span></span><span>{form[w.key]}</span></div>
+            <input type="range" min={0} max={60} step={5} value={form[w.key]} disabled={readOnly} aria-label={`${w.label} weight`}
+              onChange={e => set(w.key, Number(e.target.value))} className="w-full" />
+          </div>
+        ))}
+        <p className={`text-sm font-medium ${total === 100 ? 'text-ok' : 'text-bad'}`}>Total {total} / 100</p>
+        {fields.weights?.map(m => <p key={m} className="text-label text-bad">{m}</p>)}
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <ChipInput id="focus" label="Focus keywords" hint="A topic that mentions these fits the audience better."
+            values={form.focusKeywords} max={30} disabled={readOnly} placeholder="e.g. agents"
+            onChange={v => set('focusKeywords', v)} prepare={v => v.toLowerCase()} />
+          {fields.focusKeywords?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
+        </div>
+        <div className="space-y-3 text-sm">
+          <label className="flex items-center gap-2">Cards per shift
+            <select value={form.cardsPerBuild} disabled={readOnly} onChange={e => set('cardsPerBuild', Number(e.target.value))}
+              className="rounded border border-line bg-surface px-2 py-1">
+              {[3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.sendToTelegram} disabled={readOnly} onChange={e => set('sendToTelegram', e.target.checked)} />
+            Send the cards to my Telegram after the 06:30 shift
+          </label>
+        </div>
+      </div>
+      {save.error && Object.keys(fields).length === 0 && <div className="mt-3"><ErrorNote message={(save.error as Error).message} /></div>}
+      {!readOnly && (
+        <div className="mt-4 flex items-center gap-3">
+          <Button type="button" onClick={() => save.mutate()} disabled={save.isPending || total !== 100}>{save.isPending ? 'Saving…' : 'Save topic scoring'}</Button>
+          {saved && <span role="status" className="text-sm text-ok">Saved. Use "Rebuild from latest shift" on Topics to see the effect.</span>}
+        </div>
+      )}
+    </Card>
   )
 }

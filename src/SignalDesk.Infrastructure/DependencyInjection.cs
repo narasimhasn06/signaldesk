@@ -8,6 +8,9 @@ using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
+using SignalDesk.Infrastructure.Ai;
+using SignalDesk.Infrastructure.Telegram;
+using SignalDesk.Infrastructure.Topics;
 using SignalDesk.Infrastructure.Seed;
 
 namespace SignalDesk.Infrastructure;
@@ -34,6 +37,21 @@ public static class DependencyInjection
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSignalDeskIntegrations(config);
         services.AddSignalDeskRadar(config);
+        services.AddSignalDeskTopics(config);
+        return services;
+    }
+
+    /// <summary>Day 4: topics, scoring, cards and Telegram.</summary>
+    public static IServiceCollection AddSignalDeskTopics(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<TopicsOptions>(config.GetSection(TopicsOptions.Section));
+        services.AddHttpClient(TelegramClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<GeminiClient>();
+        services.AddScoped<TelegramClient>();
+        services.AddScoped<TopicBuilder>();
+        services.AddScoped<TopicDecisions>();
+        services.AddScoped<MorningPipeline>();
+        services.AddScoped<TelegramUpdateHandler>();
         return services;
     }
 

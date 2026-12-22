@@ -4,6 +4,7 @@ using Serilog.Events;
 using SignalDesk.Api;
 using SignalDesk.Api.Auth;
 using SignalDesk.Api.Endpoints;
+using SignalDesk.Api.Telegram;
 using SignalDesk.Infrastructure;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Seed;
@@ -23,6 +24,8 @@ builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
 builder.Services.AddSignalDeskAuth(builder.Configuration);
 builder.Services.AddSignalDeskRateLimits(builder.Configuration);
 builder.Services.AddSignalDeskErrors();
+// Day 4: button taps from Telegram (local long polling; idle when TELEGRAM_UPDATES_MODE is webhook or the token is empty).
+builder.Services.AddHostedService<TelegramPollingService>();
 
 var app = builder.Build();
 
@@ -47,6 +50,7 @@ app.MapAuthEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapIntegrationEndpoints();
 app.MapRadarEndpoints();
+app.MapTopicEndpoints();
 
 // Locally (Docker) the API applies migrations and seeds the demo data on start. Tests do this themselves.
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))

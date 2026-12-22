@@ -188,11 +188,22 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<List<string>>("AlsoUrls")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("also_urls")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<string>("CanonicalUrl")
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("canonical_url");
+
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]")
+                        .HasColumnName("embedding");
 
                     b.Property<DateTime>("FirstSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -431,6 +442,200 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("sources", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.Topic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Angle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("angle");
+
+                    b.Property<string>("Breakdown")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("breakdown");
+
+                    b.Property<DateTime>("BuiltAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("built_at");
+
+                    b.Property<DateTime?>("CombinePendingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("combine_pending_at");
+
+                    b.Property<Guid?>("CombinedIntoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combined_into_id");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecidedVia")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("decided_via");
+
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]")
+                        .HasColumnName("embedding");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_count");
+
+                    b.PrimitiveCollection<List<string>>("Links")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("links");
+
+                    b.Property<DateTime>("NewestAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("newest_at");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer")
+                        .HasColumnName("rank");
+
+                    b.Property<int>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("score");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<Guid>("ShiftId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shift_id");
+
+                    b.PrimitiveCollection<List<string>>("SourceNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("source_names");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<long?>("TelegramMessageId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("telegram_message_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("WhatHappened")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("what_happened");
+
+                    b.Property<string>("WhyItMatters")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("why_it_matters");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topics");
+
+                    b.HasIndex("ShiftId")
+                        .HasDatabaseName("ix_topics_shift_id");
+
+                    b.HasIndex("WorkspaceId", "BuiltAt")
+                        .HasDatabaseName("ix_topics_workspace_id_built_at");
+
+                    b.ToTable("topics", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicSettings", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("CardsPerBuild")
+                        .HasColumnType("integer")
+                        .HasColumnName("cards_per_build");
+
+                    b.PrimitiveCollection<List<string>>("FocusKeywords")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("focus_keywords");
+
+                    b.Property<bool>("SendToTelegram")
+                        .HasColumnType("boolean")
+                        .HasColumnName("send_to_telegram");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("WeightDepth")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_depth");
+
+                    b.Property<int>("WeightFit")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_fit");
+
+                    b.Property<int>("WeightNovelty")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_novelty");
+
+                    b.Property<int>("WeightRecency")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_recency");
+
+                    b.Property<int>("WeightSources")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_sources");
+
+                    b.HasKey("WorkspaceId")
+                        .HasName("pk_topic_settings");
+
+                    b.ToTable("topic_settings", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicSource", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
+                    b.Property<Guid>("NewsItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("news_item_id");
+
+                    b.HasKey("TopicId", "NewsItemId")
+                        .HasName("pk_topic_sources");
+
+                    b.HasIndex("NewsItemId")
+                        .HasDatabaseName("ix_topic_sources_news_item_id");
+
+                    b.ToTable("topic_sources", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
@@ -560,6 +765,52 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_sources_workspaces_workspace_id");
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.Topic", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Shift", null)
+                        .WithMany()
+                        .HasForeignKey("ShiftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topics_shifts_shift_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topics_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicSettings", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithOne()
+                        .HasForeignKey("SignalDesk.Core.Domain.TopicSettings", "WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_settings_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicSource", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.NewsItem", "NewsItem")
+                        .WithMany()
+                        .HasForeignKey("NewsItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_sources_news_items_news_item_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Topic", null)
+                        .WithMany("Sources")
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_sources_topics_topic_id");
+
+                    b.Navigation("NewsItem");
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.WorkspaceMember", b =>
                 {
                     b.HasOne("SignalDesk.Core.Domain.AppUser", "User")
@@ -584,6 +835,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SignalDesk.Core.Domain.AppUser", b =>
                 {
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Topic", b =>
+                {
+                    b.Navigation("Sources");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Workspace", b =>

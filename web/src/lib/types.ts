@@ -62,7 +62,10 @@ export type Shift = {
   itemsMerged: number
   sources: SourceRun[]
   filtered: Record<string, number>
+  topics?: PipelineTopics | null
 }
+
+export type PipelineTopics = { topics: number; cards: number; sentToTelegram: number; notes: string[] }
 
 export type NewsItem = {
   id: string
@@ -95,3 +98,45 @@ export type NewsSource = {
 }
 
 export type SourceList = { sources: NewsSource[]; canEdit: boolean }
+
+// Day 4: topics
+
+export type TopicStatus = 'Candidate' | 'Card' | 'Picked' | 'Skipped' | 'Combined'
+export type ScorePart = { factor: string; points: number; max: number; reason: string }
+
+export type Topic = {
+  id: string
+  shiftId: string
+  rank: number
+  status: TopicStatus
+  title: string
+  whatHappened: string
+  whyItMatters: string
+  angle: string
+  score: number
+  breakdown: ScorePart[]
+  links: string[]
+  sourceNames: string[]
+  itemCount: number
+  newestAt: string
+  builtAt: string
+  sentAt: string | null
+  decidedAt: string | null
+  decidedVia: string | null
+  decidedByName: string | null
+  combinedIntoId: string | null
+}
+
+export type TopicList = { date: string | null; dates: string[]; topics: Topic[]; canDecide: boolean; canBuild: boolean; telegramReady: boolean }
+
+export type TopicSettings = {
+  weightRecency: number
+  weightSources: number
+  weightDepth: number
+  weightFit: number
+  weightNovelty: number
+  cardsPerBuild: number
+  sendToTelegram: boolean
+  focusKeywords: string[]
+  canEdit: boolean
+}

@@ -46,6 +46,13 @@ public static class NewsDeduper
                     match.SourceCount = match.SourceNames.Count;
                 }
                 match.MaxSourceWeight = Math.Max(match.MaxSourceWeight, a.Item.SourceWeight);
+                // Keep the other site's link: topic cards show one link per site.
+                if (a.CanonicalUrl != match.CanonicalUrl && match.AlsoUrls.Count < MaxAlsoUrls &&
+                    !match.AlsoUrls.Any(u => UrlCanonicalizer.Canonicalize(u) == a.CanonicalUrl))
+                {
+                    match.AlsoUrls.Add(Trim(a.Item.Url.Trim(), 1000));
+                    if (!added.Contains(match)) updated.Add(match);
+                }
                 if (string.IsNullOrWhiteSpace(match.Summary) && !string.IsNullOrWhiteSpace(a.Item.Summary))
                     match.Summary = Trim(a.Item.Summary, 1000);
                 if (!added.Contains(match)) updated.Add(match);
@@ -76,6 +83,8 @@ public static class NewsDeduper
 
         return new DedupeResult(added, [.. updated], merged);
     }
+
+    private const int MaxAlsoUrls = 5;
 
     private static string Trim(string text, int max)
     {

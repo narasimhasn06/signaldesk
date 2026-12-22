@@ -53,6 +53,23 @@ public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> 
             db.Sources.AddRange(SourceCatalog.For(workspaceId, now));
             log.LogInformation("Seeded news sources for workspace {WorkspaceId}", workspaceId);
         }
+        // Day 4: topic scoring settings; only the real workspace sends cards to Telegram.
+        foreach (var (slug, workspaceId) in bySlug)
+        {
+            if (await db.TopicSettings.AnyAsync(s => s.WorkspaceId == workspaceId, ct)) continue;
+            db.TopicSettings.Add(new TopicSettings
+            {
+                WorkspaceId = workspaceId,
+                UpdatedAt = now,
+                SendToTelegram = slug == NarasimhaSn,
+                FocusKeywords = slug switch
+                {
+                    NarasimhaSn => ["n8n", "automation", "agents", "agent", "workflow", "api", ".net", "llm", "open source", "developer"],
+                    Dhruvika => ["small business", "smb", "customers", "sales", "marketing", "productivity", "pricing", "whatsapp"],
+                    _ => ["developer", "coding", "code", "open source", "sdk", "api", "github", "model", "benchmark"],
+                },
+            });
+        }
         await db.SaveChangesAsync(ct);
         UserSeed[] users =
         [

@@ -18,6 +18,8 @@ public sealed class GeminiOptions
     public string ApiKey { get; set; } = "";
     /// <summary>Model id from Google AI Studio. Grounding with Google Search on Gemini 3 models needs the paid tier.</summary>
     public string Model { get; set; } = "gemini-3.5-flash-lite";
+    /// <summary>Day 4: text embeddings for grouping news into topics.</summary>
+    public string EmbeddingModel { get; set; } = "gemini-embedding-001";
 }
 
 /// <summary>
@@ -39,6 +41,14 @@ public sealed class TelegramOptions
     public const string Section = "Telegram";
     public string BotToken { get; set; } = "";
     public string OwnerChatId { get; set; } = "";
+    /// <summary>
+    /// Day 4: how button taps reach the API. "polling" (local: the API asks Telegram for updates), "webhook" (deployed:
+    /// Telegram calls POST /api/channels/hooks/telegram) or "off".
+    /// </summary>
+    public string UpdatesMode { get; set; } = "polling";
+    /// <summary>Telegram sends it in X-Telegram-Bot-Api-Secret-Token on every webhook call; other calls are refused.</summary>
+    public string WebhookSecret { get; set; } = "";
+    public string ApiBaseUrl { get; set; } = "https://api.telegram.org";
 }
 
 public sealed class LinkedInOptions
