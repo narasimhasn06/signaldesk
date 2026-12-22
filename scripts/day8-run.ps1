@@ -1,0 +1,189 @@
+# SignalDesk Day 8: the Studio review screen. Build, migration, stack, tests, web, then a check of the newest pack:
+# LinkedIn and Short approvals, draft versions, and what a new render would cost. Nothing is spent or published.
+# Run from the repo root:  powershell -ExecutionPolicy Bypass -File .\scripts\day8-run.ps1
+#   -PackId <id>     use this pack instead of the newest one in the workspace
+#   -Workspace <s>   narasimha-sn (default), dhruvika or kodu-labs
+#   -SkipBuild       skip steps 1-5 (build, migration, Docker, tests, web): use it while npm run dev is running
+
+param(
+    [string]$PackId = '',
+    [string]$Workspace = 'narasimha-sn',
+    [switch]$SkipBuild
+)
+
+$ErrorActionPreference = 'Continue'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+New-Item -ItemType Directory -Force -Path '.local' | Out-Null
+$results = [ordered]@{}
+$utf8 = New-Object Text.UTF8Encoding $false
+
+function Show-Summary {
+    Write-Host ''
+    Write-Host '==================== Day 8 summary ====================' -ForegroundColor Cyan
+    foreach ($k in $results.Keys) {
+        $v = $results[$k]
+        $color = 'Green'
+        if ($v -like 'FAIL*') { $color = 'Red' } elseif ($v -like 'SKIP*' -or $v -like 'WARN*') { $color = 'Yellow' }
+        Write-Host ('{0,-34} {1}' -f $k, $v) -ForegroundColor $color
+    }
+    Write-Host '========================================================' -ForegroundColor Cyan
+}
+
+function Step([string]$name, [scriptblock]$action) {
+    Write-Host ''
+    Write-Host ">>> $name" -ForegroundColor Cyan
+    try {
+        & $action
+        if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
+        if (-not $results.Contains($name)) { $results[$name] = 'OK' }
+    }
+    catch {
+        $results[$name] = "FAIL - $($_.Exception.Message)"
+        Show-Summary
+        Write-Host ''
+        Write-Host 'Stopped. Paste the red error above (and this summary) into the chat.' -ForegroundColor Red
+        exit 1
+    }
+}
+
+function Read-Env {
+    $vars = @{}
+    foreach ($line in Get-Content '.env') {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { $vars[$Matches[1]] = $Matches[2].Trim("'").Trim('"') }
+    }
+    return $vars
+}
+
+function Write-Utf8([string]$path, [string]$text) { [IO.File]::WriteAllText((Join-Path $root $path), $text, $utf8) }
+
+# --- .env ---
+Step '0. .env and base clips' {
+    if (-not (Test-Path '.env')) { throw '.env is missing (Day 1 Step 14).' }
+    $script:envVars = Read-Env
+    foreach ($name in 'POSTGRES_PASSWORD', 'JWT_SIGNING_KEY', 'SEED_OWNER_PASSWORD') {
+        if (-not $script:envVars[$name]) { throw "$name is empty in .env" }
+    }
+    $notes = @()
+    if (-not $script:envVars['ELEVENLABS_API_KEY']) { $notes += 'ELEVENLABS_API_KEY empty: rendering stays off' }
+    foreach ($name in 'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_PUBLIC_BASE_URL') {
+        if (-not $script:envVars[$name]) { $notes += "$name empty: renders can't be stored" }
+    }
+    New-Item -ItemType Directory -Force -Path '.local/music', '.local/shorts' | Out-Null
+    $music = @(Get-ChildItem '.local/music' -Filter '*.mp3' -ErrorAction SilentlyContinue)
+    if ($music.Count -eq 0) { $notes += 'no .mp3 in .local\music: Shorts have no music bed' }
+    else { Write-Host ("Music: " + (($music | ForEach-Object { $_.Name }) -join ', ')) }
+    $clips = @(Get-ChildItem '.local/base-clips' -Filter '*.mp4' -ErrorAction SilentlyContinue)
+    if ($clips.Count -eq 0) { $notes += 'no .mp4 in .local\base-clips: Narasimha SN can only render voice' }
+    else { Write-Host ("Base clips: " + (($clips | ForEach-Object { $_.Name }) -join ', ')) }
+    if ($notes.Count -gt 0) { $results['0. .env and base clips'] = 'WARN ' + ($notes -join '; ') }
+    else { $results['0. .env and base clips'] = "OK  keys set, $($clips.Count) base clips, $($music.Count) music tracks" }
+    $global:LASTEXITCODE = 0
+}
+
+if ($SkipBuild) { $results['1-5. Build, Docker, tests, web'] = 'SKIP (-SkipBuild)' }
+else {
+Step '1. Restore and build' {
+    dotnet restore SignalDesk.slnx
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet restore failed' }
+    dotnet build SignalDesk.slnx --no-restore
+}
+
+Step '2. Migration Day8Studio' {
+    $added = @()
+    foreach ($name in @('Day8Studio')) {
+        $existing = Get-ChildItem 'src/SignalDesk.Infrastructure/Persistence/Migrations' -Filter "*_$name.cs" -ErrorAction SilentlyContinue
+        if ($existing) { Write-Host "$name already there."; continue }
+        dotnet ef migrations add $name --project src/SignalDesk.Infrastructure --startup-project src/SignalDesk.Api --output-dir Persistence/Migrations
+        if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations add $name failed" }
+        $added += $name
+    }
+    if ($added.Count -gt 0) {
+        dotnet build SignalDesk.slnx --no-restore
+        if ($LASTEXITCODE -ne 0) { throw 'build after the migration failed' }
+        $results['2. Migration Day8Studio'] = "OK  added $($added -join ', ')"
+    }
+    else { $results['2. Migration Day8Studio'] = 'OK (already existed)' }
+    $global:LASTEXITCODE = 0
+}
+
+Step '3. Docker stack up, API ready, ffmpeg' {
+    docker compose up -d --build
+    if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
+    $ready = $false
+    for ($i = 0; $i -lt 60; $i++) {
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8092/health/ready' -TimeoutSec 3
+            if ($r.StatusCode -eq 200) { $ready = $true; break }
+        } catch { Start-Sleep -Seconds 2 }
+    }
+    if (-not $ready) { throw 'API not ready after 2 minutes. Run: docker logs signaldesk-api-1 --tail 60' }
+    # Read all the output first: cutting the pipe early (Select-Object -First) makes docker report a failure.
+    $ffOut = @(docker compose exec -T api ffmpeg -hide_banner -version 2>&1)
+    $ffCode = $LASTEXITCODE
+    $ff = "$($ffOut | Select-Object -First 1)"
+    if ($ffCode -ne 0 -or $ff -notmatch 'ffmpeg version') { throw "ffmpeg check failed (exit $ffCode): $ff" }
+    $mounted = docker compose exec -T api sh -c 'ls /data/base-clips 2>/dev/null | wc -l'
+    $fonts = docker compose exec -T api sh -c 'fc-list | grep -c -i noto'
+    Write-Host "ffmpeg: $ff"
+    Write-Host "Base clips the API sees: $mounted   Noto fonts: $fonts"
+    if ([int]("$fonts".Trim()) -lt 3) { throw 'Noto fonts are missing in the api container (Dockerfile fonts-noto-core)' }
+    $results['3. Docker stack up, API ready, ffmpeg'] = "OK  $(("$ff" -split ' ')[0..2] -join ' '); $("$mounted".Trim()) clips; $("$fonts".Trim()) Noto fonts"
+    $global:LASTEXITCODE = 0
+}
+
+Step '4. Tests' {
+    $pw = $script:envVars['POSTGRES_PASSWORD']
+    $env:TEST_DB = "Host=localhost;Port=5436;Database=signaldesk_test;Username=signaldesk;Password=$pw;SSL Mode=Disable"
+    dotnet test SignalDesk.slnx --no-build | Tee-Object -Variable out
+    $exit = $LASTEXITCODE
+    $line = $out | Where-Object { "$_" -match '(Passed!|Failed!)' } | Select-Object -Last 1
+    if ($exit -ne 0) { throw "tests failed. $line" }
+    $results['4. Tests'] = "OK  $line"
+}
+
+Step '5. Web: install, lint, build' {
+    Push-Location web
+    try {
+        npm ci
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+        npm run lint
+        if ($LASTEXITCODE -ne 0) { throw 'lint failed' }
+        npm run build
+        if ($LASTEXITCODE -ne 0) { throw 'web build failed' }
+    }
+    finally { Pop-Location }
+}
+
+}
+
+Step '6. Studio check' {
+    $login = Invoke-RestMethod -Method Post -Uri 'http://localhost:8092/api/auth/login' -ContentType 'application/json' `
+        -Body (@{ email = 'owner@signaldesk.test'; password = $script:envVars['SEED_OWNER_PASSWORD'] } | ConvertTo-Json) -TimeoutSec 30
+    $h = @{ Authorization = "Bearer $($login.accessToken)" }
+    $api = "http://localhost:8092/api/workspaces/$Workspace"
+    if (-not $PackId) {
+        $list = Invoke-RestMethod -Uri "$api/packs" -Headers $h -TimeoutSec 30
+        $first = @($list.packs | Sort-Object createdAt -Descending)[0]
+        if (-not $first) { throw "no content pack in '$Workspace' yet." }
+        $PackId = $first.id
+    }
+    $script:packId = $PackId
+    $p = Invoke-RestMethod -Uri "$api/packs/$PackId" -Headers $h -TimeoutSec 30
+    Write-Host "Pack: $($p.topicTitle)"
+    Write-Host "LinkedIn: $($p.status) - $($p.approval.decision): $($p.approval.reason)"
+    Write-Host "Short:    $($p.video.state) - $($p.video.reason)"
+    foreach ($d in $p.drafts) { Write-Host ("  {0,-10} v{1} of {2} ({3})" -f $d.channel, $d.version, $d.versions, $d.origin) }
+    $e = Invoke-RestMethod -Uri "$api/packs/$PackId/render/estimate" -Headers $h -TimeoutSec 30
+    Write-Host ("A new render of script v{0}: about {1} credits (USD {2:N2}), {3}" -f $e.scriptVersion, $e.credits, $e.usd, $e.engine)
+    $results['6. Studio check'] = "OK  LinkedIn $($p.status); Short $($p.video.state); new render about $($e.credits) credits"
+    $global:LASTEXITCODE = 0
+}
+
+Show-Summary
+Write-Host ''
+Write-Host 'Next (guide day-08.md):' -ForegroundColor Green
+Write-Host "  1. cd web; npm run dev  ->  http://localhost:5176/studio?pack=$($script:packId)" -ForegroundColor Green
+Write-Host '  2. LinkedIn tab: edit, Rewrite "Shorter hook", History -> Restore v1.' -ForegroundColor Green
+Write-Host '  3. Approve LinkedIn and the Short separately; sign in as the demo viewer to check read-only.' -ForegroundColor Green

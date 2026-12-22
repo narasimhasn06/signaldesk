@@ -22,6 +22,9 @@ public sealed record WriterInput(Workspace Workspace, BrandProfile? Profile, Con
 
 public sealed record WriterResult(WrittenPack Pack, string WrittenBy, List<string> Notes);
 
+/// <summary>Day 8: one draft rewritten with an instruction; Draft is null when nothing usable came back.</summary>
+public sealed record RewriteResult(ComposedDraft? Draft, string WrittenBy, List<string> Notes);
+
 /// <summary>
 /// One Gemini call (JSON answer) writes all four drafts from the topic card, its sources and the brand profile.
 /// Without a key, or when Gemini fails twice, a template builds plainer drafts from the topic card so the flow still works.
@@ -68,6 +71,94 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         }
         notes.Add($"Gemini's answer didn't have the pack's shape ({string.Join("; ", problems.Take(3))}); used the template writer.");
         return new(Template(input), "template", notes);
+    }
+
+    /// <summary>
+    /// Day 8: rewrites one draft following the owner's instruction ("shorter hook", "more technical"), with the same
+    /// facts rule as the writer. Without Gemini the template writer's version of that draft comes back instead.
+    /// </summary>
+    public async Task<RewriteResult> RewriteAsync(WriterInput input, ContentChannel channel, Draft current, string instruction, CancellationToken ct)
+    {
+        if (!gemini.IsConfigured)
+        {
+            var drafts = ContentRules.Compose(Template(input), ContentRules.RankLinks(input.Sources), input.Settings.LinkPlacement, input.Settings.AllowEmoji);
+            return new(drafts.FirstOrDefault(d => d.Channel == channel), "template",
+                ["No GEMINI_API_KEY: rewritten from the topic card; the instruction was not applied."]);
+        }
+        List<string> problems = [];
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                var answer = await gemini.GenerateJsonAsync(RewritePrompt(input, channel, current, instruction, problems), ct);
+                using var doc = GeminiClient.ParseJson(answer);
+                problems = [];
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object) { problems.Add("the answer had no JSON object"); continue; }
+                var r = doc.RootElement;
+                string Str(string key, string fallback) => r.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : fallback;
+                List<string> List(string key, IReadOnlyList<string> fallback) => r.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array
+                    ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).ToList()
+                    : [.. fallback];
+                var body = Str("body", "");
+                if (body.Length == 0) { problems.Add("body was empty"); continue; }
+                if (channel == ContentChannel.LinkedIn && current.Body.Contains("Sources:", StringComparison.Ordinal) && !body.Contains("Sources:", StringComparison.Ordinal))
+                {
+                    problems.Add("the Sources: block and its links were dropped; keep them exactly");
+                    continue;
+                }
+                return new(new ComposedDraft(channel, Str("title", current.Title), body, Str("comment", current.Comment),
+                    List("tags", current.Tags), List("lines", current.Lines)), $"gemini:{gemini.Model}", []);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            {
+                log.LogWarning("Gemini rewrite failed: {Message}", ex.Message);
+                return new(null, "gemini", [$"Gemini failed ({Short(ex.Message)}). Try again in a minute."]);
+            }
+        }
+        return new(null, "gemini", [$"Gemini's answer was not usable ({string.Join("; ", problems.Take(3))}). Try again or edit by hand."]);
+    }
+
+    public static string RewritePrompt(WriterInput input, ContentChannel channel, Draft current, string instruction, IReadOnlyList<string> previousProblems)
+    {
+        var sb = new StringBuilder();
+        var p = input.Profile;
+        sb.AppendLine($"You edit one social media draft for \"{input.Workspace.Name}\", in its own voice.");
+        if (p is not null)
+        {
+            sb.AppendLine($"Voice: {p.Voice}. Audience: {p.Audience}.");
+            if (p.BannedWords.Count > 0) sb.AppendLine($"Never use these words: {string.Join(", ", p.BannedWords)}.");
+        }
+        sb.AppendLine(input.Settings.AllowEmoji ? "A few emoji are fine." : "Do not use any emoji.");
+        sb.AppendLine();
+        sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
+        sb.AppendLine("quotes that are not in them, even if the instruction asks for them. Opinions and advice are fine.");
+        sb.AppendLine();
+        sb.AppendLine("SOURCES:");
+        foreach (var s in input.Sources) sb.AppendLine($"[{s.Number}] {s.SourceName}: {s.Title}. {s.Summary}");
+        sb.AppendLine();
+        sb.AppendLine($"INSTRUCTION FROM THE OWNER: {instruction}");
+        sb.AppendLine("Change only what the instruction asks for; keep everything else as it is.");
+        sb.AppendLine();
+        var (what, shape) = channel switch
+        {
+            ContentChannel.LinkedIn => ("the LinkedIn post. Keep its \"Sources:\" block, its links and its hashtags exactly as they are. Under 3,000 characters.",
+                "{\"body\":\"...\"}"),
+            ContentChannel.Script => ("the spoken Short script: hook, three beats and a call to action separated by blank lines, 120-150 words in total; "
+                + "plus 3-4 on-screen headlines under 45 characters each.", "{\"body\":\"...\",\"lines\":[\"...\"]}"),
+            ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links) and 8-12 tags.",
+                "{\"title\":\"...\",\"body\":\"...\",\"tags\":[\"...\"]}"),
+            _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters.", "{\"body\":\"...\"}"),
+        };
+        sb.AppendLine($"THE DRAFT is {what}");
+        if (current.Title.Length > 0) sb.AppendLine($"Title: {current.Title}");
+        sb.AppendLine("Text:");
+        sb.AppendLine(current.Body);
+        if (current.Lines.Count > 0) sb.AppendLine($"Headlines: {string.Join(" | ", current.Lines)}");
+        if (current.Tags.Count > 0) sb.AppendLine($"Tags: {string.Join(", ", current.Tags)}");
+        sb.AppendLine();
+        sb.AppendLine($"Answer with JSON only, in exactly this shape: {shape}");
+        if (previousProblems.Count > 0) sb.AppendLine($"Your last answer had these problems, fix them: {string.Join("; ", previousProblems)}.");
+        return sb.ToString();
     }
 
     public static string Prompt(WriterInput input, IReadOnlyList<string> previousProblems)

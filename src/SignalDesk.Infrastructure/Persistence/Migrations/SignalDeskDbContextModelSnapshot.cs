@@ -557,6 +557,22 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<DateTime?>("VideoApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("video_approved_at");
+
+                    b.Property<string>("VideoApprovedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("video_approved_by");
+
+                    b.Property<string>("VideoApprovedVia")
+                        .HasColumnType("text")
+                        .HasColumnName("video_approved_via");
+
+                    b.Property<Guid?>("VideoCompositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("video_composition_id");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");

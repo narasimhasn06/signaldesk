@@ -18,7 +18,7 @@ public sealed record PackResult(bool Ok, string Message, ContentPack? Pack = nul
 public sealed record DraftInput(string? Title, string? Body, string? Comment, IReadOnlyList<string>? Tags, IReadOnlyList<string>? Lines);
 
 /// <summary>Background work: "build" (a topic id) after a Pick, "regenerate" (a pack id) from Telegram.</summary>
-public sealed record ContentJob(string Kind, Guid Id, string Actor);
+public sealed record ContentJob(string Kind, Guid Id, string Actor, string? Instruction = null);
 
 /// <summary>The writer takes 20–60 seconds, so Telegram taps and web clicks hand it to this queue and return at once.</summary>
 public sealed class ContentQueue
@@ -137,6 +137,48 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     public async Task<PackResult> EditAsync(ContentPack pack, ContentChannel channel, DraftInput input, string actor, string? requestId, CancellationToken ct)
     {
         if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
+        return await SaveVersionAsync(pack, channel, input, actor, "edit", ActivityActions.PackEdited, null, requestId, ct);
+    }
+
+    /// <summary>Day 8: one draft rewritten with an instruction (or written again from scratch when it is empty).</summary>
+    public async Task<PackResult> RewriteDraftAsync(ContentPack pack, ContentChannel channel, string instruction, string actor, string? requestId,
+        CancellationToken ct)
+    {
+        if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
+        instruction = (instruction ?? "").Trim();
+        if (instruction.Length > 300) return new(false, "Keep the instruction under 300 characters.", pack);
+        if (instruction.Length == 0) instruction = "Write a fresh version with a different opening; same facts.";
+        var current = Current(pack, channel);
+        if (current is null) return new(false, "This pack has no such draft.", pack);
+        var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
+        var workspace = await db.Workspaces.Include(w => w.BrandProfile).SingleAsync(w => w.Id == pack.WorkspaceId, ct);
+        var settings = await SettingsFor(workspace.Id, ct);
+        var sources = await SourcesAsync(topic, ct);
+        var result = await writer.RewriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), channel, current, instruction, ct);
+        if (result.Draft is null) return new(false, string.Join(" ", result.Notes), pack);
+        var d = result.Draft;
+        var saved = await SaveVersionAsync(pack, channel, new DraftInput(d.Title, d.Body, d.Comment, d.Tags, d.Lines), actor, "rewrite",
+            ActivityActions.PackRewritten, new { instruction, writtenBy = result.WrittenBy }, requestId, ct);
+        if (!saved.Ok) return saved;
+        var note = result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : "";
+        return saved with { Message = $"Rewritten ({instruction.TrimEnd('.')}). " + saved.Message + note };
+    }
+
+    /// <summary>Day 8: makes an earlier version the current one again (as a new version, so nothing is lost).</summary>
+    public async Task<PackResult> RestoreAsync(ContentPack pack, ContentChannel channel, int version, string actor, string? requestId, CancellationToken ct)
+    {
+        if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
+        var old = pack.Drafts.FirstOrDefault(d => d.Channel == channel && d.Version == version);
+        if (old is null) return new(false, $"There is no version {version}.", pack);
+        if (old.IsCurrent) return new(false, $"Version {version} is already the current one.", pack);
+        var saved = await SaveVersionAsync(pack, channel, new DraftInput(old.Title, old.Body, old.Comment, old.Tags, old.Lines), actor, "restore",
+            ActivityActions.PackRestored, new { restoredVersion = version }, requestId, ct);
+        return saved.Ok ? saved with { Message = $"Version {version} restored. " + saved.Message } : saved;
+    }
+
+    private async Task<PackResult> SaveVersionAsync(ContentPack pack, ContentChannel channel, DraftInput input, string actor, string origin,
+        string action, object? extra, string? requestId, CancellationToken ct)
+    {
         var current = Current(pack, channel);
         var body = (input.Body ?? current?.Body ?? "").Replace("\r\n", "\n").Trim();
         var title = (input.Title ?? current?.Title ?? "").Trim();
@@ -153,14 +195,15 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         if (lines.Count > 6 || lines.Any(l => l.Length > 80)) problems.Add("Use at most 6 headlines of up to 80 characters.");
         if (problems.Count > 0) return new(false, string.Join(" ", problems), pack);
 
-        AddVersion(pack, channel, title, body, comment, tags, lines, actor, "edit", Now);
+        AddVersion(pack, channel, title, body, comment, tags, lines, actor, origin, Now);
         var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
         // Only the edited draft is checked again; the other drafts keep their verdicts.
         await RecheckAsync(pack, await SourcesAsync(topic, ct), ct, channel);
-        await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackEdited,
-            new { packId = pack.Id, channel = channel.ToString(), version = Current(pack, channel)?.Version, unsupported = Unsupported(pack) }, requestId, ct);
-        await RefreshTelegramAsync(pack, ct);
-        return new(true, pack.Status == PackStatus.NeedsFixes ? "Saved. Some claims still need a source." : "Saved and checked.", pack);
+        await activity.LogAsync(pack.WorkspaceId, actor, action,
+            new { packId = pack.Id, channel = channel.ToString(), version = Current(pack, channel)?.Version, unsupported = Unsupported(pack), extra }, requestId, ct);
+        if (channel == ContentChannel.LinkedIn) await RefreshTelegramAsync(pack, ct);
+        var open = pack.Claims.Count(c => c.Channel == channel && c.Verdict == ClaimVerdict.Unsupported);
+        return new(true, open > 0 ? $"Saved. {open} claim{(open == 1 ? "" : "s")} in this draft still need{(open == 1 ? "s" : "")} a source." : "Saved and checked.", pack);
     }
 
     /// <summary>What Approve would do right now.</summary>
@@ -169,7 +212,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var conn = await db.ChannelConnections.AsNoTracking()
             .SingleOrDefaultAsync(c => c.WorkspaceId == pack.WorkspaceId && c.Channel == LinkedInConnector.Channel, ct);
         var li = Current(pack, ContentChannel.LinkedIn);
-        return PublishRules.Check(workspace.Kind, workspace.PermissionLevel, Unsupported(pack), ContentRules.BlockingIssues(li?.Body ?? ""),
+        return PublishRules.Check(workspace.Kind, workspace.PermissionLevel, Unsupported(pack, ContentChannel.LinkedIn), ContentRules.BlockingIssues(li?.Body ?? ""),
             conn is not null, conn is not null && conn.ExpiresAt <= Now);
     }
 
@@ -353,6 +396,66 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
 
     public static int Unsupported(ContentPack pack) => pack.Claims.Count(c => c.Verdict == ClaimVerdict.Unsupported);
 
+    public static int Unsupported(ContentPack pack, params ContentChannel[] channels) =>
+        pack.Claims.Count(c => c.Verdict == ClaimVerdict.Unsupported && channels.Contains(c.Channel));
+
+    /// <summary>The texts that go out with the Short (Day 9 YouTube, Day 10 Instagram).</summary>
+    public static readonly ContentChannel[] VideoChannels = [ContentChannel.Script, ContentChannel.YouTube, ContentChannel.Instagram];
+
+    /// <summary>Day 8: what approving the Short would do now, and the finished Short it would approve.</summary>
+    public async Task<(PublishCheck Check, Composition? Short)> VideoCheckAsync(ContentPack pack, CancellationToken ct)
+    {
+        var latest = await db.Compositions.AsNoTracking().Where(c => c.PackId == pack.Id && c.Status == RenderStatus.Ready)
+            .OrderByDescending(c => c.FinishedAt).FirstOrDefaultAsync(ct);
+        var script = Current(pack, ContentChannel.Script);
+        var bad = Unsupported(pack, VideoChannels);
+        if (bad > 0)
+            return (new(PublishDecision.Blocked, $"{bad} claim{(bad == 1 ? "" : "s")} in the script, YouTube or Instagram text {(bad == 1 ? "has" : "have")} no source: fix {(bad == 1 ? "it" : "them")} first."), latest);
+        if (latest is null) return (new(PublishDecision.Blocked, "There is no finished Short yet: render the video first."), null);
+        var render = await db.Renders.AsNoTracking().Where(r => r.Id == latest.RenderId).Select(r => new { r.DraftVersion }).SingleAsync(ct);
+        if (script is not null && render.DraftVersion != script.Version)
+            return (new(PublishDecision.Blocked, $"The voice is from script v{render.DraftVersion}, but the script is now v{script.Version}: render the video again."), latest);
+        if (script is not null && latest.DraftVersion != script.Version)
+            return (new(PublishDecision.Blocked, $"The Short's cards are from script v{latest.DraftVersion}: re-compose it first."), latest);
+        var workspace = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == pack.WorkspaceId, ct);
+        if (workspace.PermissionLevel == PermissionLevel.L1)
+            return (new(PublishDecision.ReadyOnly, "Drafts only (L1): the approval is recorded, but Echo never publishes here."), latest);
+        if (workspace.Kind == WorkspaceKind.Fictional)
+            return (new(PublishDecision.ReadyOnly, "Fictional workspace: the approval is recorded; no real channel is connected."), latest);
+        return (new(PublishDecision.Publish, "Approves this Short for YouTube (Day 9) and Instagram (Day 10)."), latest);
+    }
+
+    /// <summary>Is the Short approved, and is the approval for the newest finished Short?</summary>
+    public static bool VideoApproved(ContentPack pack, Composition? latest) =>
+        pack.VideoApprovedAt is not null && latest is not null && pack.VideoCompositionId == latest.Id;
+
+    /// <summary>Day 8: the owner approves the finished Short (independently of the LinkedIn post).</summary>
+    public async Task<PackResult> ApproveVideoAsync(ContentPack pack, string actor, string via, string? requestId, CancellationToken ct)
+    {
+        if (pack.Status is PackStatus.Writing or PackStatus.Failed) return new(false, Locked(pack.Status), pack);
+        var (check, latest) = await VideoCheckAsync(pack, ct);
+        if (check.Decision == PublishDecision.Blocked) return new(false, check.Reason, pack);
+        if (VideoApproved(pack, latest)) return new(true, "This Short is already approved.", pack);
+        pack.VideoApprovedAt = Now;
+        pack.VideoApprovedBy = actor;
+        pack.VideoApprovedVia = via;
+        pack.VideoCompositionId = latest!.Id;
+        pack.UpdatedAt = Now;
+        await db.SaveChangesAsync(ct);
+        await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackVideoApproved,
+            new { packId = pack.Id, compositionId = latest.Id, via, decision = check.Decision.ToString() }, requestId, ct);
+        return new(true, $"Short approved. {check.Reason}", pack);
+    }
+
+    /// <summary>Day 8: an editor (or the owner) asks for approval: the LinkedIn draft goes to the owner's Telegram.</summary>
+    public async Task<PackResult> RequestApprovalAsync(ContentPack pack, string actor, string? requestId, CancellationToken ct)
+    {
+        if (!telegram.IsConfigured) return new(false, "Telegram is not set up, so the owner can't be asked there. Tell them the Studio link.", pack);
+        if (!await SendToTelegramAsync(pack, requestId, ct)) return new(false, "Not sent: the pack is being written, or Telegram refused it.", pack);
+        await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackApprovalRequested, new { packId = pack.Id }, requestId, ct);
+        return new(true, "Sent to the owner on Telegram for approval.", pack);
+    }
+
     private async Task WriteAndCheckAsync(ContentPack pack, Topic topic, string origin, CancellationToken ct)
     {
         var workspace = await db.Workspaces.Include(w => w.BrandProfile).SingleAsync(w => w.Id == pack.WorkspaceId, ct);
@@ -384,18 +487,27 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         pack.CheckedBy = result.CheckedBy;
         pack.Notes = [.. pack.Notes.Where(n => !n.Contains("fact-check", StringComparison.OrdinalIgnoreCase)), .. result.Notes];
         pack.UpdatedAt = now;
-        // The LinkedIn post is out: the pack stays Published while the other drafts are edited.
-        if (pack.Status == PackStatus.Published && only is not null && only != ContentChannel.LinkedIn)
+        // Day 8: approvals are per channel. A changed script, YouTube or Instagram text withdraws the Short's approval;
+        // only a changed LinkedIn draft withdraws the LinkedIn approval and moves the pack's status.
+        var linkedInTouched = only is null || only == ContentChannel.LinkedIn;
+        if (only is null || only != ContentChannel.LinkedIn)
         {
-            await db.SaveChangesAsync(ct);
-            return;
+            pack.VideoApprovedAt = null;
+            pack.VideoApprovedBy = null;
+            pack.VideoApprovedVia = null;
+            pack.VideoCompositionId = null;
         }
-        pack.Status = pack.Claims.Any(c => c.Verdict == ClaimVerdict.Unsupported) ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
-        // A changed draft needs a fresh approval.
-        pack.ApprovedAt = null;
-        pack.ApprovedBy = null;
-        pack.ApprovedVia = null;
-        pack.StatusReason = null;
+        var linkedInBad = pack.Claims.Any(c => c.Channel == ContentChannel.LinkedIn && c.Verdict == ClaimVerdict.Unsupported);
+        if (linkedInTouched)
+        {
+            pack.Status = linkedInBad ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
+            pack.ApprovedAt = null;
+            pack.ApprovedBy = null;
+            pack.ApprovedVia = null;
+            pack.StatusReason = null;
+        }
+        else if (pack.Status is PackStatus.NeedsFixes or PackStatus.AwaitingApproval)
+            pack.Status = linkedInBad ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
         await db.SaveChangesAsync(ct);
     }
 
@@ -438,7 +550,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
                 buttons = null;
                 break;
         }
-        var text = PackCards.Message(workspace.Name, topicTitle, Current(pack, ContentChannel.LinkedIn), pack.Claims, check, pack.Status, footer, warning);
+        var text = PackCards.Message(workspace.Name, topicTitle, Current(pack, ContentChannel.LinkedIn),
+            pack.Claims.Where(c => c.Channel == ContentChannel.LinkedIn).ToList(), check, pack.Status, footer, warning, WebLink(pack));
         return (text, buttons);
     }
 

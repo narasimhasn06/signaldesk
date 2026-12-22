@@ -84,11 +84,15 @@ public class RadarApiTests(ApiFactory factory)
             profile.BannedWords, profile.DefaultHashtags, profile.Languages, bannedTopics = new[] { FakeNewsWeb.BannedWord },
         })).EnsureSuccessStatusCode();
 
+        // Other tests may have run a shift here before the topic was banned; this shift must add no banned news.
+        var newsUrl = $"/api/workspaces/{DemoSeeder.NarasimhaSn}/news";
+        static int Banned(List<NewsBody> list) => list.Count(n => n.Title.Contains(FakeNewsWeb.BannedWord, StringComparison.OrdinalIgnoreCase));
+        var before = Banned((await owner.GetFromJsonAsync<List<NewsBody>>(newsUrl))!);
         var shift = (await (await owner.PostAsync($"/api/workspaces/{DemoSeeder.NarasimhaSn}/shifts", null)).Content.ReadFromJsonAsync<ShiftBody>())!;
         Assert.True(shift.Filtered.GetValueOrDefault("BannedTopic") > 0);
-        var news = (await owner.GetFromJsonAsync<List<NewsBody>>($"/api/workspaces/{DemoSeeder.NarasimhaSn}/news"))!;
+        var news = (await owner.GetFromJsonAsync<List<NewsBody>>(newsUrl))!;
         Assert.NotEmpty(news);
-        Assert.DoesNotContain(news, n => n.Title.Contains(FakeNewsWeb.BannedWord, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(before, Banned(news));
     }
 
     [Fact]

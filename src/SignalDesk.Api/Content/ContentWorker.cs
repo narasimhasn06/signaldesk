@@ -34,6 +34,12 @@ public sealed class ContentWorker(ContentQueue queue, IServiceScopeFactory scope
                         if (settings.SendToTelegram) await packs.SendToTelegramAsync(pack, null, stop);
                     }
                 }
+                else if (job.Kind == "rewrite")
+                {
+                    var pack = await packs.FindAsync(job.Id, stop);
+                    if (pack is not null) log.LogInformation("Rewrite {PackId}: {Message}", pack.Id,
+                        (await packs.RewriteDraftAsync(pack, ContentChannel.LinkedIn, job.Instruction ?? "", job.Actor, null, stop)).Message);
+                }
                 else if (job.Kind == "regenerate")
                 {
                     var pack = await packs.FindAsync(job.Id, stop);

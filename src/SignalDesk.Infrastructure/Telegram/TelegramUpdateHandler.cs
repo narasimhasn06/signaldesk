@@ -79,10 +79,37 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
             default:
                 if (!ContentPackService.IsEditable(pack.Status) && pack.Status != PackStatus.Failed)
                     return pack.Status == PackStatus.Writing ? "Echo is already rewriting it." : "This pack can't be rewritten now.";
-                if (content.Value.AutoBuildOnPick && queue.Enqueue(new ContentJob("regenerate", pack.Id, actor)))
-                    return "Rewriting. The new draft replaces this message in about a minute.";
-                return (await packs.RegenerateAsync(pack, actor, null, ct)).Message;
+                // Day 8: ask what should change; the owner's reply carries the instruction.
+                if (!telegram.IsConfigured) return "Telegram is not set up.";
+                var title = await db.Topics.Where(t => t.Id == pack.TopicId).Select(t => t.Title).SingleAsync(ct);
+                try { await telegram.SendForceReplyAsync(telegram.OwnerChatId, PackCards.RewritePrompt(pack.Id, title), "e.g. shorter hook", ct); }
+                catch (HttpRequestException ex) { log.LogWarning(ex, "Telegram rewrite prompt failed"); return "Couldn't ask for an instruction: try again."; }
+                return "Reply to the question below with what should change.";
         }
+    }
+
+    /// <summary>Day 8: the owner's reply to a rewrite question: rewrite the LinkedIn draft with it, or the whole pack for "all".</summary>
+    private async Task<UpdateOutcome> RewriteReplyAsync(Guid packId, string instruction, string actor, CancellationToken ct)
+    {
+        var pack = await packs.FindAsync(packId, ct);
+        if (pack is null) { await TrySendAsync("That draft is no longer available.", ct); return UpdateOutcome.Handled; }
+        var all = instruction.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
+        if (content.Value.AutoBuildOnPick && queue.Enqueue(new ContentJob(all ? "regenerate" : "rewrite", pack.Id, actor, all ? null : instruction)))
+        {
+            await TrySendAsync(all ? "🔄 Rewriting the whole pack. The draft message updates in about a minute." : "🔄 Rewriting the LinkedIn draft. The draft message updates in a few seconds.", ct);
+            return UpdateOutcome.Handled;
+        }
+        var result = all ? await packs.RegenerateAsync(pack, actor, null, ct)
+            : await packs.RewriteDraftAsync(pack, ContentChannel.LinkedIn, instruction, actor, null, ct);
+        await TrySendAsync((result.Ok ? "✅ " : "⚠️ ") + result.Message, ct);
+        return UpdateOutcome.Handled;
+    }
+
+    private async Task TrySendAsync(string text, CancellationToken ct)
+    {
+        if (!telegram.IsConfigured) return;
+        try { await telegram.SendClosingReplyAsync(telegram.OwnerChatId, System.Net.WebUtility.HtmlEncode(text), ct); }
+        catch (HttpRequestException ex) { log.LogWarning(ex, "Telegram reply failed"); }
     }
 
     private async Task<UpdateOutcome> MessageAsync(JsonElement msg, CancellationToken ct)
@@ -95,6 +122,9 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
             await RejectAsync(null, fromId, Str(from, "username"), "message", text.Length > 40 ? text[..40] : text, ct);
             return UpdateOutcome.Rejected;
         }
+        var replyTo = msg.TryGetProperty("reply_to_message", out var r) ? Str(r, "text") : null;
+        if (PackCards.ParseReplyTag(replyTo) is Guid packId && text.Trim().Length > 0)
+            return await RewriteReplyAsync(packId, text.Trim(), $"telegram:{fromId}", ct);
         if (text.StartsWith("/start", StringComparison.Ordinal) || text.StartsWith("/help", StringComparison.Ordinal))
         {
             try

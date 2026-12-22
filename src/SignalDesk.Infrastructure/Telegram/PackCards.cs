@@ -30,7 +30,7 @@ public static class PackCards
 
     /// <summary>The draft, what the fact-check found, and what Approve will do. <paramref name="footer"/> replaces the buttons once decided.</summary>
     public static string Message(string workspace, string topicTitle, Draft? linkedIn, IReadOnlyList<ContentClaim> claims, PublishCheck check,
-        PackStatus status, string? footer, string? warning = null)
+        PackStatus status, string? footer, string? warning = null, string? studioLink = null)
     {
         var sb = new System.Text.StringBuilder();
         sb.Append($"✍️ <b>{E(workspace)}</b> — LinkedIn draft\n<i>{E(topicTitle)}</i>\n\n");
@@ -47,11 +47,29 @@ public static class PackCards
             foreach (var c in unsupported.Take(4)) sb.Append("• ").Append(E(Cut(c.Text, 120))).Append(" — <i>").Append(E(c.Reason)).Append("</i>\n");
         }
         if (warning is not null) sb.Append("⏳ ").Append(E(warning)).Append('\n');
+        if (studioLink is not null) sb.Append("🔗 Review the whole pack in the Studio: ").Append(E(studioLink)).Append('\n');
         if (footer is not null) sb.Append('\n').Append(footer);
         else if (status is PackStatus.AwaitingApproval or PackStatus.NeedsFixes)
             sb.Append("\n<b>Approve:</b> ").Append(E(check.Reason));
         var text = sb.ToString().TrimEnd();
         return text.Length <= 4000 ? text : text[..3990] + "…";
+    }
+
+    /// <summary>Day 8: tag that ties an instruction reply to its pack ("#pack:0f3a…"); Telegram keeps it in reply_to_message.</summary>
+    public const string ReplyTag = "#pack:";
+
+    public static string RewritePrompt(Guid packId, string topicTitle) =>
+        $"🔄 <b>What should change in the LinkedIn draft?</b>\n<i>{E(topicTitle)}</i>\n\n"
+        + "Reply to this message with an instruction, for example <i>shorter hook</i>, <i>more technical</i> or <i>end with a question about cost</i>. "
+        + $"Reply <b>all</b> to rewrite the whole pack.\n\n{ReplyTag}{packId:N}";
+
+    /// <summary>The pack a reply is about, from the tag in the message it replies to.</summary>
+    public static Guid? ParseReplyTag(string? repliedText)
+    {
+        if (string.IsNullOrEmpty(repliedText)) return null;
+        var i = repliedText.LastIndexOf(ReplyTag, StringComparison.Ordinal);
+        if (i < 0 || repliedText.Length < i + ReplyTag.Length + 32) return null;
+        return Guid.TryParseExact(repliedText.Substring(i + ReplyTag.Length, 32), "N", out var id) ? id : null;
     }
 
     public static string PublishedLine(string url, DateTime local) =>

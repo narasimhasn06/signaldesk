@@ -24,10 +24,20 @@ public sealed record PublicationDto(string Channel, bool Succeeded, string? Url,
 
 public sealed record ApprovalDto(string Decision, string Reason);
 
+/// <summary>Day 8: the Short's own approval. State: Approved, Pending or Blocked.</summary>
+public sealed record VideoApprovalDto(string State, string Decision, string Reason, DateTime? ApprovedAt, string? ApprovedByName, string? ApprovedVia,
+    Guid? CompositionId, Guid? LatestCompositionId);
+
+public sealed record DraftVersionDto(int Version, bool IsCurrent, string Title, string Body, string Comment, IReadOnlyList<string> Tags,
+    IReadOnlyList<string> Lines, DateTime CreatedAt, string CreatedByName, string Origin);
+
+public sealed record RewriteInput(string? Instruction);
+
 public sealed record PackDto(Guid Id, Guid TopicId, string TopicTitle, string Status, string? StatusReason, DateTime CreatedAt, DateTime UpdatedAt,
     string WrittenBy, string CheckedBy, DateTime? CheckedAt, IReadOnlyList<string> Notes, IReadOnlyList<DraftDto> Drafts,
     IReadOnlyList<ClaimDto> Claims, IReadOnlyList<PackSourceDto> Sources, IReadOnlyList<PublicationDto> Publications, ApprovalDto Approval,
-    bool CanEdit, bool CanApprove, bool TelegramReady, DateTime? SentAt, DateTime? ApprovedAt, string? ApprovedVia, string? ApprovedByName);
+    bool CanEdit, bool CanApprove, bool TelegramReady, DateTime? SentAt, DateTime? ApprovedAt, string? ApprovedVia, string? ApprovedByName,
+    VideoApprovalDto Video, bool CanRequestApproval);
 
 public sealed record PackSummaryDto(Guid Id, Guid TopicId, string TopicTitle, string Status, DateTime CreatedAt, DateTime UpdatedAt,
     int Claims, int Unsupported, string WrittenBy, string? PublishedUrl);
@@ -105,10 +115,58 @@ public static class ContentEndpoints
             PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
                 p => packs.RegenerateAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
-        ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
-            HttpContext http, CancellationToken ct) =>
-            PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
-                p => packs.ApproveAsync(p, principal.UserId().ToString(), "web", http.TraceIdentifier, ct)));
+        // Day 8: ?channel=linkedin (the default) approves the post; ?channel=video approves the finished Short.
+        ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, string? channel, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            channel is null or "linkedin"
+                ? PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
+                    p => packs.ApproveAsync(p, principal.UserId().ToString(), "web", http.TraceIdentifier, ct))
+                : channel == "video"
+                    ? PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
+                        p => packs.ApproveVideoAsync(p, principal.UserId().ToString(), "web", http.TraceIdentifier, ct))
+                    : Task.FromResult(Results.Problem("Approve linkedin or video.", statusCode: StatusCodes.Status400BadRequest)));
+
+        // Day 8: one draft rewritten with an instruction ("shorter hook"); the claims of that draft are checked again.
+        ws.MapPost("/packs/{id:guid}/drafts/{channel}/rewrite", async (string slug, Guid id, string channel, RewriteInput input,
+            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, HttpContext http, CancellationToken ct) =>
+        {
+            var ch = FactChecker.Channel(channel);
+            if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
+            return await PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
+                p => packs.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), http.TraceIdentifier, ct));
+        });
+
+        // Day 8: every version of one draft, newest first, for the history drawer.
+        ws.MapGet("/packs/{id:guid}/drafts/{channel}/versions", async (string slug, Guid id, string channel, ClaimsPrincipal principal,
+            SignalDeskDbContext db, ContentPackService packs, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            var ch = FactChecker.Channel(channel);
+            if (ch is null) return Results.Problem("Unknown channel.", statusCode: StatusCodes.Status404NotFound);
+            var pack = await packs.FindAsync(id, ct);
+            if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
+            var versions = pack.Drafts.Where(d => d.Channel == ch.Value).OrderByDescending(d => d.Version).ToList();
+            var names = await NamesAsync(db, versions.Select(v => v.CreatedBy), ct);
+            return Results.Ok(versions.Select(d => new DraftVersionDto(d.Version, d.IsCurrent, d.Title, d.Body, d.Comment, d.Tags, d.Lines,
+                d.CreatedAt, Name(names, d.CreatedBy), d.Origin)).ToList());
+        });
+
+        // Day 8: brings back an earlier version (saved as a new version).
+        ws.MapPost("/packs/{id:guid}/drafts/{channel}/versions/{version:int}/restore", async (string slug, Guid id, string channel, int version,
+            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, HttpContext http, CancellationToken ct) =>
+        {
+            var ch = FactChecker.Channel(channel);
+            if (ch is null) return Results.Problem("Unknown channel.", statusCode: StatusCodes.Status404NotFound);
+            return await PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot restore drafts.",
+                p => packs.RestoreAsync(p, ch.Value, version, principal.UserId().ToString(), http.TraceIdentifier, ct));
+        });
+
+        // Day 8: an editor asks the owner to approve (the draft goes to the owner's Telegram).
+        ws.MapPost("/packs/{id:guid}/request-approval", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot ask for approval.",
+                p => packs.RequestApprovalAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
         // After connecting LinkedIn: publish a pack that was approved earlier and stopped at ready to publish.
         ws.MapPost("/packs/{id:guid}/publish", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
@@ -233,11 +291,15 @@ public static class ContentEndpoints
         var publications = await db.Publications.AsNoTracking().Where(p => p.PackId == pack.Id).OrderByDescending(p => p.CreatedAt).ToListAsync(ct);
         var check = await packs.CheckAsync(pack, access.Workspace, ct);
 
-        var userIds = pack.Drafts.Select(d => d.CreatedBy).Append(pack.ApprovedBy ?? "")
-            .Where(x => Guid.TryParse(x, out _)).Select(Guid.Parse).Distinct().ToList();
-        var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id.ToString(), u => u.DisplayName, ct);
-        string Name(string? who) => who is null ? "" : who == "echo" ? "Echo" : who.StartsWith("telegram:", StringComparison.Ordinal) ? "Owner (Telegram)"
-            : names.GetValueOrDefault(who) ?? "someone";
+        var names = await NamesAsync(db, pack.Drafts.Select(d => d.CreatedBy).Append(pack.ApprovedBy ?? "").Append(pack.VideoApprovedBy ?? ""), ct);
+        string Name(string? who) => ContentEndpoints.Name(names, who);
+        var (videoCheck, latestShort) = await packs.VideoCheckAsync(pack, ct);
+        var videoApproved = ContentPackService.VideoApproved(pack, latestShort);
+        var video = new VideoApprovalDto(
+            videoApproved ? "Approved" : videoCheck.Decision == PublishDecision.Blocked ? "Blocked" : "Pending",
+            videoCheck.Decision.ToString(), videoCheck.Reason,
+            videoApproved ? pack.VideoApprovedAt : null, videoApproved ? Name(pack.VideoApprovedBy) : null, videoApproved ? pack.VideoApprovedVia : null,
+            pack.VideoCompositionId, latestShort?.Id);
 
         var drafts = ContentPackService.Current(pack).OrderBy(d => d.Channel).Select(d => new DraftDto(
             FactChecker.Name(d.Channel), d.Version, pack.Drafts.Count(x => x.Channel == d.Channel), d.Title, d.Body, d.Comment, d.Tags, d.Lines,
@@ -254,6 +316,17 @@ public static class ContentEndpoints
             new ApprovalDto(check.Decision.ToString(), check.Reason),
             RoleRules.CanEditDrafts(access.Role) && ContentPackService.IsEditable(pack.Status),
             RoleRules.CanApprove(access.Role), packs.TelegramReady, pack.SentAt, pack.ApprovedAt, pack.ApprovedVia,
-            pack.ApprovedBy is null ? null : Name(pack.ApprovedBy));
+            pack.ApprovedBy is null ? null : Name(pack.ApprovedBy), video,
+            RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published));
     }
+
+    private static async Task<Dictionary<string, string>> NamesAsync(SignalDeskDbContext db, IEnumerable<string> who, CancellationToken ct)
+    {
+        var ids = who.Where(x => Guid.TryParse(x, out _)).Select(Guid.Parse).Distinct().ToList();
+        return await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id.ToString(), u => u.DisplayName, ct);
+    }
+
+    private static string Name(Dictionary<string, string> names, string? who) =>
+        who is null ? "" : who == "echo" ? "Echo" : who.StartsWith("telegram:", StringComparison.Ordinal) ? "Owner (Telegram)"
+            : names.GetValueOrDefault(who) ?? "someone";
 }

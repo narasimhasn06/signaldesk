@@ -65,6 +65,19 @@ public static partial class MediaEndpoints
             return Results.Ok(new { message = result.Message, renders = await ListAsync(id, access, db, renders, ct) });
         });
 
+        // Day 8: what a new render would cost (shown before the owner confirms it).
+        ws.MapGet("/packs/{id:guid}/render/estimate", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, RenderService renders, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            var pack = await packs.FindAsync(id, ct);
+            if (pack is null || pack.WorkspaceId != access.Workspace.Id)
+                return Results.Problem("Content pack not found.", statusCode: StatusCodes.Status404NotFound);
+            var profile = await db.BrandProfiles.AsNoTracking().SingleOrDefaultAsync(b => b.WorkspaceId == access.Workspace.Id, ct);
+            return Results.Ok(renders.Estimate(pack, profile));
+        });
+
         // Day 7: puts the finished Short together again from the latest ready render (new cards, no new ElevenLabs charge).
         ws.MapPost("/packs/{id:guid}/compose", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
             ContentPackService packs, RenderService renders, ComposeService composer, HttpContext http, CancellationToken ct) =>

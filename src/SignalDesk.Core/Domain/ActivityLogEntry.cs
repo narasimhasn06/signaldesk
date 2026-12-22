@@ -48,4 +48,8 @@ public static class ActivityActions
     public const string PresenterSaved = "presenter.saved";
     public const string ComposeReady = "compose.ready";
     public const string ComposeFailed = "compose.failed";
+    public const string PackRewritten = "pack.rewritten";
+    public const string PackRestored = "pack.restored";
+    public const string PackVideoApproved = "pack.video_approved";
+    public const string PackApprovalRequested = "pack.approval_requested";
 }

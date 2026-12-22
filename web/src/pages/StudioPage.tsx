@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost, apiPut } from '../lib/api'
 import { ago, when } from '../lib/format'
-import type { ChannelName, Composition, Draft, DraftInput, Pack, PackAction, PackList, PackStatus, RenderInfo, RenderList, RenderStatus, Workspace } from '../lib/types'
+import type { ChannelName, Composition, Draft, DraftInput, DraftVersion, Pack, PackAction, PackList, PackStatus, RenderEstimate, RenderInfo, RenderList, RenderStatus, VideoApproval, Workspace } from '../lib/types'
+import { lineDiff } from '../lib/diff'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const statusLabel: Record<PackStatus, string> = {
@@ -94,7 +95,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
     queryClient.invalidateQueries({ queryKey: ['packs', workspace.slug] })
   }
   const action = useMutation({
-    mutationFn: (a: 'approve' | 'publish' | 'regenerate' | 'send') => apiPost<PackAction>(`${url}/${a}`),
+    mutationFn: (a: 'approve' | 'approve?channel=video' | 'publish' | 'regenerate' | 'send' | 'request-approval') => apiPost<PackAction>(`${url}/${a}`),
     onSuccess: r => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() },
     onError: e => { setMessage({ text: (e as Error).message, ok: false }); refresh() },
   })
@@ -117,6 +118,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {p.sentAt && <Chip tone="echo">On Telegram</Chip>}
         </div>
         <h2 className="mt-2 text-lg font-semibold leading-snug">{p.topicTitle}</h2>
+        <p className="mt-3 text-sm font-medium">LinkedIn post</p>
 
         {published?.url && (
           <p className="mt-2 text-sm text-ok">Published on LinkedIn {when(published.createdAt, workspace.timezone)} · <a className="underline" href={published.url} target="_blank" rel="noopener noreferrer">open the post ↗</a></p>
@@ -146,14 +148,24 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {p.canApprove && p.telegramReady && p.status !== 'Published' && p.status !== 'Writing' && (
             <Button variant="quiet" onClick={() => action.mutate('send')} disabled={action.isPending}>{p.sentAt ? 'Send to Telegram again' : 'Send to Telegram'}</Button>
           )}
+          {!p.canApprove && p.canRequestApproval && (
+            <Button variant="quiet" onClick={() => action.mutate('request-approval')} disabled={action.isPending}>Ask the owner to approve</Button>
+          )}
           {message && <span role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-ok' : 'text-bad'}`}>{message.text}</span>}
         </div>
+        <VideoApprovalRow video={p.video} canApprove={p.canApprove} pending={action.isPending && action.variables === 'approve?channel=video'}
+          timezone={workspace.timezone} onApprove={() => action.mutate('approve?channel=video')} />
         {p.notes.length > 0 && (
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-label text-muted">{p.notes.map(n => <li key={n}>{n}</li>)}</ul>
         )}
       </Card>
 
       {p.status === 'Writing' && <Card><p className="text-sm text-muted">Echo is writing and checking the drafts. This page updates by itself.</p></Card>}
+
+      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Drafts workspace={workspace} pack={p} onSaved={(r) => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() }} />
+        <div className="space-y-4">
+      {p.status !== 'Writing' && p.status !== 'Failed' && <VideoCard workspace={workspace} pack={p} />}
 
       <Card title={`Fact-check · ${p.claims.length} claim${p.claims.length === 1 ? '' : 's'}${unsupported.length ? ` · ${unsupported.length} without a source` : ''}`}>
         {p.claims.length === 0 && <p className="text-sm text-muted">No factual claims found.</p>}
@@ -173,10 +185,6 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         {unsupported.length > 0 && <p className="mt-3 text-sm text-bad">Edit the drafts below to remove or fix these, then save: the check runs again and approval unlocks.</p>}
       </Card>
 
-      <Drafts workspace={workspace} pack={p} onSaved={(r) => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() }} />
-
-      {p.status !== 'Writing' && p.status !== 'Failed' && <VideoCard workspace={workspace} pack={p} />}
-
       <Card title="Sources">
         <ol className="space-y-1 text-sm">
           {p.sources.map(s => (
@@ -184,6 +192,31 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           ))}
         </ol>
       </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Day 8: the Short is approved on its own, after its finished video exists. */
+function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
+  video: VideoApproval; canApprove: boolean; pending: boolean; timezone: string; onApprove: () => void
+}) {
+  const tone: Tone = video.state === 'Approved' ? 'ok' : video.state === 'Blocked' ? 'warn' : 'info'
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Short (YouTube and Instagram)</span>
+        <Chip tone={tone}>{video.state === 'Approved' ? 'Approved' : video.state === 'Blocked' ? 'Not ready' : 'Waiting for approval'}</Chip>
+      </div>
+      {video.state === 'Approved'
+        ? <p className="mt-1 text-label text-muted">Approved {video.approvedAt ? when(video.approvedAt, timezone) : ''} by {video.approvedByName} via {video.approvedVia}. Publishing comes on Days 9–10.</p>
+        : <p className={`mt-1 text-sm ${video.state === 'Blocked' ? 'text-warn' : 'text-muted'}`}>{video.reason}</p>}
+      {video.state === 'Pending' && canApprove && (
+        <Button className="mt-2" onClick={() => { if (window.confirm('Approve this finished Short? YouTube publishing (Day 9) uses exactly this video.')) onApprove() }} disabled={pending}>
+          Approve the Short
+        </Button>
+      )}
     </div>
   )
 }
@@ -206,8 +239,23 @@ function Drafts({ workspace, pack, onSaved }: { workspace: Workspace; pack: Pack
   )
 }
 
+/** Platform limits shown as counters (Echo's own targets are tighter; the checker warns about those). */
+const bodyLimit: Record<ChannelName, number> = { linkedin: 3000, script: 1500, youtube: 5000, instagram: 2200 }
+const rewriteChips: Record<ChannelName, string[]> = {
+  linkedin: ['Shorter hook', 'More technical', 'Simpler words', 'Shorter overall'],
+  script: ['Punchier hook', 'Simpler words', 'More technical', 'Stronger call to action'],
+  youtube: ['Catchier title', 'More search-friendly tags', 'Shorter description'],
+  instagram: ['Shorter caption', 'Friendlier tone', 'Fewer hashtags'],
+}
+
+function Counter({ n, max }: { n: number; max: number }) {
+  return <span className={`text-label ${n > max ? 'font-medium text-bad' : n > max * 0.9 ? 'text-warn' : 'text-muted'}`}>{n.toLocaleString()} / {max.toLocaleString()}</span>
+}
+
 function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace; pack: Pack; draft: Draft; onSaved: (r: PackAction) => void }) {
   const [form, setForm] = useState({ title: draft.title, body: draft.body, comment: draft.comment, tags: draft.tags.join(', '), lines: draft.lines.join('\n') })
+  const [preview, setPreview] = useState(false)
+  const [history, setHistory] = useState(false)
   const save = useMutation({
     mutationFn: () => {
       const input: DraftInput = { body: form.body }
@@ -226,16 +274,20 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
   return (
     <div className="space-y-3">
       <p className="text-label text-muted">
-        Version {draft.version} of {draft.versions} · {draft.origin === 'edit' ? `edited by ${draft.createdByName}` : `written by ${draft.createdByName}`} {ago(draft.createdAt)}
-        {' · '}{form.body.length.toLocaleString()} characters{draft.channel === 'script' ? ` · ${draft.words} words` : ''}
+        Version {draft.version} of {draft.versions} · {originLabel(draft.origin)} by {draft.createdByName} {ago(draft.createdAt)}
+        {draft.channel === 'script' ? ` · ${draft.words} words` : ''}
+        {' · '}<button className="text-brand underline" onClick={() => setHistory(h => !h)}>{history ? 'Hide history' : 'History'}</button>
+        {draft.channel === 'linkedin' && <>{' · '}<button className="text-brand underline" onClick={() => setPreview(v => !v)}>{preview ? 'Edit' : 'Preview'}</button></>}
       </p>
+      {history && <History workspace={workspace} pack={pack} draft={draft} canRestore={!ro} onRestored={r => { setHistory(false); onSaved(r) }} />}
+      {preview && draft.channel === 'linkedin' && <LinkedInPreview workspace={workspace} text={form.body} />}
       {draft.channel === 'youtube' && (
-        <label className="block text-sm font-medium">Title <span className="text-label text-muted">({form.title.length}/70)</span>
+        <label className="block text-sm font-medium">Title <Counter n={form.title.length} max={100} />
           <input className={`${input} mt-1`} value={form.title} readOnly={ro} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
         </label>
       )}
-      <label className="block text-sm font-medium">
-        {draft.channel === 'linkedin' ? 'Post' : draft.channel === 'script' ? 'Spoken script (hook, three beats, call to action)' : draft.channel === 'youtube' ? 'Description' : 'Caption'}
+      <label className={`block text-sm font-medium ${preview ? 'hidden' : ''}`}>
+        <span className="flex justify-between gap-2"><span>{draft.channel === 'linkedin' ? 'Post' : draft.channel === 'script' ? 'Spoken script (hook, three beats, call to action)' : draft.channel === 'youtube' ? 'Description' : 'Caption'}</span><Counter n={form.body.length} max={bodyLimit[draft.channel]} /></span>
         <textarea className={`${input} mt-1 font-normal leading-relaxed`} rows={draft.channel === 'linkedin' ? 16 : 12} value={form.body} readOnly={ro}
           onChange={e => setForm(f => ({ ...f, body: e.target.value }))} />
       </label>
@@ -264,6 +316,7 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
           {save.error && <span role="alert" className="text-sm text-bad">{(save.error as Error).message}</span>}
         </div>
       )}
+      {!ro && !dirty && <RewriteBox workspace={workspace} pack={pack} draft={draft} onDone={onSaved} />}
       {ro && <p className="text-label text-muted">Read only: {pack.status === 'Writing' ? 'Echo is writing.' : pack.status === 'Published' && draft.channel === 'linkedin' ? 'this post is already on LinkedIn.' : 'your role cannot edit drafts.'}</p>}
     </div>
   )
@@ -285,6 +338,14 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
     mutationFn: () => apiPost<{ message: string; renders: RenderList }>(`${url}/render`),
     onSuccess: d => queryClient.setQueryData(['renders', workspace.slug, pack.id], d.renders),
   })
+  // Day 8: a render spends credits, so the owner sees the estimate before confirming.
+  const confirmRender = useMutation({
+    mutationFn: () => api<RenderEstimate>(`${url}/render/estimate`),
+    onSuccess: e => {
+      const face = e.faceSeconds > 0 ? ` and about ${e.faceSeconds.toFixed(1)} s of lip-synced face video` : ''
+      if (window.confirm(`Render the voice${face} for script v${e.scriptVersion}?\n\nEstimated cost: about ${e.credits.toLocaleString()} ElevenLabs credits (≈ $${e.usd.toFixed(2)}).`)) start.mutate()
+    },
+  })
   const compose = useMutation({
     mutationFn: () => apiPost<{ message: string; renders: RenderList }>(`${url}/compose`),
     onSuccess: d => queryClient.setQueryData(['renders', workspace.slug, pack.id], d.renders),
@@ -301,6 +362,7 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
   const shown = running || failedAfterShort ? latest : d.renders.find(r => r.status === 'Ready') ?? latest
   const earlier = d.renders.filter(r => r !== shown)
   const blocked = pack.claims.some(c => c.channel === 'script' && c.verdict === 'Unsupported')
+  const readyRender = d.renders.find(r => r.status === 'Ready')
   const script = pack.drafts.find(x => x.channel === 'script')
   const lipsync = d.engine === 'Lipsync'
   return (
@@ -311,10 +373,7 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {d.canRender && (
-          <Button onClick={() => {
-            const note = lipsync ? 'Lip sync costs about 270 ElevenLabs credits per second of face video.' : 'Voice costs about 1 ElevenLabs credit per character.'
-            if (window.confirm(`Render the video for this pack now? ${note}`)) start.mutate()
-          }} disabled={start.isPending || !!running || !!d.problem || blocked}>
+          <Button onClick={() => confirmRender.mutate()} disabled={start.isPending || confirmRender.isPending || !!running || !!d.problem || blocked}>
             {running ? 'Rendering…' : latest?.status === 'Ready' ? 'Render again' : 'Render video'}
           </Button>
         )}
@@ -322,6 +381,12 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
         {d.totalCredits > 0 && <span className="text-label text-muted">This pack so far: {d.totalCredits.toLocaleString()} credits ≈ ${d.totalUsd.toFixed(2)}</span>}
       </div>
       {d.problem && <p className="mt-2 text-sm text-bad">{d.problem}</p>}
+      {script && readyRender && readyRender.draftVersion !== script.version && !running && (
+        <div className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+          The script changed after the voice was made (v{readyRender.draftVersion} → v{script.version}).
+          {d.canRender ? ' Render again for the new words (it costs credits; the estimate shows first), or Re-compose below to keep the old voice with the new headlines (free).' : ' The owner can render again; Re-compose keeps the old voice with the new headlines.'}
+        </div>
+      )}
       {blocked && <p className="mt-2 text-sm text-bad">The Short script has a claim without a source. Fix it before rendering.</p>}
       {start.error && <p role="alert" className="mt-2 text-sm text-bad">{(start.error as Error).message}</p>}
       <ShortView compositions={d.compositions} workspace={workspace} canCompose={d.canCompose && d.renders.some(r => r.status === 'Ready')}
@@ -422,6 +487,106 @@ function ShortView({ compositions, workspace, canCompose, composing, onCompose, 
       </div>
       {message && busy && <p role="status" className="mt-2 text-sm text-ok">{message}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
+    </div>
+  )
+}
+
+const originLabel = (o: string) => ({ edit: 'edited', rewrite: 'rewritten', restore: 'restored', regenerate: 'rewritten' } as Record<string, string>)[o] ?? 'written'
+
+/** Day 8: rewrite only this draft, with an instruction; the claims of this draft are checked again. */
+function RewriteBox({ workspace, pack, draft, onDone }: { workspace: Workspace; pack: Pack; draft: Draft; onDone: (r: PackAction) => void }) {
+  const [instruction, setInstruction] = useState('')
+  const rewrite = useMutation({
+    mutationFn: (text: string) => apiPost<PackAction>(`/api/workspaces/${workspace.slug}/packs/${pack.id}/drafts/${draft.channel}/rewrite`, { instruction: text }),
+    onSuccess: r => { setInstruction(''); onDone(r) },
+  })
+  return (
+    <div className="rounded-lg border border-line bg-sunken p-3">
+      <label htmlFor={`rw-${draft.channel}`} className="text-sm font-medium">Rewrite only this {channelLabel[draft.channel]} draft</label>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {rewriteChips[draft.channel].map(c => (
+          <button key={c} type="button" onClick={() => setInstruction(c)} disabled={rewrite.isPending}
+            className="rounded-full border border-line bg-surface px-2.5 py-1 text-label hover:border-brand">{c}</button>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <input id={`rw-${draft.channel}`} value={instruction} maxLength={300} onChange={e => setInstruction(e.target.value)}
+          placeholder="What should change? e.g. add the 5.9% figure (only if a source has it)"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
+        <Button variant="quiet" onClick={() => rewrite.mutate(instruction)} disabled={rewrite.isPending}>
+          {rewrite.isPending ? 'Rewriting…' : instruction.trim() ? 'Rewrite' : 'Fresh version'}
+        </Button>
+      </div>
+      <p className="mt-1 text-label text-muted">Makes a new version; the earlier ones stay in History. New facts are only used if a source has them.</p>
+      {rewrite.error && <p role="alert" className="mt-1 text-sm text-bad">{(rewrite.error as Error).message}</p>}
+    </div>
+  )
+}
+
+/** Day 8: every version of this draft, what changed against the current one, and Restore. */
+function History({ workspace, pack, draft, canRestore, onRestored }: {
+  workspace: Workspace; pack: Pack; draft: Draft; canRestore: boolean; onRestored: (r: PackAction) => void
+}) {
+  const base = `/api/workspaces/${workspace.slug}/packs/${pack.id}/drafts/${draft.channel}`
+  const q = useQuery({ queryKey: ['versions', pack.id, draft.channel, draft.version], queryFn: () => api<DraftVersion[]>(`${base}/versions`) })
+  const [picked, setPicked] = useState<number | null>(null)
+  const restore = useMutation({ mutationFn: (v: number) => apiPost<PackAction>(`${base}/versions/${v}/restore`), onSuccess: onRestored })
+  if (q.error) return <ErrorNote message={(q.error as Error).message} />
+  if (!q.data) return <Skeleton className="h-24 w-full" />
+  const current = q.data.find(v => v.isCurrent)
+  const sel = q.data.find(v => v.version === picked) ?? q.data.find(v => !v.isCurrent)
+  const text = (v: DraftVersion) => [v.title, v.body, v.lines.join('\n'), v.tags.join(', ')].filter(Boolean).join('\n\n')
+  return (
+    <div className="grid gap-3 rounded-lg border border-line p-3 md:grid-cols-[12rem_minmax(0,1fr)]">
+      <ol className="space-y-1 text-label">
+        {q.data.map(v => (
+          <li key={v.version}>
+            <button onClick={() => setPicked(v.version)} disabled={v.isCurrent}
+              className={`w-full rounded px-2 py-1 text-left ${sel?.version === v.version ? 'bg-brand text-on-brand' : v.isCurrent ? 'text-muted' : 'hover:bg-sunken'}`}>
+              v{v.version} · {originLabel(v.origin)}{v.isCurrent ? ' (current)' : ''}<br />
+              <span className="opacity-80">{v.createdByName} · {when(v.createdAt, workspace.timezone)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="min-w-0">
+        {!sel || !current ? <p className="text-sm text-muted">Only one version so far.</p> : (
+          <>
+            <p className="mb-2 text-label text-muted">
+              Changes from v{sel.version} to the current v{current.version}: <span className="text-bad line-through">removed</span> · <span className="text-ok">added</span>
+            </p>
+            <div className="max-h-80 overflow-auto rounded bg-sunken p-2 font-mono text-label leading-relaxed">
+              {lineDiff(text(sel), text(current)).map((l, i) => (
+                <div key={i} className={l.kind === 'del' ? 'bg-bad-soft text-bad line-through' : l.kind === 'add' ? 'bg-ok-soft text-ok' : ''}>{l.text || '\u00a0'}</div>
+              ))}
+            </div>
+            {canRestore && (
+              <Button className="mt-2" variant="quiet" onClick={() => restore.mutate(sel.version)} disabled={restore.isPending}>
+                {restore.isPending ? 'Restoring…' : `Restore v${sel.version}`}
+              </Button>
+            )}
+            {restore.error && <p role="alert" className="mt-1 text-sm text-bad">{(restore.error as Error).message}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Day 8: roughly how the post looks in the LinkedIn feed (it folds after about three lines). */
+function LinkedInPreview({ workspace, text }: { workspace: Workspace; text: string }) {
+  const [open, setOpen] = useState(false)
+  const fold = 210
+  const shown = open || text.length <= fold ? text : text.slice(0, fold).trimEnd()
+  return (
+    <div className="rounded-lg border border-line bg-surface p-4 text-sm shadow-sm">
+      <div className="flex items-center gap-2">
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-brand font-semibold text-on-brand">{workspace.name.slice(0, 1)}</span>
+        <span><span className="block font-semibold">{workspace.name}</span><span className="text-label text-muted">now · public</span></span>
+      </div>
+      <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed">
+        {shown}{!open && text.length > fold && <>… <button className="text-muted hover:underline" onClick={() => setOpen(true)}>see more</button></>}
+      </p>
     </div>
   )
 }

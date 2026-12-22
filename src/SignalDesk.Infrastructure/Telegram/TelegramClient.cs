@@ -29,6 +29,33 @@ public sealed class TelegramClient(IHttpClientFactory http, IOptions<TelegramOpt
         return doc.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
     }
 
+    /// <summary>Day 8: a question the owner answers by replying (Telegram opens the reply box by itself).</summary>
+    public async Task<long?> SendForceReplyAsync(string chatId, string html, string placeholder, CancellationToken ct)
+    {
+        using var doc = await CallAsync("sendMessage", new
+        {
+            chat_id = chatId,
+            text = html,
+            parse_mode = "HTML",
+            reply_markup = new { force_reply = true, input_field_placeholder = placeholder.Length > 64 ? placeholder[..64] : placeholder },
+        }, ct);
+        return doc.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
+    }
+
+    /// <summary>Day 8: a plain message that also closes the reply box a force-reply question opened (Telegram Desktop keeps it open otherwise).</summary>
+    public async Task<long?> SendClosingReplyAsync(string chatId, string html, CancellationToken ct)
+    {
+        using var doc = await CallAsync("sendMessage", new
+        {
+            chat_id = chatId,
+            text = html,
+            parse_mode = "HTML",
+            link_preview_options = new { is_disabled = true },
+            reply_markup = new { remove_keyboard = true },
+        }, ct);
+        return doc.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
+    }
+
     /// <summary>Replaces a sent message's text and buttons (no buttons = the decision is final).</summary>
     public async Task EditMessageAsync(string chatId, long messageId, string html, IReadOnlyList<IReadOnlyList<InlineButton>>? keyboard, CancellationToken ct)
     {

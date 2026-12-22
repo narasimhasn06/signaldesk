@@ -115,8 +115,15 @@ public class ContentApiTests(ApiFactory factory)
         Assert.Equal("web", after.ApprovedVia);
         Assert.Empty(after.Publications);
 
-        // A later edit withdraws the approval.
-        var again = await EditAsync(owner, ws, pack.Id, "instagram", new { body = "New caption. #AI #SMB #Tech #AINews #India" });
+        // Day 8: approvals are per channel. An Instagram edit leaves the LinkedIn approval alone...
+        var instagram = await EditAsync(owner, ws, pack.Id, "instagram", new { body = "New caption. #AI #SMB #Tech #AINews #India" });
+        instagram.EnsureSuccessStatusCode();
+        var kept = (await instagram.Content.ReadFromJsonAsync<ActionBody>())!.Pack;
+        Assert.Equal("ReadyToPublish", kept.Status);
+        Assert.NotNull(kept.ApprovedAt);
+
+        // ...and a later LinkedIn edit withdraws it.
+        var again = await EditAsync(owner, ws, pack.Id, "linkedin", new { body = original + "\n\nWorth a look." });
         again.EnsureSuccessStatusCode();
         var reopened = (await again.Content.ReadFromJsonAsync<ActionBody>())!.Pack;
         Assert.Equal("AwaitingApproval", reopened.Status);

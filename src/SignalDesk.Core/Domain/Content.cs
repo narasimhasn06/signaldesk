@@ -69,6 +69,13 @@ public sealed class ContentPack
     /// <summary>Why the pack stopped at ready to publish, or why publishing failed.</summary>
     public string? StatusReason { get; set; }
 
+    // Day 8: the Short (script, YouTube and Instagram texts, and the finished video) is approved on its own, so the
+    // LinkedIn post can go out first. The approval belongs to one finished Short; a newer one needs a new approval.
+    public DateTime? VideoApprovedAt { get; set; }
+    public string? VideoApprovedBy { get; set; }
+    public string? VideoApprovedVia { get; set; }
+    public Guid? VideoCompositionId { get; set; }
+
     public List<Draft> Drafts { get; set; } = [];
     public List<ContentClaim> Claims { get; set; } = [];
 }

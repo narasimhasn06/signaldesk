@@ -199,6 +199,8 @@ export type Pack = {
   approvedAt: string | null
   approvedVia: string | null
   approvedByName: string | null
+  video: VideoApproval
+  canRequestApproval: boolean
 }
 
 export type PackSummary = {
@@ -293,3 +295,21 @@ export type Presenter = {
   youTubeHandle: string
   instagramHandle: string
 }
+
+// Day 8: Studio review
+
+export type VideoApproval = {
+  state: 'Approved' | 'Pending' | 'Blocked'
+  decision: 'Publish' | 'ReadyOnly' | 'Blocked'
+  reason: string
+  approvedAt: string | null
+  approvedByName: string | null
+  approvedVia: string | null
+  compositionId: string | null
+  latestCompositionId: string | null
+}
+export type DraftVersion = {
+  version: number; isCurrent: boolean; title: string; body: string; comment: string; tags: string[]; lines: string[]
+  createdAt: string; createdByName: string; origin: string
+}
+export type RenderEstimate = { characters: number; faceSeconds: number; credits: number; usd: number; engine: string; scriptVersion: number }

@@ -15,6 +15,9 @@ namespace SignalDesk.Infrastructure.Media;
 
 public sealed record RenderResult(bool Ok, string Message, Render? Render = null);
 
+/// <summary>Day 8: what a new render of the current script would cost, shown before the owner confirms.</summary>
+public sealed record RenderEstimate(int Characters, double FaceSeconds, long Credits, decimal Usd, string Engine, int ScriptVersion);
+
 /// <summary>Test knobs: no waiting between polls and retries.</summary>
 public sealed class RenderTiming
 {
@@ -68,6 +71,22 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
             ? "Queued: voice, then lip sync of the hook and close (a few minutes)."
             : "Queued: voice only (about a minute).", render);
     }
+
+    /// <summary>Estimated credits: voice for every character, plus lip sync for the hook and close (spoken at about 2.6 words a second).</summary>
+    public RenderEstimate Estimate(ContentPack pack, BrandProfile? profile)
+    {
+        var script = ContentPackService.Current(pack, ContentChannel.Script);
+        var text = script?.Body ?? "";
+        var parts = MediaRules.Split(text);
+        var engine = profile?.AvatarEngine ?? AvatarEngine.VoiceOnly;
+        var face = engine == AvatarEngine.Lipsync
+            ? Math.Round((Words(parts.Hook) + Words(parts.Close)) / 2.6 + 2 * MediaRules.FacePadding, 1)
+            : 0;
+        var credits = MediaRules.TtsCredits(text.Length, rates.Value.TtsCreditsPerCharacter) + MediaRules.LipsyncCredits(face, rates.Value.LipsyncCreditsPerSecond);
+        return new(text.Length, face, credits, MediaRules.Usd(credits, rates.Value.UsdPerCredit), engine.ToString(), script?.Version ?? 0);
+    }
+
+    private static int Words(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>Why this workspace can't render, or null when it can.</summary>
     public string? Problem(BrandProfile? profile)
