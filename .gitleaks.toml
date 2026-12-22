@@ -14,6 +14,8 @@ regexes = [
   '''test-only-elevenlabs-key-0000''',
   # C# options parameter lists trip the default linkedin-client-id rule; they are type names, not keys.
   '''LinkedInOptions\s+linkedIn\b''',
+  # Day 5: the same for the client class in constructor parameter lists.
+  '''LinkedInClient\s+linkedIn\b''',
 ]
 paths = [
   '''(^|/)\.env\.example$''',

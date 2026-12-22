@@ -3,3 +3,6 @@
 deda663873c75721d352f0e3de1167d059f7e61f:src/SignalDesk.Infrastructure/Integrations/IntegrationStatus.cs:linkedin-client-id:13
 09ad7937222d710462cf8bced110a0703082aac8:docs/status.md:linkedin-client-id:33
 09ad7937222d710462cf8bced110a0703082aac8:.gitleaksignore:linkedin-client-id:2
+# 22 Dec 2026: two Day 5 constructor parameter lists matched the default client-id rule (type names, no secret).
+655f4b7827b293d7c727e78b337ff6168bd46033:src/SignalDesk.Infrastructure/Channels/LinkedInConnector.cs:linkedin-client-id:20
+655f4b7827b293d7c727e78b337ff6168bd46033:src/SignalDesk.Infrastructure/Content/ContentPackService.cs:linkedin-client-id:35
