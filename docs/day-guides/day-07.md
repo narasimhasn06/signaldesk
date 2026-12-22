@@ -135,15 +135,34 @@ Settings (section `Media`): `MusicPath` (`/data/music`), `MusicDb` (−24), and 
 
 ## Validate Day 7
 
-- [ ] The finished Short is 1080×1920, 45–60 s, captions in sync, music under the voice (Step 3)
-- [ ] Headline cards change on each beat and are readable on a phone (Step 3)
-- [ ] Re-compose changes the cards without a new ElevenLabs charge (Step 4)
-- [ ] A Kodu Labs Hindi Short renders (Step 5)
-- [ ] Tests pass, CI green (Step 6)
+- [x] The finished Short is 1080×1920, 45–60 s, captions in sync (Step 3); music bed ready but no tracks added yet
+- [x] Headline cards change on each beat and are readable on a phone (Step 3)
+- [x] Re-compose changes the cards without a new ElevenLabs charge (Step 4)
+- [x] A Kodu Labs Hindi Short renders (Step 5)
+- [x] Tests pass, CI green (Step 6)
 
 ### Day 7 status note
 
-_To be filled in at validation._
+**Validated 22 Dec 2026 (20:00 IST).** CI #21 green on `6bb64f7`.
+
+- `day7-run.ps1`: migrations `Day7Compose` and `Day7EndScreen`, API image with ffmpeg 6.1.1 and Noto fonts, **167/167 tests**, web OK.
+- Narasimha SN Short (Claude Sonnet/Opus 5.6): 1080×1920, 30 fps, **58.5 s**, 5 MB, encoded in 13–14 s, −14.9 LUFS. Intro card, lip-synced hook and close with the teal bar, three headline cards, word-highlighted captions, and the subscribe end screen (Daily AI signals, SUBSCRIBE, YouTube @narasimha-automation, Instagram @narasimha.automation).
+- Re-compose: new Shorts in under a minute; the pack's ElevenLabs total stayed at 4,863 estimated credits.
+- Dhruvika: Short composed from the Day 6 voice-only render (59.7 s, purple cards).
+- Kodu Labs: Hindi render (Gemini translation, Hindi voice and captions, 754 credits) and a 64.6 s Short.
+- Fixed while running:
+  - the Hindi text upload failed on its `charset` content type;
+  - Hindi hook and close cards showed □□□ for Latin names (now drawn through libass);
+  - the top bar over the face clips was invisible (`drawbox` needed `replace=1`), and the date on it was faint;
+  - the end screen was missing (added from the Day 2 reel's design);
+  - a failed render stayed on top in the Studio after a newer Short;
+  - the "Queued" message stayed after the Short was ready.
+- Open:
+  - no music tracks yet (`.local\music` is empty);
+  - the Hindi card fix was checked by test and with ffmpeg, not yet on a re-composed Kodu Labs Short;
+  - beat cards stay in English for Hindi Shorts (translate the headlines too if wanted);
+  - the writer's headlines can read oddly ("Same Pricing Limits"): edit them before composing;
+  - loudness lands at about −15 LUFS (single-pass loudnorm).
 
 ---
 

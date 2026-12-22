@@ -12,7 +12,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
 | 6 | Avatar studio | ✅ Validated 22 Dec 2026 (CI #19) — voice + lip-synced hook/close, ~1,900 credits per Short |
-| 7 | Split-screen composer and captions | 🟡 Built 22 Dec 2026 — waiting for the run (`day7-run.ps1`) |
+| 7 | Split-screen composer and captions | ✅ Validated 22 Dec 2026 (CI #21) — 58.5 s Short with captions and subscribe end screen; Hindi Short for Kodu Labs |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
 | 9 | YouTube Shorts publishing | ⚪ |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | ⚪ |
@@ -31,7 +31,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
-### 22 Dec 2026 — Day 7 built (not yet run)
+### 22 Dec 2026 (20:00 IST) — Day 7 validated
+
+- Finished Shorts for all three workspaces: Narasimha SN (face + cards, 58.5 s), Dhruvika (voice only), Kodu Labs (Hindi). Re-compose costs no ElevenLabs credits. 167/167 tests; CI #21 green.
+- Open: add music tracks; confirm the Hindi card fix on a re-composed Kodu Labs Short.
+- Next: Day 8 — Studio review, edit, regenerate (Gate 2).
+
+### 22 Dec 2026 — Day 7 built
 
 - Composer: intro card, face clips (hook and close) with the workspace bar, one headline card per body beat, end card; word-by-word captions with the spoken word highlighted; music bed at −24 dB; loudness −14 LUFS; one ffmpeg encode; Short + thumbnail in R2.
 - Starts automatically when a render is ready; Re-compose redraws the cards without ElevenLabs calls.
