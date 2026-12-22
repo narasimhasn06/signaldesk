@@ -13,7 +13,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
 | 6 | Avatar studio | ✅ Validated 22 Dec 2026 (CI #19) — voice + lip-synced hook/close, ~1,900 credits per Short |
 | 7 | Split-screen composer and captions | ✅ Validated 22 Dec 2026 (CI #21) — 58.5 s Short with captions and subscribe end screen; Hindi Short for Kodu Labs |
-| 8 | Studio: review, edit, regenerate — **Gate 2** | 🟡 Built 22 Dec 2026 — waiting for the run (`day8-run.ps1`) |
+| 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
 | 9 | YouTube Shorts publishing | ⚪ |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | ⚪ |
 | 11 | Employee layer (Echo) | ⚪ |
@@ -31,11 +31,11 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
-### 22 Dec 2026 — Day 8 built (not yet run)
+### 22 Dec 2026 (22:10 IST) — Day 8 validated (Gate 2)
 
-- Studio: per-channel approval (LinkedIn post, and the Short separately, tied to one finished Short), version history with changes view and restore, rewrite one draft with an instruction, character counters, LinkedIn preview, render cost estimate before confirming, Ask the owner to approve.
-- Telegram: the draft links to the Studio; Regenerate asks "What should change?" and the reply rewrites the post.
-- Next: run `day8-run.ps1`, try the Studio on Dhruvika, approve the Short on Narasimha SN.
+- Studio: per-channel approval (the LinkedIn post, and the Short separately, tied to one finished Short), version history with a changes view and restore, rewrite one draft with an instruction, character counters, LinkedIn preview, render cost estimate before confirming, Ask the owner to approve.
+- Checked by hand: Dhruvika edit/rewrite/restore/approve; Narasimha SN Short approved while its LinkedIn post stayed published; viewer read only; Telegram Regenerate reply rewrote the post. 171/171 tests; CI #24 green.
+- Next: Day 9, YouTube publishing (decide on the YouTube API audit first).
 
 ### 22 Dec 2026 (20:00 IST) — Day 7 validated
 

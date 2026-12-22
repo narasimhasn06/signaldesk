@@ -132,15 +132,23 @@ When CI is green, say **"validate Day 8"**.
 
 ## Validate Day 8
 
-- [ ] Edit the LinkedIn draft, regenerate the hook, restore the first version (Step 2)
-- [ ] Script edit offers re-render with a cost estimate; re-compose works without one (Step 3)
-- [ ] Approve LinkedIn only; video stays pending (Step 4)
-- [ ] Viewer cannot edit or approve (button hidden and API returns 403) (Step 5, and the tests)
-- [ ] Tests pass, CI green (Step 6)
+- [x] Edit the LinkedIn draft, regenerate the hook, restore the first version (Step 2)
+- [x] Script edit offers re-render with a cost estimate; re-compose works without one (Step 3)
+- [x] Approve LinkedIn only; video stays pending (Step 4)
+- [x] Viewer cannot edit or approve (button hidden and API returns 403) (Step 5, and the tests)
+- [x] Tests pass, CI green (Step 6)
 
 ### Day 8 status note
 
-_To be filled in at validation._
+**Validated 22 Dec 2026 (22:10 IST)** — `1c8de01`, CI #24 green; 171/171 tests, web lint and build clean.
+
+- Dhruvika: LinkedIn post edited, rewritten ("Shorter hook"), restored to v1 as v4 of 4, then approved: "stops at ready to publish"; its Short shows "Not ready" (no render yet).
+- Narasimha SN (Claude Sonnet 5.6 pack): LinkedIn already published and read only; the Short (cards from script v4) approved on its own: "Approved 22 Dec, 21:30 … via web. Publishing comes on Days 9–10." A new render of script v4 is estimated at about 2,067 credits (≈ $0.35).
+- Viewer (Kiran, Kodu Labs): read only, no approve or render buttons.
+- Telegram: draft message carries the Studio link and claim count; Regenerate asks "What should change?", the reply rewrote the LinkedIn draft.
+- Fixed during the run:
+  - a Radar test depended on test order (the new estimate test runs a Narasimha SN shift first): it now checks that its own shift adds no banned news;
+  - Telegram Desktop kept the reply box open after answering: the bot's confirmation now closes it.
 
 ---
 
