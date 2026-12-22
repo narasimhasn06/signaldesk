@@ -8,6 +8,7 @@ import { Chip } from './ui'
 
 const nav = [
   { to: '/', label: 'Today', day: 3 },
+  { to: '/news', label: 'News', day: 3 },
   { to: '/topics', label: 'Topics', day: 4 },
   { to: '/studio', label: 'Studio', day: 5 },
   { to: '/calendar', label: 'Calendar', day: 10 },

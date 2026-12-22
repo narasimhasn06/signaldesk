@@ -129,6 +129,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("audience");
 
+                    b.PrimitiveCollection<List<string>>("BannedTopics")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("banned_topics");
+
                     b.PrimitiveCollection<List<string>>("BannedWords")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -174,6 +179,256 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasName("pk_brand_profiles");
 
                     b.ToTable("brand_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CanonicalUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("canonical_url");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<int>("MaxSourceWeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_source_weight");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid>("ShiftId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shift_id");
+
+                    b.Property<int>("SourceCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_count");
+
+                    b.PrimitiveCollection<List<string>>("SourceNames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("source_names");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("TitleKey")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("title_key");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("url");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_news_items");
+
+                    b.HasIndex("ShiftId")
+                        .HasDatabaseName("ix_news_items_shift_id");
+
+                    b.HasIndex("WorkspaceId", "CanonicalUrl")
+                        .IsUnique()
+                        .HasDatabaseName("ix_news_items_workspace_id_canonical_url");
+
+                    b.HasIndex("WorkspaceId", "PublishedAt")
+                        .HasDatabaseName("ix_news_items_workspace_id_published_at");
+
+                    b.ToTable("news_items", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("ItemsFetched")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_fetched");
+
+                    b.Property<int>("ItemsFiltered")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_filtered");
+
+                    b.Property<int>("ItemsMerged")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_merged");
+
+                    b.Property<int>("ItemsNew")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_new");
+
+                    b.Property<int>("SourcesFailed")
+                        .HasColumnType("integer")
+                        .HasColumnName("sources_failed");
+
+                    b.Property<int>("SourcesSkipped")
+                        .HasColumnType("integer")
+                        .HasColumnName("sources_skipped");
+
+                    b.Property<int>("SourcesTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("sources_total");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("started_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shifts");
+
+                    b.HasIndex("WorkspaceId", "StartedAt")
+                        .HasDatabaseName("ix_shifts_workspace_id_started_at");
+
+                    b.ToTable("shifts", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Source", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("category");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<int>("LastItemCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_item_count");
+
+                    b.Property<DateTime?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<string>("LastStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("last_status");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("RequireAiKeywords")
+                        .HasColumnType("boolean")
+                        .HasColumnName("require_ai_keywords");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("url");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sources");
+
+                    b.HasIndex("WorkspaceId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sources_workspace_id_name");
+
+                    b.ToTable("sources", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Workspace", b =>
@@ -266,6 +521,43 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_brand_profiles_workspaces_workspace_id");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Shift", null)
+                        .WithMany()
+                        .HasForeignKey("ShiftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_news_items_shifts_shift_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_news_items_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_shifts_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Source", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sources_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.WorkspaceMember", b =>

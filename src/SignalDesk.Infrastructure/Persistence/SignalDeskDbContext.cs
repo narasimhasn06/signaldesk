@@ -11,6 +11,9 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<ActivityLogEntry> ActivityLog => Set<ActivityLogEntry>();
+    public DbSet<Source> Sources => Set<Source>();
+    public DbSet<NewsItem> NewsItems => Set<NewsItem>();
+    public DbSet<Shift> Shifts => Set<Shift>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -54,6 +57,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(p => p.Voice).HasMaxLength(300);
             e.Property(p => p.Audience).HasMaxLength(300);
             e.Property(p => p.BannedWords).HasColumnType("text[]");
+            e.Property(p => p.BannedTopics).HasColumnType("text[]");
             e.Property(p => p.DefaultHashtags).HasColumnType("text[]");
             e.Property(p => p.Languages).HasColumnType("text[]");
         });
@@ -68,6 +72,50 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(a => a.Details).HasColumnType("jsonb");
             e.Property(a => a.RequestId).HasMaxLength(64);
             e.HasIndex(a => new { a.WorkspaceId, a.CreatedAt });
+        });
+
+        // Day 3: the news radar.
+        b.Entity<Source>(e =>
+        {
+            e.ToTable("sources");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Name).HasMaxLength(120);
+            e.Property(s => s.Url).HasMaxLength(1000);
+            e.Property(s => s.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Category).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.LastStatus).HasMaxLength(20);
+            e.Property(s => s.LastError).HasMaxLength(500);
+            e.HasIndex(s => new { s.WorkspaceId, s.Name }).IsUnique();
+            e.HasOne<Workspace>().WithMany().HasForeignKey(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Shift>(e =>
+        {
+            e.ToTable("shifts");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.StartedBy).HasMaxLength(64);
+            e.Property(s => s.Trigger).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Details).HasColumnType("jsonb");
+            e.HasIndex(s => new { s.WorkspaceId, s.StartedAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<NewsItem>(e =>
+        {
+            e.ToTable("news_items");
+            e.HasKey(n => n.Id);
+            e.Property(n => n.Title).HasMaxLength(400);
+            e.Property(n => n.Summary).HasMaxLength(1000);
+            e.Property(n => n.Url).HasMaxLength(1000);
+            e.Property(n => n.CanonicalUrl).HasMaxLength(1000);
+            e.Property(n => n.TitleKey).HasMaxLength(400);
+            e.Property(n => n.SourceNames).HasColumnType("text[]");
+            e.Property(n => n.Origin).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(n => new { n.WorkspaceId, n.CanonicalUrl }).IsUnique();
+            e.HasIndex(n => new { n.WorkspaceId, n.PublishedAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(n => n.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Shift>().WithMany().HasForeignKey(n => n.ShiftId).OnDelete(DeleteBehavior.Cascade);
         });
 
         ApplySnakeCaseColumns(b);

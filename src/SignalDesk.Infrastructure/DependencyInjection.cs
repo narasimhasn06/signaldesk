@@ -7,6 +7,7 @@ using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Seed;
 
 namespace SignalDesk.Infrastructure;
@@ -32,6 +33,36 @@ public static class DependencyInjection
         services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSignalDeskIntegrations(config);
+        services.AddSignalDeskRadar(config);
+        return services;
+    }
+
+    /// <summary>Day 3: the news radar (collectors, shift runner and their HTTP clients).</summary>
+    public static IServiceCollection AddSignalDeskRadar(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<RadarOptions>(config.GetSection(RadarOptions.Section));
+        var userAgent = config[$"{RadarOptions.Section}:UserAgent"] ?? new RadarOptions().UserAgent;
+
+        services.AddHttpClient(RadarOptions.HttpClient, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(30);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+            c.DefaultRequestHeaders.Accept.ParseAdd("application/rss+xml, application/atom+xml, application/xml;q=0.9, application/json;q=0.9, text/xml;q=0.8, */*;q=0.5");
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All });
+
+        services.AddHttpClient(RadarOptions.NoRedirectClient, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(15);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+        services.AddHttpClient(RadarOptions.GeminiClient, c => c.Timeout = TimeSpan.FromSeconds(100));
+
+        services.AddScoped<INewsCollector, RssCollector>();
+        services.AddScoped<INewsCollector, HackerNewsCollector>();
+        services.AddScoped<INewsCollector, GitHubTrendingCollector>();
+        services.AddScoped<INewsCollector, GroundedSearchCollector>();
+        services.AddScoped<ShiftRunner>();
         return services;
     }
 

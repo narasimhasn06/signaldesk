@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ChipInput from '../components/ChipInput'
-import { Button, Card, ErrorNote, PageHeader, Skeleton } from '../components/ui'
-import { ApiError, api, apiPost, apiPut } from '../lib/api'
-import type { BrandProfile, BrandProfileInput, Workspace } from '../lib/types'
+import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
+import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
+import { ago, runTone } from '../lib/format'
+import type { BrandProfile, BrandProfileInput, NewsSource, SourceCategory, SourceList, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const LANGUAGES = [
@@ -28,6 +29,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" subtitle={current.name} />
       {/* key: switching workspace starts a fresh form */}
       <BrandProfileForm key={current.slug} workspace={current} />
+      <SourcesCard key={`sources-${current.slug}`} workspace={current} />
       {current.role === 'Owner' && <TestEmail workspace={current} />}
     </>
   )
@@ -120,6 +122,13 @@ function BrandProfileEditor({ url, slug, loaded }: { url: string; slug: string; 
           </div>
         </div>
 
+        <div>
+          <ChipInput id="banned-topics" label="Banned topics" hint="News about these is dropped by Echo's morning radar (whole words, any case)."
+            values={form.bannedTopics} max={30} disabled={readOnly} placeholder="e.g. crypto"
+            onChange={v => set('bannedTopics', v)} prepare={v => v.toLowerCase()} />
+          {errorFor('bannedTopics')}
+        </div>
+
         <fieldset>
           <legend className="text-sm font-medium">Languages</legend>
           <div className="mt-1 flex flex-wrap gap-4">
@@ -159,5 +168,118 @@ function TestEmail({ workspace }: { workspace: Workspace }) {
         {send.error && <span role="alert" className="text-sm text-bad">{(send.error as Error).message}</span>}
       </div>
     </Card>
+  )
+}
+
+const CATEGORIES: SourceCategory[] = ['Vendor', 'News', 'Developer', 'Search']
+const KIND_LABEL: Record<NewsSource['kind'], string> = {
+  Rss: 'Feed', HackerNews: 'Hacker News API', GitHubTrending: 'GitHub search', GroundedSearch: 'Gemini + Google Search',
+}
+
+function SourcesCard({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/sources`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['sources', workspace.slug], queryFn: () => api<SourceList>(url) })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['sources', workspace.slug] })
+  const update = useMutation({
+    mutationFn: ({ id, ...change }: { id: string; enabled?: boolean; weight?: number }) => apiPut<NewsSource>(`${url}/${id}`, change),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({ mutationFn: (id: string) => apiDelete(`${url}/${id}`), onSuccess: refresh })
+
+  if (q.error) return <div className="mt-4"><ErrorNote message={(q.error as Error).message} /></div>
+  if (!q.data) return <Card className="mt-4"><Skeleton className="h-40 w-full" /></Card>
+  const { sources, canEdit } = q.data
+  const enabled = sources.filter(s => s.enabled).length
+
+  return (
+    <Card title="News sources" className="mt-4">
+      <p className="-mt-1 mb-3 text-sm text-muted">
+        Echo reads these every morning at 06:30 IST ({enabled} of {sources.length} on). Weight 1–5 says how much a story from a source counts when topics are ranked.
+        {!canEdit && ' Only the owner can change them.'}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[40rem] text-sm">
+          <thead className="text-left text-label text-muted">
+            <tr><th className="py-1 pr-2">On</th><th className="pr-2">Source</th><th className="pr-2">Type</th><th className="pr-2">Weight</th><th className="pr-2">Last shift</th>{canEdit && <th />}</tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {sources.map(s => (
+              <tr key={s.id} className={s.enabled ? '' : 'opacity-60'}>
+                <td className="py-2 pr-2">
+                  <input type="checkbox" aria-label={`${s.name} on`} checked={s.enabled} disabled={!canEdit || update.isPending}
+                    onChange={e => update.mutate({ id: s.id, enabled: e.target.checked })} />
+                </td>
+                <td className="pr-2">
+                  <span className="font-medium">{s.name}</span>
+                  <span className="block text-label text-muted">{s.category}{s.requireAiKeywords ? ' · AI stories only' : ''}</span>
+                </td>
+                <td className="pr-2 text-muted">{KIND_LABEL[s.kind]}</td>
+                <td className="pr-2">
+                  <select aria-label={`${s.name} weight`} value={s.weight} disabled={!canEdit || update.isPending}
+                    onChange={e => update.mutate({ id: s.id, weight: Number(e.target.value) })}
+                    className="rounded border border-line bg-surface px-1 py-0.5">
+                    {[1, 2, 3, 4, 5].map(w => <option key={w} value={w}>{w}</option>)}
+                  </select>
+                </td>
+                <td className="pr-2">
+                  {s.lastRunAt
+                    ? <span title={s.lastError ?? ''}><Chip tone={runTone(s.lastStatus)}>{s.lastStatus}</Chip> <span className="text-label text-muted">{s.lastItemCount} items · {ago(s.lastRunAt)}</span></span>
+                    : <span className="text-label text-muted">not run yet</span>}
+                  {s.lastStatus === 'failed' && s.lastError && <span className="block max-w-64 truncate text-label text-bad">{s.lastError}</span>}
+                </td>
+                {canEdit && (
+                  <td className="text-right">
+                    {s.kind === 'Rss' && (
+                      <button type="button" onClick={() => { if (window.confirm(`Remove ${s.name}?`)) remove.mutate(s.id) }}
+                        className="rounded px-2 py-1 text-label text-muted hover:bg-bad-soft hover:text-bad">Remove</button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {(update.error || remove.error) && <div className="mt-2"><ErrorNote message={((update.error ?? remove.error) as Error).message} /></div>}
+      {canEdit && <AddSource url={url} onAdded={refresh} />}
+    </Card>
+  )
+}
+
+function AddSource({ url, onAdded }: { url: string; onAdded: () => void }) {
+  const [name, setName] = useState('')
+  const [feed, setFeed] = useState('')
+  const [category, setCategory] = useState<SourceCategory>('News')
+  const [weight, setWeight] = useState(3)
+  const add = useMutation({
+    mutationFn: () => apiPost<NewsSource>(url, { name, url: feed, category, weight }),
+    onSuccess: () => { setName(''); setFeed(''); onAdded() },
+  })
+  const fields = add.error instanceof ApiError ? add.error.fields : {}
+  const input = 'rounded-lg border border-line bg-surface px-3 py-2 text-sm'
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    add.mutate()
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 border-t border-line pt-4">
+      <h3 className="mb-2 text-sm font-medium">Add an RSS or Atom feed</h3>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Source name" placeholder="Name, e.g. Mistral news" value={name} onChange={e => setName(e.target.value)} className={`${input} w-48`} />
+        <input aria-label="Feed address" placeholder="https://…/feed.xml" value={feed} onChange={e => setFeed(e.target.value)} className={`${input} min-w-64 flex-1`} />
+        <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value as SourceCategory)} className={input}>
+          {CATEGORIES.filter(c => c !== 'Search').map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select aria-label="Weight" value={weight} onChange={e => setWeight(Number(e.target.value))} className={input}>
+          {[1, 2, 3, 4, 5].map(w => <option key={w} value={w}>Weight {w}</option>)}
+        </select>
+        <Button type="submit" variant="quiet" disabled={add.isPending || !name.trim() || !feed.trim()}>{add.isPending ? 'Adding…' : 'Add source'}</Button>
+      </div>
+      {Object.values(fields).flat().map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
+      {add.error && Object.keys(fields).length === 0 && <p className="mt-1 text-label text-bad">{(add.error as Error).message}</p>}
+    </form>
   )
 }

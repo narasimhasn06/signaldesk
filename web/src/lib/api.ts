@@ -46,3 +46,4 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const apiPut = <T>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body: JSON.stringify(body) })
 export const apiPost = <T>(path: string, body?: unknown) =>
   api<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+export const apiDelete = (path: string) => api<null>(path, { method: 'DELETE' })

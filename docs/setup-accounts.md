@@ -97,3 +97,9 @@ If a key was ever pushed to GitHub: rotate it first, then tell Claude so the his
 - Redirect URL registered: `https://api.signaldesk.narasimhasn.com/api/channels/instagram/callback`.
 - Instagram account added under step 2 (Generate access tokens): **@narasimha.automation**, IG user id `17841410735826409`; Instagram Tester role accepted 21 Dec 2026 (shows as "SignalDesk-IG" in Instagram → Apps and websites). Webhooks off (not needed).
 - Token check 21 Dec 2026 19:04: token belongs to **SignalDesk System User** (id `122105384013584958`); reads @narasimha.automation by id; publishing limit 0 of 100 posts per 24 h. Token in `.env` (`INSTAGRAM_ACCESS_TOKEN`) + password manager.
+
+## Day 3: Echo shift key
+
+| Name | What it is | Where it lives | Rotate |
+| --- | --- | --- | --- |
+| `ECHO_SHIFT_KEY` | Shared key n8n sends in the `X-Echo-Key` header to `POST /api/shifts/start` (64 hex characters, made by `scripts/day3-run.ps1` if empty) | `.env`, the n8n credential **Echo shift key**, your password manager | Delete the value in `.env`, run `day3-run.ps1 -SkipLive` (makes a new one and re-imports the n8n credential), then `docker compose up -d api` |

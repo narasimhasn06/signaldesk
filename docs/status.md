@@ -8,7 +8,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | --- | --- | --- |
 | 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
 | 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
-| 3 | News radar (ingestion) | ⚪ |
+| 3 | News radar (ingestion) | 🟡 Code written 22 Dec 2026 — run `day3-run.ps1`, publish n8n, validate |
 | 4 | Topic scoring and topic cards | ⚪ |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
 | 6 | Avatar studio | ⚪ |
@@ -27,6 +27,21 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 (14:12 IST) — Day 3 script all green
+
+- `day3-run.ps1`: build OK, migration `Day3Radar` (fix: `banned_topics` gets default `'{}'` so existing brand profiles migrate), **99/99 tests**, web OK, n8n: 3 credentials + 2 workflows imported.
+- Live shift `narasimha-sn`: **15/15 sources OK**, 77 stories in the last 48 h, 0 duplicate links. Gemini grounded search now asks to search first, retries in prose, and can build stories from grounding supports (first run had answered JSON from memory with no sources).
+- Next: guide Steps 2–4 (publish n8n, check pages, commit, push).
+
+### 22 Dec 2026 (14:30 IST) — Day 3 code written
+
+- News radar: tables `sources`, `news_items`, `shifts` (+ `brand_profiles.banned_topics`); collectors for RSS/Atom, Hacker News (official API), GitHub search (new LLM / agent repos) and Gemini grounded search (only stories whose link matches a real Google Search source); link canonicalisation, near-duplicate titles (Jaccard ≥ 0.6 within 72 h), 48-hour / sponsored / banned-topic / not-AI filters; a failing source stops only itself.
+- API: `POST /api/shifts/start` (n8n, `X-Echo-Key`), owner `POST /api/workspaces/{slug}/shifts`, `GET .../shifts`, `GET .../news`, sources CRUD. Web: Today shift card, News page, Settings → News sources + Banned topics.
+- 15 default sources per workspace, feed addresses checked today. Anthropic, Meta AI and Microsoft have no working feed, so grounded search covers them; VentureBeat's feed has stalled since Aug 2026, so Ars Technica is used instead.
+- n8n: "Echo morning shift" (06:30 IST cron → API) and "Echo error handler" (Mailpit email + Telegram); credentials made from `.env` by the script.
+- New tests: radar rules (canonical URLs, title similarity, filters, dedupe, feed parsing, grounded matching) and a full shift against a fake web with one broken feed. Web type-check, lint and build pass; C# not compiled yet (no .NET SDK on Claude's side).
+- Next: `scripts\day3-run.ps1`, then guide Steps 2–4.
 
 ### 21 Dec 2026 (20:05 IST) — Day 2 validated
 

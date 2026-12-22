@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Radar;
 
 namespace SignalDesk.Infrastructure.Seed;
 
@@ -44,6 +45,15 @@ public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> 
         await db.SaveChangesAsync(ct);
 
         var bySlug = await db.Workspaces.ToDictionaryAsync(w => w.Slug, w => w.Id, ct);
+
+        // Day 3: a workspace without any news source gets the default list (an owner's edits are left alone).
+        foreach (var workspaceId in bySlug.Values)
+        {
+            if (await db.Sources.AnyAsync(s => s.WorkspaceId == workspaceId, ct)) continue;
+            db.Sources.AddRange(SourceCatalog.For(workspaceId, now));
+            log.LogInformation("Seeded news sources for workspace {WorkspaceId}", workspaceId);
+        }
+        await db.SaveChangesAsync(ct);
         UserSeed[] users =
         [
             new(OwnerEmail, "Narasimha Murthy SN", false, o.OwnerPassword,

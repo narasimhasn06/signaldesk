@@ -14,7 +14,7 @@ public sealed record MeDto(Guid Id, string Email, string Name, bool IsDemo, IRea
 public sealed record BrandProfileDto(
     string Voice, string Audience, int ToneFormal, int ToneTechnical, int ToneOpinion,
     IReadOnlyList<string> BannedWords, IReadOnlyList<string> DefaultHashtags, IReadOnlyList<string> Languages,
-    DateTime UpdatedAt, bool CanEdit);
+    DateTime UpdatedAt, bool CanEdit, IReadOnlyList<string> BannedTopics);
 public sealed record ActivityDto(long Id, string Actor, string Action, string Details, string? RequestId, DateTime CreatedAt);
 
 public static class WorkspaceEndpoints
@@ -65,7 +65,8 @@ public static class WorkspaceEndpoints
             await db.SaveChangesAsync();
             await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.BrandProfileSaved,
                 new { clean.ToneFormal, clean.ToneTechnical, clean.ToneOpinion, bannedWords = clean.BannedWords!.Count,
-                      hashtags = clean.DefaultHashtags!.Count, languages = clean.Languages }, http.TraceIdentifier);
+                      hashtags = clean.DefaultHashtags!.Count, languages = clean.Languages,
+                      bannedTopics = clean.BannedTopics?.Count }, http.TraceIdentifier);
             return Results.Ok(ToDto(profile, canEdit: true));
         });
 
@@ -127,5 +128,5 @@ public static class WorkspaceEndpoints
 
     private static BrandProfileDto ToDto(BrandProfile p, bool canEdit) => new(
         p.Voice, p.Audience, p.ToneFormal, p.ToneTechnical, p.ToneOpinion,
-        p.BannedWords, p.DefaultHashtags, p.Languages, p.UpdatedAt, canEdit);
+        p.BannedWords, p.DefaultHashtags, p.Languages, p.UpdatedAt, canEdit, p.BannedTopics);
 }

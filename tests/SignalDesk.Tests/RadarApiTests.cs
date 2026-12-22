@@ -1,0 +1,156 @@
+using System.Net;
+using System.Net.Http.Json;
+using SignalDesk.Core.Radar;
+using SignalDesk.Infrastructure.Seed;
+
+namespace SignalDesk.Tests;
+
+/// <summary>Day 3: a whole shift against the fake web (FakeNewsWeb), plus who may start it and edit sources.</summary>
+[Collection(ApiCollection.Name)]
+public class RadarApiTests(ApiFactory factory)
+{
+    public sealed record SourceRunBody(Guid SourceId, string Name, string Kind, string Status, int Fetched, int Kept, string? Error, long Ms);
+    public sealed record ShiftBody(Guid Id, string Workspace, string Trigger, string StartedBy, DateTime StartedAt, DateTime? FinishedAt,
+        string Status, int SourcesTotal, int SourcesFailed, int SourcesSkipped, int ItemsFetched, int ItemsFiltered, int ItemsNew,
+        int ItemsMerged, List<SourceRunBody> Sources, Dictionary<string, int> Filtered);
+    public sealed record NewsBody(Guid Id, string Title, string Summary, string Url, DateTime PublishedAt, DateTime FirstSeenAt,
+        List<string> Sources, int MaxSourceWeight, string Origin);
+    public sealed record SourceBody(Guid Id, string Name, string Kind, string Category, string Url, int Weight, bool Enabled,
+        bool RequireAiKeywords, DateTime? LastRunAt, string? LastStatus, string? LastError, int LastItemCount, int ConsecutiveFailures);
+    public sealed record SourcesBody(List<SourceBody> Sources, bool CanEdit);
+    public sealed record StartBody(List<ShiftBody> Shifts, List<string> Errors);
+
+    [Fact]
+    public async Task Manual_shift_stores_news_skips_the_broken_feed_and_merges_duplicates()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        var res = await owner.PostAsync($"/api/workspaces/{DemoSeeder.KoduLabs}/shifts", null);
+        res.EnsureSuccessStatusCode();
+        var shift = (await res.Content.ReadFromJsonAsync<ShiftBody>())!;
+
+        // The broken feed failed on its own; the shift still finished.
+        Assert.Equal("Partial", shift.Status);
+        Assert.NotNull(shift.FinishedAt);
+        Assert.Equal(1, shift.SourcesFailed);
+        var verge = Assert.Single(shift.Sources, s => s.Status == "failed");
+        Assert.Equal("The Verge AI", verge.Name);
+        Assert.Contains("500", verge.Error);
+        // No Gemini key in tests: grounded search is skipped, not failed.
+        Assert.Equal("skipped", Assert.Single(shift.Sources, s => s.Kind == "GroundedSearch").Status);
+        Assert.True(shift.ItemsNew >= 25, $"expected 25+ new items, got {shift.ItemsNew}");
+        Assert.True(shift.Filtered.GetValueOrDefault("TooOld") > 0);
+        Assert.True(shift.Filtered.GetValueOrDefault("Sponsored") > 0);
+        Assert.True(shift.Filtered.GetValueOrDefault("NotAi") > 0);
+
+        var news = (await owner.GetFromJsonAsync<List<NewsBody>>($"/api/workspaces/{DemoSeeder.KoduLabs}/news"))!;
+        Assert.Equal(shift.ItemsNew, news.Count);
+        // No duplicate links, no old or sponsored stories.
+        Assert.Equal(news.Count, news.Select(n => UrlCanonicalizer.Canonicalize(n.Url)).Distinct().Count());
+        Assert.DoesNotContain(news, n => n.Title.Contains("last week", StringComparison.Ordinal));
+        Assert.DoesNotContain(news, n => n.Title.StartsWith("Sponsored", StringComparison.Ordinal));
+        Assert.All(news, n => Assert.True(n.PublishedAt > DateTime.UtcNow.AddHours(-49)));
+        // One story from OpenAI, TechCrunch (same title) and Hacker News (same link): one item, three sources.
+        var nova = Assert.Single(news, n => n.Title.Contains("GPT-9 Nova", StringComparison.Ordinal));
+        Assert.Equal(FakeNewsWeb.SharedStory, nova.Title);
+        Assert.Equal(new[] { "OpenAI News", "TechCrunch AI", "Hacker News (AI)" }, nova.Sources);
+        Assert.Equal(5, nova.MaxSourceWeight);
+
+        // A second run finds the same stories again: nothing new, all merged.
+        var again = (await (await owner.PostAsync($"/api/workspaces/{DemoSeeder.KoduLabs}/shifts", null)).Content.ReadFromJsonAsync<ShiftBody>())!;
+        Assert.Equal(0, again.ItemsNew);
+        Assert.True(again.ItemsMerged >= shift.ItemsNew);
+        Assert.Equal(news.Count, (await owner.GetFromJsonAsync<List<NewsBody>>($"/api/workspaces/{DemoSeeder.KoduLabs}/news"))!.Count);
+
+        // The source list remembers the failure.
+        var sources = (await owner.GetFromJsonAsync<SourcesBody>($"/api/workspaces/{DemoSeeder.KoduLabs}/sources"))!;
+        var vergeSource = Assert.Single(sources.Sources, s => s.Name == "The Verge AI");
+        Assert.Equal("failed", vergeSource.LastStatus);
+        Assert.Equal(2, vergeSource.ConsecutiveFailures);
+        Assert.Equal("ok", Assert.Single(sources.Sources, s => s.Name == "OpenAI News").LastStatus);
+
+        var history = (await owner.GetFromJsonAsync<List<ShiftBody>>($"/api/workspaces/{DemoSeeder.KoduLabs}/shifts"))!;
+        Assert.Equal(again.Id, history[0].Id);
+    }
+
+    [Fact]
+    public async Task Banned_topics_keep_matching_news_out()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        var url = $"/api/workspaces/{DemoSeeder.NarasimhaSn}/brand-profile";
+        var profile = (await owner.GetFromJsonAsync<WorkspaceTests.ProfileBody>(url))!;
+        (await owner.PutAsJsonAsync(url, new
+        {
+            profile.Voice, profile.Audience, profile.ToneFormal, profile.ToneTechnical, profile.ToneOpinion,
+            profile.BannedWords, profile.DefaultHashtags, profile.Languages, bannedTopics = new[] { FakeNewsWeb.BannedWord },
+        })).EnsureSuccessStatusCode();
+
+        var shift = (await (await owner.PostAsync($"/api/workspaces/{DemoSeeder.NarasimhaSn}/shifts", null)).Content.ReadFromJsonAsync<ShiftBody>())!;
+        Assert.True(shift.Filtered.GetValueOrDefault("BannedTopic") > 0);
+        var news = (await owner.GetFromJsonAsync<List<NewsBody>>($"/api/workspaces/{DemoSeeder.NarasimhaSn}/news"))!;
+        Assert.NotEmpty(news);
+        Assert.DoesNotContain(news, n => n.Title.Contains(FakeNewsWeb.BannedWord, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Only_the_owner_can_start_a_shift()
+    {
+        var demo = await factory.SignedInClientAsync(DemoSeeder.DemoEmail);
+        Assert.Equal(HttpStatusCode.Forbidden, (await demo.PostAsync($"/api/workspaces/{DemoSeeder.Dhruvika}/shifts", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await demo.PostAsync($"/api/workspaces/{DemoSeeder.NarasimhaSn}/shifts", null)).StatusCode);
+        // Viewers can still read the news and the source list.
+        Assert.Equal(HttpStatusCode.OK, (await demo.GetAsync($"/api/workspaces/{DemoSeeder.Dhruvika}/news")).StatusCode);
+        Assert.False((await demo.GetFromJsonAsync<SourcesBody>($"/api/workspaces/{DemoSeeder.Dhruvika}/sources"))!.CanEdit);
+    }
+
+    [Fact]
+    public async Task Scheduled_start_needs_the_echo_key()
+    {
+        var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync("/api/shifts/start", null)).StatusCode);
+
+        var wrong = new HttpRequestMessage(HttpMethod.Post, "/api/shifts/start");
+        wrong.Headers.Add("X-Echo-Key", "not-the-key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(wrong)).StatusCode);
+
+        var right = new HttpRequestMessage(HttpMethod.Post, $"/api/shifts/start?workspace={DemoSeeder.Dhruvika}");
+        right.Headers.Add("X-Echo-Key", ApiFactory.ShiftKey);
+        var res = await anonymous.SendAsync(right);
+        res.EnsureSuccessStatusCode();
+        var body = (await res.Content.ReadFromJsonAsync<StartBody>())!;
+        var shift = Assert.Single(body.Shifts);
+        Assert.Equal(DemoSeeder.Dhruvika, shift.Workspace);
+        Assert.Equal("Schedule", shift.Trigger);
+        Assert.Equal("n8n", shift.StartedBy);
+    }
+
+    [Fact]
+    public async Task Owner_adds_edits_and_deletes_a_source()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        var url = $"/api/workspaces/{DemoSeeder.Dhruvika}/sources";
+        var list = (await owner.GetFromJsonAsync<SourcesBody>(url))!;
+        Assert.True(list.CanEdit);
+        Assert.Contains(list.Sources, s => s.Kind == "HackerNews");
+        Assert.Contains(list.Sources, s => s.Kind == "GroundedSearch");
+
+        var bad = await owner.PostAsJsonAsync(url, new { name = "Bad", url = "not a link", weight = 9 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        var added = await owner.PostAsJsonAsync(url, new { name = "Mistral news", url = "https://mistral.ai/news/rss", category = "Vendor", weight = 4 });
+        added.EnsureSuccessStatusCode();
+        var source = (await added.Content.ReadFromJsonAsync<SourceBody>())!;
+        Assert.Equal("Rss", source.Kind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(url, new { name = "Mistral news", url = "https://mistral.ai/x" })).StatusCode);
+
+        var changed = (await (await owner.PutAsJsonAsync($"{url}/{source.Id}", new { enabled = false, weight = 2 })).Content.ReadFromJsonAsync<SourceBody>())!;
+        Assert.False(changed.Enabled);
+        Assert.Equal(2, changed.Weight);
+        Assert.Equal("https://mistral.ai/news/rss", changed.Url);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{url}/{source.Id}")).StatusCode);
+        Assert.DoesNotContain((await owner.GetFromJsonAsync<SourcesBody>(url))!.Sources, s => s.Id == source.Id);
+
+        var editor = await factory.SignedInClientAsync(DemoSeeder.EditorEmail);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsJsonAsync(url, new { name = "X", url = "https://x.test/feed" })).StatusCode);
+    }
+}

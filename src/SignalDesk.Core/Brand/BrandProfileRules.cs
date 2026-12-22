@@ -11,13 +11,16 @@ public sealed record BrandProfileInput(
     int ToneOpinion,
     IReadOnlyList<string>? BannedWords,
     IReadOnlyList<string>? DefaultHashtags,
-    IReadOnlyList<string>? Languages);
+    IReadOnlyList<string>? Languages,
+    // Day 3: optional, so older clients that don't send it leave the stored list as it is.
+    IReadOnlyList<string>? BannedTopics = null);
 
 /// <summary>The checks the API applies before a brand profile is saved. The web form shows the same limits.</summary>
 public static class BrandProfileRules
 {
     public const int MaxTextLength = 300;
     public const int MaxBannedWords = 30;
+    public const int MaxBannedTopics = 30;
     public const int MaxHashtags = 10;
     public const int MaxWordLength = 40;
     public static readonly IReadOnlyList<string> SupportedLanguages = ["en", "kn", "hi"];
@@ -30,6 +33,7 @@ public static class BrandProfileRules
         BannedWords = Clean(input.BannedWords, lower: true),
         DefaultHashtags = Clean(input.DefaultHashtags, lower: false),
         Languages = Clean(input.Languages, lower: true),
+        BannedTopics = input.BannedTopics is null ? null : Clean(input.BannedTopics, lower: true),
     };
 
     /// <summary>Field name → problems. Empty when the input can be saved. Call on normalized input.</summary>
@@ -56,6 +60,10 @@ public static class BrandProfileRules
         if (banned.Count > MaxBannedWords) Add("bannedWords", $"Use at most {MaxBannedWords} banned words.");
         if (banned.Any(w => w.Length > MaxWordLength)) Add("bannedWords", $"Each banned word must be under {MaxWordLength} characters.");
 
+        var topics = input.BannedTopics ?? [];
+        if (topics.Count > MaxBannedTopics) Add("bannedTopics", $"Use at most {MaxBannedTopics} banned topics.");
+        if (topics.Any(t => t.Length > MaxWordLength)) Add("bannedTopics", $"Each banned topic must be under {MaxWordLength} characters.");
+
         var tags = input.DefaultHashtags ?? [];
         if (tags.Count > MaxHashtags) Add("defaultHashtags", $"Use at most {MaxHashtags} hashtags.");
         foreach (var tag in tags.Where(t => !IsHashtag(t)))
@@ -80,6 +88,7 @@ public static class BrandProfileRules
         profile.BannedWords = [.. input.BannedWords ?? []];
         profile.DefaultHashtags = [.. input.DefaultHashtags ?? []];
         profile.Languages = [.. input.Languages ?? []];
+        if (input.BannedTopics is not null) profile.BannedTopics = [.. input.BannedTopics];
         profile.UpdatedAt = now;
         profile.UpdatedBy = userId;
     }

@@ -52,6 +52,8 @@ services:
       R2__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-}
       R2__Bucket: ${R2_BUCKET:-signaldesk-media}
       R2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-}
+      # Day 3: n8n sends this in the X-Echo-Key header to start the 06:30 IST shift. Empty = scheduled start off.
+      Radar__ShiftKey: ${ECHO_SHIFT_KEY:-}
     ports: ["127.0.0.1:8092:8080"]
     depends_on:
       db: { condition: service_healthy }

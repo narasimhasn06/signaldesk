@@ -21,4 +21,8 @@ public static class ActivityActions
     public const string LoginFailed = "auth.login_failed";
     public const string BrandProfileSaved = "brand_profile.saved";
     public const string TestEmailSent = "email.test_sent";
+    public const string ShiftRun = "shift.run";
+    public const string SourceAdded = "source.added";
+    public const string SourceChanged = "source.changed";
+    public const string SourceDeleted = "source.deleted";
 }

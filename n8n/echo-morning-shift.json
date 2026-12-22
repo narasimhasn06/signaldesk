@@ -1,0 +1,49 @@
+{
+  "id": "EchoMorningShift",
+  "name": "Echo morning shift",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6f0a1c3e-0001-4c55-9e0a-5d1a0c3e0001",
+      "name": "Every day 06:30 IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": { "interval": [{ "field": "cronExpression", "expression": "30 6 * * *" }] }
+      }
+    },
+    {
+      "id": "6f0a1c3e-0002-4c55-9e0a-5d1a0c3e0002",
+      "name": "Start Echo's shift",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "notes": "POST to the SignalDesk API inside Docker (service name api). The X-Echo-Key header comes from the 'Echo shift key' credential (ECHO_SHIFT_KEY in .env). A 502 answer means no workspace got any news: the error workflow then emails Mailpit and messages Telegram.",
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8080/api/shifts/start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 300000 }
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "EchoShiftKeyCred", "name": "Echo shift key" }
+      }
+    }
+  ],
+  "connections": {
+    "Every day 06:30 IST": { "main": [[{ "node": "Start Echo's shift", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "EchoErrorHandler",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}

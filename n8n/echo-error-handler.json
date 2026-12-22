@@ -1,0 +1,59 @@
+{
+  "id": "EchoErrorHandler",
+  "name": "Echo error handler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "7a1b2c3d-0001-4e66-8f1b-6e2b1d4f0001",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "7a1b2c3d-0002-4e66-8f1b-6e2b1d4f0002",
+      "name": "Email the owner (Mailpit)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [280, -100],
+      "parameters": {
+        "fromEmail": "echo@signaldesk.test",
+        "toEmail": "owner@signaldesk.test",
+        "subject": "=Echo: \"{{ $json.workflow.name }}\" failed",
+        "emailFormat": "text",
+        "text": "=Echo's workflow \"{{ $json.workflow.name }}\" failed at {{ $now.setZone('Asia/Kolkata').toFormat('dd LLL yyyy, HH:mm') }} IST.\n\nStep: {{ $json.execution.lastNodeExecuted }}\nError: {{ $json.execution.error.message }}\n\nOpen the run in n8n: {{ $json.execution.url }}\nToday page: http://localhost:5176",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": { "id": "EchoMailpitSmtp", "name": "Mailpit (local)" }
+      }
+    },
+    {
+      "id": "7a1b2c3d-0003-4e66-8f1b-6e2b1d4f0003",
+      "name": "Message the owner (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [280, 100],
+      "parameters": {
+        "chatId": "__TELEGRAM_OWNER_CHAT_ID__",
+        "text": "=⚠️ Echo: \"{{ $json.workflow.name }}\" failed\nStep: {{ $json.execution.lastNodeExecuted }}\n{{ $json.execution.error.message }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "credentials": {
+        "telegramApi": { "id": "EchoTelegramBot", "name": "Echo Telegram bot" }
+      }
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [[
+        { "node": "Email the owner (Mailpit)", "type": "main", "index": 0 },
+        { "node": "Message the owner (Telegram)", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "pinData": {},
+  "tags": []
+}

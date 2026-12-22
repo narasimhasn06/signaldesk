@@ -2,10 +2,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Seed;
 
 namespace SignalDesk.Tests;
@@ -19,6 +21,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Password = "Test-Password-123!";
     public const string FakeElevenLabsKey = "test-only-elevenlabs-key-0000";
+    public const string ShiftKey = "test-only-echo-shift-key";
+
+    /// <summary>Day 3: every HTTP call the news radar makes lands here instead of the internet.</summary>
+    public FakeNewsWeb FakeWeb { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -40,7 +46,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Smtp:Port"] = "1",              // nothing listens here: the test email must fail cleanly
             ["ElevenLabs:ApiKey"] = FakeElevenLabsKey, // only to prove the status endpoint never echoes a key
             ["Telegram:BotToken"] = "",
+            ["Ai:Gemini:ApiKey"] = "",           // grounded search is skipped in tests
+            ["Radar:ShiftKey"] = ShiftKey,
         }));
+        builder.ConfigureTestServices(services =>
+        {
+            foreach (var name in new[] { RadarOptions.HttpClient, RadarOptions.NoRedirectClient, RadarOptions.GeminiClient })
+                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new PassThrough(FakeWeb));
+        });
+    }
+
+    /// <summary>A new handler each time (the client factory disposes them) that forwards to the one shared fake web.</summary>
+    private sealed class PassThrough(FakeNewsWeb web) : DelegatingHandler(web)
+    {
+        protected override void Dispose(bool disposing) { /* keep the shared fake web alive */ }
     }
 
     public async Task InitializeAsync()

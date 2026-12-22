@@ -15,6 +15,8 @@ public sealed class BrandProfile
     /// <summary>0 = neutral, 100 = opinionated.</summary>
     public int ToneOpinion { get; set; } = 50;
     public List<string> BannedWords { get; set; } = [];
+    /// <summary>Day 3: news about these topics is dropped by the radar (matched as whole words in title and summary).</summary>
+    public List<string> BannedTopics { get; set; } = [];
     public List<string> DefaultHashtags { get; set; } = [];
     /// <summary>Language codes: en, kn, hi.</summary>
     public List<string> Languages { get; set; } = ["en"];

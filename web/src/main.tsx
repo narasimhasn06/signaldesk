@@ -8,6 +8,7 @@ import LoginPage from './pages/LoginPage'
 import TodayPage from './pages/TodayPage'
 import ComingSoonPage from './pages/ComingSoonPage'
 import SettingsPage from './pages/SettingsPage'
+import NewsPage from './pages/NewsPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -16,6 +17,7 @@ const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { path: '/', element: <TodayPage /> },
+      { path: '/news', element: <NewsPage /> },
       { path: '/topics', element: <ComingSoonPage title="Topics" day={4} /> },
       { path: '/studio', element: <ComingSoonPage title="Studio" day={5} /> },
       { path: '/calendar', element: <ComingSoonPage title="Calendar" day={10} /> },
