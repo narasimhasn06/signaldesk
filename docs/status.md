@@ -9,7 +9,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
 | 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
 | 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
-| 4 | Topic scoring and topic cards | 🟡 Code written 22 Dec 2026 — run `day4-run.ps1`, tap the cards, validate |
+| 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
 | 6 | Avatar studio | ⚪ |
 | 7 | Split-screen composer and captions | ⚪ |
@@ -30,7 +30,14 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
-### 22 Dec 2026 (16:30 IST) — Day 4 code written
+### 22 Dec 2026 (15:35 IST) — Day 4 validated
+
+- `day4-run.ps1` all green: 118/118 tests; live shift for Narasimha SN gave 6 cards with 2–3 working links each, sent to Telegram. Pick and Skip from Telegram showed on the Topics page. CI #14 green on `9e28186`.
+- Fixed during the run: merged duplicate stories keep the other sites' links (`news_items.also_urls`, migration `Day4AlsoUrls`).
+- Open: live owner-only check with a second Telegram account; rank news sites above YouTube/aggregator links in Day 5.
+- Next: Day 5 — content pack from the picked topic (Claude Sonnet/Opus 5.6).
+
+### 22 Dec 2026 (14:45 IST) — Day 4 code written
 
 - Topics: after every shift the API embeds the last 48 h of news (`gemini-embedding-001`, 768 numbers in `news_items.embedding`), groups stories by meaning (cosine ≥ 0.80; headline words without Gemini), scores each topic 0–100 (recency, sources, Gemini-rated depth, audience fit, novelty; weights per workspace) and writes cards for the top 6, preferring topics with 2+ links.
 - Telegram: cards with Pick / Skip / Combine after the 06:30 scheduled shift (Narasimha SN by default); taps arrive by long polling locally, `POST /api/channels/hooks/telegram` with the secret header once deployed; only the owner chat id may act, others are refused and logged.

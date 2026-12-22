@@ -148,15 +148,22 @@ With three workspaces that's about 9 small Gemini calls a day.
 
 ## Validate Day 4
 
-- [ ] A shift produces 5–6 cards, each with at least 2 working source links (script step 6)
-- [ ] Pick on Telegram changes the topic status within seconds and shows on the web page (Steps 2–3)
-- [ ] A message from another chat id is rejected and logged (Step 2.5, and the webhook test)
-- [ ] Score reasons are visible on the card ("Why this score" on the web; the score parts on Telegram)
-- [ ] Tests pass, CI green (Step 4)
+- [x] A shift produces 5–6 cards, each with at least 2 working source links (script step 6)
+- [x] Pick on Telegram changes the topic status within seconds and shows on the web page (Steps 2–3)
+- [x] A message from another chat id is rejected and logged (automated webhook test; live check with a second account still to do)
+- [x] Score reasons are visible on the card ("Why this score" on the web; the score parts on Telegram)
+- [x] Tests pass, CI green (Step 4)
 
 ### Day 4 status note
 
-_(filled in at "validate Day 4")_
+**Validated 22 Dec 2026 (15:35 IST).** CI #14 green on `9e28186`.
+
+- `day4-run.ps1`: build, migrations `Day4Topics` and `Day4AlsoUrls`, stack, **118/118 tests**, web lint and build all OK.
+- Live shift for Narasimha SN: 80 topics built, **6 cards, every card with 2–3 links, 0 broken links**, all 6 sent to Telegram. Top card: "Anthropic releases Claude Sonnet 5.6 and Opus 5.6" (score 80, TechCrunch, Simon Willison, The Verge).
+- Telegram: card #1 **Picked** at 15:19, the rest **Skipped** at 15:20; the cards lost their buttons and the Topics page showed "Picked … via telegram".
+- Owner-only rule: covered by `Telegram_webhook_needs_the_secret_and_only_the_owner_can_act`; `Telegram polling started` confirmed in the API log. The live check (a second account sending `/start`, then a `refused` line in `docker logs`) is still open.
+- Fixed while running: two raw-string test literals; merged duplicate stories now keep the other sites' links (`news_items.also_urls`), which the Day 4 test caught.
+- Open: Gemini grounded search adds YouTube and aggregator links (explainx.ai) as sources; rank news sites above them when writing posts (Day 5). Dhruvika and Kodu get topics from their next shift (or "Rebuild from latest shift").
 
 ---
 
