@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost, apiPut } from '../lib/api'
 import { ago, when } from '../lib/format'
-import type { ChannelName, Draft, DraftInput, Pack, PackAction, PackList, PackStatus, RenderInfo, RenderList, RenderStatus, Workspace } from '../lib/types'
+import type { ChannelName, Composition, Draft, DraftInput, Pack, PackAction, PackList, PackStatus, RenderInfo, RenderList, RenderStatus, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const statusLabel: Record<PackStatus, string> = {
@@ -279,10 +279,14 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
   const q = useQuery({
     queryKey: ['renders', workspace.slug, pack.id],
     queryFn: () => api<RenderList>(`${url}/renders`),
-    refetchInterval: (query) => query.state.data?.renders.some(r => r.status === 'Queued' || r.status === 'Rendering') ? 5_000 : false,
+    refetchInterval: (query) => [...(query.state.data?.renders ?? []), ...(query.state.data?.compositions ?? [])].some(r => r.status === 'Queued' || r.status === 'Rendering') ? 5_000 : false,
   })
   const start = useMutation({
     mutationFn: () => apiPost<{ message: string; renders: RenderList }>(`${url}/render`),
+    onSuccess: d => queryClient.setQueryData(['renders', workspace.slug, pack.id], d.renders),
+  })
+  const compose = useMutation({
+    mutationFn: () => apiPost<{ message: string; renders: RenderList }>(`${url}/compose`),
     onSuccess: d => queryClient.setQueryData(['renders', workspace.slug, pack.id], d.renders),
   })
   if (q.error) return <ErrorNote message={(q.error as Error).message} />
@@ -290,6 +294,12 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
   const d = q.data
   const latest = d.renders[0]
   const running = latest && (latest.status === 'Queued' || latest.status === 'Rendering')
+  // Show the render the Short is built from. A failed attempt is shown only until a newer Short exists; after that it
+  // moves to "Earlier renders".
+  const lastShort = d.compositions[0]
+  const failedAfterShort = latest?.status === 'Failed' && (!lastShort || latest.createdAt > lastShort.createdAt)
+  const shown = running || failedAfterShort ? latest : d.renders.find(r => r.status === 'Ready') ?? latest
+  const earlier = d.renders.filter(r => r !== shown)
   const blocked = pack.claims.some(c => c.channel === 'script' && c.verdict === 'Unsupported')
   const script = pack.drafts.find(x => x.channel === 'script')
   const lipsync = d.engine === 'Lipsync'
@@ -314,12 +324,19 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
       {d.problem && <p className="mt-2 text-sm text-bad">{d.problem}</p>}
       {blocked && <p className="mt-2 text-sm text-bad">The Short script has a claim without a source. Fix it before rendering.</p>}
       {start.error && <p role="alert" className="mt-2 text-sm text-bad">{(start.error as Error).message}</p>}
-      {latest && <RenderView render={latest} workspace={workspace} />}
-      {d.renders.length > 1 && (
+      <ShortView compositions={d.compositions} workspace={workspace} canCompose={d.canCompose && d.renders.some(r => r.status === 'Ready')}
+        composing={compose.isPending} onCompose={() => compose.mutate()} message={compose.data?.message} error={compose.error ? (compose.error as Error).message : null} />
+      {shown && (
+        <details className="mt-4" open={shown.status !== 'Ready'}>
+          <summary className="cursor-pointer text-sm font-medium">Voice and face clips (render)</summary>
+          <RenderView render={shown} workspace={workspace} />
+        </details>
+      )}
+      {earlier.length > 0 && (
         <details className="mt-3 text-label text-muted">
-          <summary className="cursor-pointer">Earlier renders ({d.renders.length - 1})</summary>
+          <summary className="cursor-pointer">Other renders ({earlier.length})</summary>
           <ul className="mt-1 space-y-0.5">
-            {d.renders.slice(1).map(r => <li key={r.id}>{when(r.createdAt, workspace.timezone)} · {r.status} · v{r.draftVersion} · {r.estimatedCredits.toLocaleString()} credits{r.error ? ` · ${r.error}` : ''}</li>)}
+            {earlier.map(r => <li key={r.id}>{when(r.createdAt, workspace.timezone)} · {r.status} · v{r.draftVersion} · {r.estimatedCredits.toLocaleString()} credits{r.error ? ` · ${r.error}` : ''}</li>)}
           </ul>
         </details>
       )}
@@ -364,6 +381,47 @@ function RenderView({ render: r, workspace }: { render: RenderInfo; workspace: W
         </table>
       )}
       {r.finishedAt && <p className="text-label text-muted">Finished {when(r.finishedAt, workspace.timezone)}</p>}
+    </div>
+  )
+}
+
+/** Day 7: the finished Short (cards, face clips, captions, music), with Re-compose and download. */
+function ShortView({ compositions, workspace, canCompose, composing, onCompose, message, error }: {
+  compositions: Composition[]; workspace: Workspace; canCompose: boolean; composing: boolean; onCompose: () => void
+  message?: string; error: string | null
+}) {
+  const c = compositions[0]
+  const busy = c && (c.status === 'Queued' || c.status === 'Rendering')
+  if (!c && !canCompose) return null
+  return (
+    <div className="mt-4 rounded-lg border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Finished Short</span>
+        {c && <Chip tone={renderTone[c.status]}>{c.status}</Chip>}
+        {c && <span className="text-label text-muted">{c.step}{c.status === 'Ready' ? ` · ${c.durationSeconds.toFixed(1)} s · cards from script v${c.draftVersion} · ${c.music ? `music: ${c.music}` : 'no music'}${c.encodeSeconds ? ` · encoded in ${c.encodeSeconds.toFixed(0)} s` : ''}` : ''}</span>}
+      </div>
+      {c?.error && <p role="alert" className="mt-2 text-sm text-bad">{c.error}</p>}
+      {c?.status === 'Ready' && c.url && (
+        <div className="mt-3 flex flex-wrap items-start gap-4">
+          <video key={c.id} src={c.url} poster={c.thumbnailUrl ?? undefined} controls playsInline preload="metadata"
+            className="aspect-[9/16] w-full max-w-[300px] rounded-lg bg-sunken" />
+          <div className="space-y-2 text-sm">
+            <a href={c.url} download className="block text-brand underline">Download MP4 ({(c.bytes / 1_048_576).toFixed(1)} MB)</a>
+            {c.thumbnailUrl && <a href={c.thumbnailUrl} target="_blank" rel="noopener noreferrer" className="block text-brand underline">Thumbnail ↗</a>}
+            <p className="text-label text-muted">Made {when(c.finishedAt ?? c.createdAt, workspace.timezone)}</p>
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {canCompose && (
+          <Button variant="quiet" onClick={onCompose} disabled={composing || !!busy}>
+            {busy ? 'Putting it together…' : c ? 'Re-compose' : 'Compose the Short'}
+          </Button>
+        )}
+        <span className="text-label text-muted">{c ? 'Re-compose redraws the cards from the current headlines.' : 'Puts the Short together from the last ready render.'} It doesn't use ElevenLabs credits.</span>
+      </div>
+      {message && busy && <p role="status" className="mt-2 text-sm text-ok">{message}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
     </div>
   )
 }

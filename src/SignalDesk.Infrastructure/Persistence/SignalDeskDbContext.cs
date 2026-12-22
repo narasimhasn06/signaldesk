@@ -27,6 +27,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<Render> Renders => Set<Render>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<CostEntry> CostEntries => Set<CostEntry>();
+    public DbSet<Composition> Compositions => Set<Composition>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -78,6 +79,13 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(p => p.AvatarEngine).HasConversion<string>().HasMaxLength(20).HasDefaultValue(AvatarEngine.VoiceOnly);
             e.Property(p => p.BaseClips).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
             e.Property(p => p.Pronunciations).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
+            // Day 7: the finished Short.
+            e.Property(p => p.ShortLanguage).HasMaxLength(5).HasDefaultValue("en");
+            e.Property(p => p.AccentColor).HasMaxLength(7).HasDefaultValue("");
+            e.Property(p => p.EndTitle).HasMaxLength(60).HasDefaultValue("");
+            e.Property(p => p.EndSubtitle).HasMaxLength(80).HasDefaultValue("");
+            e.Property(p => p.YouTubeHandle).HasMaxLength(60).HasDefaultValue("");
+            e.Property(p => p.InstagramHandle).HasMaxLength(60).HasDefaultValue("");
         });
 
         b.Entity<ActivityLogEntry>(e =>
@@ -314,6 +322,25 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasIndex(c => new { c.WorkspaceId, c.CreatedAt });
             e.HasIndex(c => c.PackId);
             e.HasOne<Workspace>().WithMany().HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 7: finished Shorts.
+        b.Entity<Composition>(e =>
+        {
+            e.ToTable("compositions");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Step).HasMaxLength(100);
+            e.Property(c => c.Error).HasMaxLength(600);
+            e.Property(c => c.Key).HasMaxLength(300);
+            e.Property(c => c.Url).HasMaxLength(500);
+            e.Property(c => c.ThumbnailUrl).HasMaxLength(500);
+            e.Property(c => c.Music).HasMaxLength(200);
+            e.Property(c => c.CreatedBy).HasMaxLength(64);
+            e.HasIndex(c => new { c.PackId, c.CreatedAt });
+            e.HasIndex(c => c.Status);
+            e.HasOne<ContentPack>().WithMany().HasForeignKey(c => c.PackId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Render>().WithMany().HasForeignKey(c => c.RenderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         ApplySnakeCaseColumns(b);

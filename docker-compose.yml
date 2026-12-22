@@ -64,6 +64,8 @@ services:
       Media__BaseClipsPath: /data/base-clips
     volumes:
       - ./.local/base-clips:/data/base-clips:ro
+      # Day 7: royalty-free music for the bed under the voice (.mp3; empty folder = no music).
+      - ./.local/music:/data/music:ro
     ports: ["127.0.0.1:8092:8080"]
     depends_on:
       db: { condition: service_healthy }

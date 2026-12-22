@@ -12,7 +12,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
 | 6 | Avatar studio | ✅ Validated 22 Dec 2026 (CI #19) — voice + lip-synced hook/close, ~1,900 credits per Short |
-| 7 | Split-screen composer and captions | ⚪ |
+| 7 | Split-screen composer and captions | 🟡 Built 22 Dec 2026 — waiting for the run (`day7-run.ps1`) |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
 | 9 | YouTube Shorts publishing | ⚪ |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | ⚪ |
@@ -30,6 +30,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 — Day 7 built (not yet run)
+
+- Composer: intro card, face clips (hook and close) with the workspace bar, one headline card per body beat, end card; word-by-word captions with the spoken word highlighted; music bed at −24 dB; loudness −14 LUFS; one ffmpeg encode; Short + thumbnail in R2.
+- Starts automatically when a render is ready; Re-compose redraws the cards without ElevenLabs calls.
+- Kodu Labs: Short language Hindi; the render translates the script with Gemini first.
+- Next: run `day7-run.ps1`, watch the Short on a phone, re-compose, then the Kodu Labs Hindi Short.
 
 ### 22 Dec 2026 (18:35 IST) — Day 6 validated
 

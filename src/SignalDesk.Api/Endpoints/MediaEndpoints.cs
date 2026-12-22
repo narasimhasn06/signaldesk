@@ -20,13 +20,19 @@ public sealed record RenderDto(Guid Id, string Status, string Step, string Engin
     string? Error, DateTime CreatedAt, DateTime? StartedAt, DateTime? FinishedAt, long? MeasuredCredits, long EstimatedCredits,
     decimal EstimatedUsd, IReadOnlyList<AssetDto> Assets, IReadOnlyList<CostDto> Costs);
 
+public sealed record CompositionDto(Guid Id, Guid RenderId, string Status, string Step, string? Error, string? Url, string? ThumbnailUrl,
+    double DurationSeconds, long Bytes, string? Music, int DraftVersion, double? EncodeSeconds, DateTime CreatedAt, DateTime? FinishedAt);
+
 public sealed record RenderListDto(IReadOnlyList<RenderDto> Renders, bool CanRender, string? Problem, string Engine,
-    long TotalCredits, decimal TotalUsd);
+    long TotalCredits, decimal TotalUsd, IReadOnlyList<CompositionDto> Compositions, bool CanCompose);
 
 public sealed record PresenterDto(string VoiceId, string AvatarEngine, IReadOnlyList<string> BaseClips, IReadOnlyList<string> Pronunciations,
-    IReadOnlyList<string> AvailableClips, bool CanEdit, string? Problem, bool Fictional);
+    IReadOnlyList<string> AvailableClips, bool CanEdit, string? Problem, bool Fictional, string ShortLanguage, string AccentColor,
+    string EndTitle, string EndSubtitle, string YouTubeHandle, string InstagramHandle);
 
-public sealed record PresenterInput(string? VoiceId, string? AvatarEngine, IReadOnlyList<string>? BaseClips, IReadOnlyList<string>? Pronunciations);
+public sealed record PresenterInput(string? VoiceId, string? AvatarEngine, IReadOnlyList<string>? BaseClips, IReadOnlyList<string>? Pronunciations,
+    string? ShortLanguage = null, string? AccentColor = null, string? EndTitle = null, string? EndSubtitle = null,
+    string? YouTubeHandle = null, string? InstagramHandle = null);
 
 public static partial class MediaEndpoints
 {
@@ -59,6 +65,21 @@ public static partial class MediaEndpoints
             return Results.Ok(new { message = result.Message, renders = await ListAsync(id, access, db, renders, ct) });
         });
 
+        // Day 7: puts the finished Short together again from the latest ready render (new cards, no new ElevenLabs charge).
+        ws.MapPost("/packs/{id:guid}/compose", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, RenderService renders, ComposeService composer, HttpContext http, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanEditDrafts(access.Role)) return WorkspaceAccess.Forbidden("Your role cannot re-compose the Short.");
+            var pack = await packs.FindAsync(id, ct);
+            if (pack is null || pack.WorkspaceId != access.Workspace.Id)
+                return Results.Problem("Content pack not found.", statusCode: StatusCodes.Status404NotFound);
+            var result = await composer.QueueAsync(pack, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            if (!result.Ok) return Results.Problem(result.Message, statusCode: StatusCodes.Status409Conflict);
+            return Results.Ok(new { message = result.Message, renders = await ListAsync(id, access, db, renders, ct) });
+        });
+
         ws.MapGet("/presenter", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, RenderService renders,
             IOptions<MediaOptions> media, CancellationToken ct) =>
         {
@@ -87,6 +108,21 @@ public static partial class MediaEndpoints
             else if (clips.Any(c => !c.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))) errors["baseClips"] = ["Base clips are .mp4 files."];
             if (engine == AvatarEngine.Lipsync && access.Workspace.Kind == WorkspaceKind.Fictional)
                 errors["avatarEngine"] = ["Fictional workspaces have no recorded presenter: use voice only."];
+            var language = input.ShortLanguage is null ? null : input.ShortLanguage.Trim().ToLowerInvariant();
+            if (language is not null && !ScriptTranslator.Languages.ContainsKey(language)) errors["shortLanguage"] = ["Use en, hi or kn."];
+            var accent = input.AccentColor is null ? null : ComposeRules.NormaliseHex(input.AccentColor);
+            if (input.AccentColor is not null && accent is null) errors["accentColor"] = ["Use a colour like #0F766E."];
+            static string? Clean(string? v) => v?.Trim();
+            var endTitle = Clean(input.EndTitle);
+            var endSubtitle = Clean(input.EndSubtitle);
+            var youTube = Clean(input.YouTubeHandle);
+            var instagram = Clean(input.InstagramHandle);
+            if (endTitle is { Length: > 40 }) errors["endTitle"] = ["Keep the end screen title under 40 characters."];
+            if (endSubtitle is { Length: > 60 }) errors["endSubtitle"] = ["Keep the line under the title under 60 characters."];
+            if (youTube is { Length: > 0 } && !HandleRegex().IsMatch(youTube)) errors["youTubeHandle"] = ["Like @narasimha-automation."];
+            if (instagram is { Length: > 0 } && !HandleRegex().IsMatch(instagram)) errors["instagramHandle"] = ["Like @narasimha.automation."];
+            if ((youTube is { Length: > 0 } || instagram is { Length: > 0 }) && access.Workspace.Kind == WorkspaceKind.Fictional)
+                errors["youTubeHandle"] = ["Fictional workspaces don't show real channel handles."];
             var ruleProblems = MediaRules.ValidatePronunciations(rules);
             if (ruleProblems.Count > 0) errors["pronunciations"] = [.. ruleProblems];
             if (errors.Count > 0) return Results.ValidationProblem(errors, "Please fix the items below.");
@@ -97,6 +133,12 @@ public static partial class MediaEndpoints
             p.AvatarEngine = engine;
             p.BaseClips = clips;
             p.Pronunciations = rules;
+            if (language is not null) p.ShortLanguage = language;
+            if (accent is not null) p.AccentColor = accent;
+            if (endTitle is not null) p.EndTitle = endTitle;
+            if (endSubtitle is not null) p.EndSubtitle = endSubtitle;
+            if (youTube is not null) p.YouTubeHandle = youTube;
+            if (instagram is not null) p.InstagramHandle = instagram;
             p.UpdatedAt = clock.GetUtcNow().UtcDateTime;
             p.UpdatedBy = principal.UserId();
             await db.SaveChangesAsync(ct);
@@ -116,6 +158,8 @@ public static partial class MediaEndpoints
             .OrderBy(c => c.CreatedAt).ToListAsync(ct);
         var profile = await db.BrandProfiles.AsNoTracking().SingleOrDefaultAsync(b => b.WorkspaceId == access.Workspace.Id, ct);
         var all = await db.CostEntries.AsNoTracking().Where(c => c.PackId == packId).ToListAsync(ct);
+        var compositions = await db.Compositions.AsNoTracking().Where(c => c.PackId == packId)
+            .OrderByDescending(c => c.CreatedAt).Take(10).ToListAsync(ct);
 
         var list = rows.Select(r =>
         {
@@ -126,7 +170,10 @@ public static partial class MediaEndpoints
                 mine.Select(c => new CostDto(c.Item, c.Units, c.Unit, c.Credits, c.EstimatedUsd)).ToList());
         }).ToList();
         return new RenderListDto(list, RoleRules.CanRender(access.Role), renders.Problem(profile),
-            (profile?.AvatarEngine ?? AvatarEngine.VoiceOnly).ToString(), all.Sum(c => c.Credits), all.Sum(c => c.EstimatedUsd));
+            (profile?.AvatarEngine ?? AvatarEngine.VoiceOnly).ToString(), all.Sum(c => c.Credits), all.Sum(c => c.EstimatedUsd),
+            compositions.Select(c => new CompositionDto(c.Id, c.RenderId, c.Status.ToString(), c.Step, c.Error, c.Url, c.ThumbnailUrl,
+                c.DurationSeconds, c.Bytes, c.Music, c.DraftVersion, c.EncodeSeconds, c.CreatedAt, c.FinishedAt)).ToList(),
+            RoleRules.CanEditDrafts(access.Role));
     }
 
     private static int PartOrder(string part) => part switch { "hook" => 0, "body" => 1, _ => 2 };
@@ -137,9 +184,14 @@ public static partial class MediaEndpoints
             ? Directory.GetFiles(media.BaseClipsPath, "*.mp4").Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase).ToList()
             : [];
         return new PresenterDto(p?.VoiceId ?? "", (p?.AvatarEngine ?? AvatarEngine.VoiceOnly).ToString(), p?.BaseClips ?? [], p?.Pronunciations ?? [],
-            available, RoleRules.CanEditPresenter(access.Role), renders.Problem(p), access.Workspace.Kind == WorkspaceKind.Fictional);
+            available, RoleRules.CanEditPresenter(access.Role), renders.Problem(p), access.Workspace.Kind == WorkspaceKind.Fictional,
+            p?.ShortLanguage ?? "en", ComposeRules.NormaliseHex(p?.AccentColor) ?? "#0F766E",
+            p?.EndTitle ?? "", p?.EndSubtitle ?? "", p?.YouTubeHandle ?? "", p?.InstagramHandle ?? "");
     }
 
     [GeneratedRegex("^[A-Za-z0-9_-]+$")]
     private static partial Regex VoiceIdRegex();
+
+    [GeneratedRegex(@"^@[A-Za-z0-9._-]{2,40}$")]
+    private static partial Regex HandleRegex();
 }

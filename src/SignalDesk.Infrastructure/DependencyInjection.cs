@@ -59,6 +59,8 @@ public static class DependencyInjection
         services.AddScoped<IMediaStorage, R2Storage>();
         services.AddSingleton<IVideoTools, FfmpegVideoTools>();
         services.AddScoped<RenderService>();
+        services.AddScoped<ScriptTranslator>();
+        services.AddScoped<ComposeService>();
         return services;
     }
 

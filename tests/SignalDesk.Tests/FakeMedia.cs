@@ -59,12 +59,25 @@ public sealed class FakeStorage : IMediaStorage
         Files[key] = (content, contentType);
         return Task.FromResult($"https://media.test/{key}");
     }
+
+    public Task<byte[]> GetAsync(string key, CancellationToken ct) =>
+        Files.TryGetValue(key, out var f) ? Task.FromResult(f.Bytes) : throw new ProviderException($"R2 download of {key} failed: HTTP 404", 404);
 }
 
 /// <summary>ffprobe/ffmpeg stand-in: every base clip is 60 s long and a trim writes a small file.</summary>
 public sealed class FakeVideoTools : IVideoTools
 {
     public ConcurrentQueue<(string Source, double Start, double Length)> Trims { get; } = new();
+    /// <summary>Day 7: every ffmpeg run of the composer (cards and the final encode).</summary>
+    public ConcurrentQueue<IReadOnlyList<string>> Runs { get; } = new();
+
+    public async Task RunFfmpegAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        Runs.Enqueue(args);
+        var output = args[^1];
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        await File.WriteAllBytesAsync(output, Encoding.ASCII.GetBytes("fake " + Path.GetFileName(output)), ct);
+    }
     public Task<double> DurationAsync(string path, CancellationToken ct) => Task.FromResult(60.0);
     public async Task TrimAsync(string source, double start, double length, string target, CancellationToken ct)
     {

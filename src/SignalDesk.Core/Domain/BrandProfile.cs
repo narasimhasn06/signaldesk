@@ -30,6 +30,17 @@ public sealed class BrandProfile
     /// <summary>"LLM=L L M": how the voice should say a word it gets wrong. Applied as whole words before text to speech.</summary>
     public List<string> Pronunciations { get; set; } = [];
 
+    // Day 7: the finished Short.
+    /// <summary>Language the Short is spoken and captioned in: en, hi or kn. Not English: the script is translated first.</summary>
+    public string ShortLanguage { get; set; } = "en";
+    /// <summary>Accent colour of the Short's top bar, card numbers and caption highlight ("#0F766E").</summary>
+    public string AccentColor { get; set; } = "";
+    /// <summary>End screen (the subscribe slide): title, line under it, and the channel handles shown below the button.</summary>
+    public string EndTitle { get; set; } = "";
+    public string EndSubtitle { get; set; } = "";
+    public string YouTubeHandle { get; set; } = "";
+    public string InstagramHandle { get; set; } = "";
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public Guid? UpdatedBy { get; set; }
 }

@@ -256,7 +256,26 @@ export type RenderInfo = {
   assets: RenderAsset[]
   costs: RenderCost[]
 }
-export type RenderList = { renders: RenderInfo[]; canRender: boolean; problem: string | null; engine: string; totalCredits: number; totalUsd: number }
+export type Composition = {
+  id: string
+  renderId: string
+  status: RenderStatus
+  step: string
+  error: string | null
+  url: string | null
+  thumbnailUrl: string | null
+  durationSeconds: number
+  bytes: number
+  music: string | null
+  draftVersion: number
+  encodeSeconds: number | null
+  createdAt: string
+  finishedAt: string | null
+}
+export type RenderList = {
+  renders: RenderInfo[]; canRender: boolean; problem: string | null; engine: string; totalCredits: number; totalUsd: number
+  compositions: Composition[]; canCompose: boolean
+}
 
 export type Presenter = {
   voiceId: string
@@ -267,4 +286,10 @@ export type Presenter = {
   canEdit: boolean
   problem: string | null
   fictional: boolean
+  shortLanguage: 'en' | 'hi' | 'kn'
+  accentColor: string
+  endTitle: string
+  endSubtitle: string
+  youTubeHandle: string
+  instagramHandle: string
 }

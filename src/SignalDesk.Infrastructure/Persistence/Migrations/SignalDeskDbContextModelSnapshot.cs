@@ -123,6 +123,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
 
+                    b.Property<string>("AccentColor")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasDefaultValue("")
+                        .HasColumnName("accent_color");
+
                     b.Property<string>("Audience")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -159,6 +167,30 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("default_hashtags");
 
+                    b.Property<string>("EndSubtitle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasDefaultValue("")
+                        .HasColumnName("end_subtitle");
+
+                    b.Property<string>("EndTitle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("")
+                        .HasColumnName("end_title");
+
+                    b.Property<string>("InstagramHandle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("")
+                        .HasColumnName("instagram_handle");
+
                     b.PrimitiveCollection<List<string>>("Languages")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -170,6 +202,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("pronunciations")
                         .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<string>("ShortLanguage")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasDefaultValue("en")
+                        .HasColumnName("short_language");
 
                     b.Property<int>("ToneFormal")
                         .HasColumnType("integer")
@@ -204,6 +244,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(80)")
                         .HasDefaultValue("")
                         .HasColumnName("voice_id");
+
+                    b.Property<string>("YouTubeHandle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("")
+                        .HasColumnName("you_tube_handle");
 
                     b.HasKey("WorkspaceId")
                         .HasName("pk_brand_profiles");
@@ -277,6 +325,111 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_channel_connections_workspace_id_channel");
 
                     b.ToTable("channel_connections", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Composition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bytes");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("DraftVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("draft_version");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<double?>("EncodeSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("encode_seconds");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Music")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("music");
+
+                    b.Property<Guid>("PackId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_id");
+
+                    b.Property<Guid>("RenderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("render_id");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("step");
+
+                    b.Property<string>("ThumbnailUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("thumbnail_url");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("url");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_compositions");
+
+                    b.HasIndex("RenderId")
+                        .HasDatabaseName("ix_compositions_render_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_compositions_status");
+
+                    b.HasIndex("PackId", "CreatedAt")
+                        .HasDatabaseName("ix_compositions_pack_id_created_at");
+
+                    b.ToTable("compositions", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.ContentClaim", b =>
@@ -1413,6 +1566,23 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_channel_connections_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Composition", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.ContentPack", null)
+                        .WithMany()
+                        .HasForeignKey("PackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_compositions_content_packs_pack_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Render", null)
+                        .WithMany()
+                        .HasForeignKey("RenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_compositions_renders_render_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.ContentClaim", b =>

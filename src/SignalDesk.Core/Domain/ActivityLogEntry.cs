@@ -46,4 +46,6 @@ public static class ActivityActions
     public const string RenderReady = "render.ready";
     public const string RenderFailed = "render.failed";
     public const string PresenterSaved = "presenter.saved";
+    public const string ComposeReady = "compose.ready";
+    public const string ComposeFailed = "compose.failed";
 }

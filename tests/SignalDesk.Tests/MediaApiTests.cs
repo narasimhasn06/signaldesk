@@ -17,9 +17,12 @@ public class MediaApiTests(ApiFactory factory)
     public sealed record CostBody(string Item, double Units, string Unit, long Credits, decimal EstimatedUsd);
     public sealed record RenderBody(Guid Id, string Status, string Step, string Engine, string VoiceId, string? BaseClip, int DraftVersion,
         string? Error, long? MeasuredCredits, long EstimatedCredits, decimal EstimatedUsd, List<AssetBody> Assets, List<CostBody> Costs);
-    public sealed record RenderListBody(List<RenderBody> Renders, bool CanRender, string? Problem, string Engine, long TotalCredits, decimal TotalUsd);
+    public sealed record CompositionBody(Guid Id, Guid RenderId, string Status, string Step, string? Error, string? Url, string? ThumbnailUrl,
+        double DurationSeconds, long Bytes, string? Music, int DraftVersion);
+    public sealed record RenderListBody(List<RenderBody> Renders, bool CanRender, string? Problem, string Engine, long TotalCredits, decimal TotalUsd,
+        List<CompositionBody> Compositions, bool CanCompose);
     public sealed record PresenterBody(string VoiceId, string AvatarEngine, List<string> BaseClips, List<string> Pronunciations,
-        List<string> AvailableClips, bool CanEdit, string? Problem, bool Fictional);
+        List<string> AvailableClips, bool CanEdit, string? Problem, bool Fictional, string ShortLanguage, string AccentColor);
     private sealed record TopicLite(Guid Id, string Status);
     private sealed record TopicsLite(List<TopicLite> Topics);
     private sealed record PackLite(Guid Id, string Status);
@@ -89,6 +92,44 @@ public class MediaApiTests(ApiFactory factory)
         Assert.Equal(r.EstimatedCredits, list.TotalCredits);
         Assert.NotNull(r.MeasuredCredits);
         Assert.True(list.CanRender);
+
+        // Day 7: the ready render was queued for composing; the Short is cards + face clips + captions in one encode.
+        var queued = Assert.Single(list.Compositions);
+        Assert.Equal(("Queued", r.Id), (queued.Status, queued.RenderId));
+        var runsBefore = factory.Video.Runs.Count;
+        var c = (await ComposeAllAsync(owner, ws, pack)).Compositions[0];
+        Assert.Equal("Ready", c.Status);
+        Assert.Equal($"https://media.test/final/{pack:N}/{c.Id:N}/short.mp4", c.Url);
+        Assert.Equal($"https://media.test/final/{pack:N}/{c.Id:N}/thumbnail.png", c.ThumbnailUrl);
+        Assert.Null(c.Music);                                   // no music folder in tests
+        Assert.Equal(16.4, c.DurationSeconds, 2);                // intro 1.5 + hook 4.0 + body 3.9 + close 4.0 + end 3.0
+        var runs = factory.Video.Runs.Skip(runsBefore).ToList();
+        Assert.Equal(5, runs.Count);                             // intro, one beat card, end, top bar, final
+        var final = runs[^1];
+        var filter = final[final.ToList().IndexOf("-filter_complex") + 1];
+        Assert.Contains("subtitles=filename=", filter);
+        Assert.Contains("loudnorm=I=-14", filter);
+        Assert.Equal(2, final.Count(a => a.EndsWith("-face.mp4", StringComparison.Ordinal)));
+        Assert.Contains(final, a => a.EndsWith("/body.mp3", StringComparison.Ordinal));
+
+        // Re-compose: editors may, viewers may not, and no ElevenLabs call is made.
+        var speech = factory.Eleven.Calls.Count;
+        var again = await owner.PostAsync($"/api/workspaces/{ws}/packs/{pack}/compose", null);
+        Assert.True(again.IsSuccessStatusCode, await again.Content.ReadAsStringAsync());
+        var after = await ComposeAllAsync(owner, ws, pack);
+        Assert.Equal(2, after.Compositions.Count);
+        Assert.Equal("Ready", after.Compositions[0].Status);
+        Assert.Equal(speech, factory.Eleven.Calls.Count);
+    }
+
+    private async Task<RenderListBody> ComposeAllAsync(HttpClient client, string ws, Guid pack)
+    {
+        using (var scope = factory.Services.CreateScope())
+        {
+            var composer = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            while (await composer.ProcessNextAsync(CancellationToken.None) is not null) { }
+        }
+        return (await client.GetFromJsonAsync<RenderListBody>($"/api/workspaces/{ws}/packs/{pack}/renders"))!;
     }
 
     [Fact]
@@ -107,6 +148,15 @@ public class MediaApiTests(ApiFactory factory)
         Assert.DoesNotContain(r.Assets, a => a.Kind == "face");
         Assert.Contains(factory.Eleven.Speech, c => c.Path.Contains("3gsg3cxXyFLcGIfNbM6C", StringComparison.Ordinal));
 
+        // Day 7: no face, so the hook and close are cards too.
+        var runsBefore = factory.Video.Runs.Count;
+        var composed = (await ComposeAllAsync(owner, ws, pack)).Compositions[0];
+        Assert.Equal("Ready", composed.Status);
+        var runs = factory.Video.Runs.Skip(runsBefore).ToList();
+        Assert.Contains(runs, a => a[^1].EndsWith("/hook.png", StringComparison.Ordinal));
+        Assert.Contains(runs, a => a[^1].EndsWith("/close.png", StringComparison.Ordinal));
+        Assert.DoesNotContain(runs[^1], a => a.EndsWith("-face.mp4", StringComparison.Ordinal));
+
         // Fictional workspaces can't switch to lip sync.
         var bad = await owner.PutAsJsonAsync($"/api/workspaces/{ws}/presenter",
             new { voiceId = "3gsg3cxXyFLcGIfNbM6C", avatarEngine = "Lipsync", baseClips = new[] { "base-01.mp4" }, pronunciations = Array.Empty<string>() });
@@ -120,7 +170,7 @@ public class MediaApiTests(ApiFactory factory)
         var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
         var before = (await owner.GetFromJsonAsync<PresenterBody>($"/api/workspaces/{ws}/presenter"))!;
         (await owner.PutAsJsonAsync($"/api/workspaces/{ws}/presenter",
-            new { voiceId = FakeElevenLabs.BadVoice, avatarEngine = "VoiceOnly", baseClips = Array.Empty<string>(), pronunciations = before.Pronunciations }))
+            new { voiceId = FakeElevenLabs.BadVoice, avatarEngine = "VoiceOnly", baseClips = Array.Empty<string>(), pronunciations = before.Pronunciations, shortLanguage = "en" }))
             .EnsureSuccessStatusCode();
         try
         {
@@ -146,7 +196,7 @@ public class MediaApiTests(ApiFactory factory)
         finally
         {
             (await owner.PutAsJsonAsync($"/api/workspaces/{ws}/presenter",
-                new { voiceId = before.VoiceId, avatarEngine = before.AvatarEngine, baseClips = before.BaseClips, pronunciations = before.Pronunciations }))
+                new { voiceId = before.VoiceId, avatarEngine = before.AvatarEngine, baseClips = before.BaseClips, pronunciations = before.Pronunciations, shortLanguage = before.ShortLanguage }))
                 .EnsureSuccessStatusCode();
         }
     }
@@ -168,9 +218,16 @@ public class MediaApiTests(ApiFactory factory)
         Assert.False(list.CanRender);
         var p = (await editor.GetFromJsonAsync<PresenterBody>($"/api/workspaces/{ws}/presenter"))!;
         Assert.True(p.CanEdit);   // editors may tune voice and pronunciations; they just can't spend credits
+        Assert.True(list.CanCompose);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await editor.PostAsync($"/api/workspaces/{ws}/packs/{pack}/compose", null)).StatusCode);
+        var demo = await factory.SignedInClientAsync(DemoSeeder.DemoEmail);
+        Assert.Equal(HttpStatusCode.Forbidden, (await demo.PostAsync($"/api/workspaces/{ws}/packs/{pack}/compose", null)).StatusCode);
 
         var viewer = await factory.SignedInClientAsync(DemoSeeder.ViewerEmail);
         var kodu = (await viewer.GetFromJsonAsync<PresenterBody>($"/api/workspaces/{DemoSeeder.KoduLabs}/presenter"))!;
         Assert.False(kodu.CanEdit);
+        // Day 7: Kodu Labs' Shorts are in Hindi, so rendering needs Gemini for the translation (no key in tests).
+        Assert.Equal(("hi", "#EA580C"), (kodu.ShortLanguage, kodu.AccentColor));
+        Assert.Contains("GEMINI_API_KEY", kodu.Problem);
     }
 }

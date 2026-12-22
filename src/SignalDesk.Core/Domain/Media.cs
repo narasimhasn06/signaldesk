@@ -87,3 +87,35 @@ public sealed class CostEntry
     public decimal EstimatedUsd { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>
+/// Day 7: one finished Short made from a ready render: intro card, the hook (face or card), headline cards over the
+/// body voice, the close, an end card, word-timed captions, a music bed, loudness at -14 LUFS. Re-composing makes a
+/// new one from the same render without new ElevenLabs charges.
+/// </summary>
+public sealed class Composition
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    public Guid PackId { get; set; }
+    public Guid RenderId { get; set; }
+    public RenderStatus Status { get; set; } = RenderStatus.Queued;
+    public string Step { get; set; } = "";
+    public string? Error { get; set; }
+    /// <summary>final/{pack}/{composition}/short.mp4 in R2, and its public URL.</summary>
+    public string? Key { get; set; }
+    public string? Url { get; set; }
+    public string? ThumbnailUrl { get; set; }
+    public double DurationSeconds { get; set; }
+    public long Bytes { get; set; }
+    /// <summary>The music file laid under the voice, or null for none.</summary>
+    public string? Music { get; set; }
+    /// <summary>The script version whose headlines were drawn on the cards.</summary>
+    public int DraftVersion { get; set; }
+    /// <summary>How long ffmpeg took for the final video.</summary>
+    public double? EncodeSeconds { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime? StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+}

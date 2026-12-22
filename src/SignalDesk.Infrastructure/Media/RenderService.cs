@@ -30,7 +30,7 @@ public sealed class RenderTiming
 /// </summary>
 public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleven, IMediaStorage storage, IVideoTools video,
     TelegramClient telegram, IActivityLogger activity, IOptions<MediaOptions> media, IOptions<ElevenLabsOptions> rates,
-    IOptions<ContentOptions> content, RenderTiming timing, TimeProvider clock, ILogger<RenderService> log)
+    IOptions<ContentOptions> content, RenderTiming timing, TimeProvider clock, ILogger<RenderService> log, ScriptTranslator translator)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -75,6 +75,8 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
         if (!eleven.IsConfigured) return "ELEVENLABS_API_KEY is not set in .env.";
         if (!storage.IsConfigured) return "Cloudflare R2 is not set up in .env (R2_*).";
         if (profile is null || string.IsNullOrWhiteSpace(profile.VoiceId)) return "Set the presenter's voice id in Settings → Presenter first.";
+        if (profile.ShortLanguage != "en" && !translator.IsConfigured)
+            return "Shorts in Hindi or Kannada need GEMINI_API_KEY: the script is translated before the voice is made.";
         if (profile.AvatarEngine == AvatarEngine.Lipsync)
         {
             if (profile.BaseClips.Count == 0) return "Add at least one base clip in Settings → Presenter, or switch to voice only.";
@@ -122,6 +124,15 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
             var rules = MediaRules.ParsePronunciations(profile.Pronunciations);
             var parts = MediaRules.Split(draft.Body);
             if (parts.Hook.Length == 0) throw new ProviderException("The script is empty.", 400);
+            if (profile.ShortLanguage != "en")
+            {
+                // Day 7: Hindi or Kannada Short. The pronunciation list is for English words, so it isn't applied.
+                await StepAsync(render, $"translating to {profile.ShortLanguage}", ct);
+                parts = await translator.TranslateAsync(parts, profile.ShortLanguage, ct);
+                rules = [];
+                foreach (var (name, text) in parts.All().Where(p => p.Text.Length > 0))
+                    await StoreAsync(render, name, "text", "text.txt", Encoding.UTF8.GetBytes(text), "text/plain; charset=utf-8", 0, null, ct);
+            }
 
             var speech = new Dictionary<string, Speech>();
             foreach (var (name, text) in parts.All().Where(p => p.Text.Length > 0))
@@ -168,6 +179,12 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
             render.Status = RenderStatus.Ready;
             render.Step = "ready";
             render.FinishedAt = Now;
+            // Day 7: a ready render is composed into the finished Short straight away.
+            db.Compositions.Add(new Composition
+            {
+                WorkspaceId = render.WorkspaceId, PackId = render.PackId, RenderId = render.Id, DraftVersion = render.DraftVersion,
+                CreatedAt = Now, CreatedBy = "echo", Step = "queued",
+            });
             await db.SaveChangesAsync(ct);
             await activity.LogAsync(render.WorkspaceId, "echo", ActivityActions.RenderReady,
                 new { renderId = render.Id, packId = render.PackId, assets = render.Assets.Count, render.MeasuredCredits }, null, ct);

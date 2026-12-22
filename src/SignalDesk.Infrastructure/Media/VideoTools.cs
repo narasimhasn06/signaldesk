@@ -15,6 +15,18 @@ public sealed class MediaOptions
     public int MaxLipsyncMinutes { get; set; } = 20;
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";
+
+    // Day 7: the composer.
+    /// <summary>Royalty-free music for the bed under the voice (.mp3). Docker mounts .local\music here; empty = no music.</summary>
+    public string MusicPath { get; set; } = "/data/music";
+    /// <summary>Music level under the voice, in dB.</summary>
+    public double MusicDb { get; set; } = -24;
+    public string FontBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf";
+    public string FontRegular { get; set; } = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
+    public string FontHindiBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf";
+    public string FontKannadaBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf";
+    /// <summary>The subscribe end screen's background (mark and SUBSCRIBE button), copied into the image from assets/brand.</summary>
+    public string EndScreenPath { get; set; } = "/app/assets/brand/end-screen.png";
 }
 
 /// <summary>The two video operations the studio needs. ffmpeg in the app, a fake in tests.</summary>
@@ -23,6 +35,8 @@ public interface IVideoTools
     Task<double> DurationAsync(string path, CancellationToken ct);
     /// <summary>Cuts [start, start+length) out of a clip, without sound, as an H.264 mp4 at the clip's own size.</summary>
     Task TrimAsync(string source, double start, double length, string target, CancellationToken ct);
+    /// <summary>Day 7: runs ffmpeg with these arguments (the composer's cards and final encode).</summary>
+    Task RunFfmpegAsync(IReadOnlyList<string> args, CancellationToken ct);
 }
 
 public sealed class FfmpegVideoTools(IOptions<MediaOptions> options) : IVideoTools
@@ -42,6 +56,8 @@ public sealed class FfmpegVideoTools(IOptions<MediaOptions> options) : IVideoToo
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target,
         ], ct);
 
+    public Task RunFfmpegAsync(IReadOnlyList<string> args, CancellationToken ct) => RunAsync(options.Value.FfmpegPath, args, ct);
+
     private static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
     private static async Task<string> RunAsync(string exe, IReadOnlyList<string> args, CancellationToken ct)
@@ -59,7 +75,7 @@ public sealed class FfmpegVideoTools(IOptions<MediaOptions> options) : IVideoToo
             if (process.ExitCode != 0)
             {
                 var err = await stderr;
-                throw new ProviderException($"{Path.GetFileName(exe)} failed: {(err.Length > 300 ? err[..300] : err)}".Trim(), 500);
+                throw new ProviderException($"{Path.GetFileName(exe)} failed: {(err.Length > 400 ? err[^400..] : err)}".Trim(), 400);
             }
             return await stdout;
         }

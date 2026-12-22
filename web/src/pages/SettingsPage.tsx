@@ -472,7 +472,7 @@ function PresenterCard({ workspace }: { workspace: Workspace }) {
   if (q.error) return <div className="mt-4"><ErrorNote message={(q.error as Error).message} /></div>
   if (!q.data) return <Card className="mt-4"><Skeleton className="h-40 w-full" /></Card>
   const p = q.data
-  const f = form ?? { voiceId: p.voiceId, avatarEngine: p.avatarEngine, baseClips: p.baseClips, pronunciations: p.pronunciations }
+  const f = form ?? { voiceId: p.voiceId, avatarEngine: p.avatarEngine, baseClips: p.baseClips, pronunciations: p.pronunciations, shortLanguage: p.shortLanguage, accentColor: p.accentColor, endTitle: p.endTitle, endSubtitle: p.endSubtitle, youTubeHandle: p.youTubeHandle, instagramHandle: p.instagramHandle }
   const ro = !p.canEdit || save.isPending
   const fields = save.error instanceof ApiError ? save.error.fields : {}
   const err = (k: string) => fields[k]?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)
@@ -514,6 +514,43 @@ function PresenterCard({ workspace }: { workspace: Workspace }) {
             {err('baseClips')}
           </fieldset>
         )}
+        <div className="flex flex-wrap gap-6">
+          <div>
+            <label htmlFor="lang" className="font-medium">Short language</label>
+            <select id="lang" value={f.shortLanguage} disabled={ro} onChange={e => set({ shortLanguage: e.target.value as Presenter['shortLanguage'] })}
+              className="mt-1 block rounded-lg border border-line bg-surface px-3 py-2">
+              <option value="en">English</option>
+              <option value="hi">Hindi (translated, needs Gemini)</option>
+              <option value="kn">Kannada (translated, needs Gemini)</option>
+            </select>
+            {err('shortLanguage')}
+          </div>
+          <div>
+            <label htmlFor="accent" className="font-medium">Accent colour</label>
+            <div className="mt-1 flex items-center gap-2">
+              <input id="accent" type="color" value={f.accentColor} disabled={ro} onChange={e => set({ accentColor: e.target.value.toUpperCase() })}
+                className="h-10 w-14 rounded border border-line bg-surface" />
+              <span className="font-mono text-label">{f.accentColor}</span>
+            </div>
+            {err('accentColor')}
+          </div>
+        </div>
+        <p className="-mt-2 text-label text-muted">The Short's top bar, card numbers and caption highlight. For Hindi or Kannada, the voice must speak that language.</p>
+        <fieldset disabled={ro} className="space-y-2">
+          <legend className="font-medium">End screen (subscribe slide)</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([['endTitle', 'Title', 'Daily AI signals'], ['endSubtitle', 'Line under it', 'for developers & builders'],
+              ['youTubeHandle', 'YouTube handle', '@your-channel'], ['instagramHandle', 'Instagram handle', '@your.account']] as const).map(([key, label, hint]) => (
+              <label key={key} className="block text-label">
+                {label}
+                <input value={f[key]} placeholder={hint} disabled={ro || (p.fictional && (key === 'youTubeHandle' || key === 'instagramHandle'))}
+                  onChange={e => set({ [key]: e.target.value })} className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
+                {err(key)}
+              </label>
+            ))}
+          </div>
+          <p className="text-label text-muted">Shown for the last 3 seconds with a SUBSCRIBE button.{p.fictional ? ' Fictional workspaces show no real handles.' : ''}</p>
+        </fieldset>
         <div>
           <ChipInput id="pron" label="Pronunciations" hint="word=how to say it, e.g. n8n=n eight n. Press Enter after each one." max={40}
             values={f.pronunciations} disabled={ro} onChange={v => set({ pronunciations: v })} />

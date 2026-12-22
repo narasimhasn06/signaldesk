@@ -90,6 +90,34 @@ public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> 
             log.LogInformation("Seeded presenter settings for {Slug}", slug);
         }
         await db.SaveChangesAsync(ct);
+
+        // Day 7: the subscribe end screen. Only the real workspace shows real channel handles.
+        foreach (var (slug, workspaceId) in bySlug)
+        {
+            var profile = await db.BrandProfiles.SingleOrDefaultAsync(p => p.WorkspaceId == workspaceId, ct);
+            if (profile is null || profile.EndTitle.Length > 0) continue;
+            (profile.EndTitle, profile.EndSubtitle, profile.YouTubeHandle, profile.InstagramHandle) = slug switch
+            {
+                NarasimhaSn => ("Daily AI signals", "for developers & builders", "@narasimha-automation", "@narasimha.automation"),
+                Dhruvika => ("AI for your business", "one short update a day", "", ""),
+                _ => ("AI news for builders", "in Hindi and Kannada", "", ""),
+            };
+        }
+        await db.SaveChangesAsync(ct);
+
+        // Day 7: each workspace's Short colour, and Kodu Labs' Shorts in Hindi (its voice is a Hindi voice).
+        foreach (var (slug, workspaceId) in bySlug)
+        {
+            var profile = await db.BrandProfiles.SingleOrDefaultAsync(p => p.WorkspaceId == workspaceId, ct);
+            if (profile is null || profile.AccentColor.Length > 0) continue;
+            (profile.AccentColor, profile.ShortLanguage) = slug switch
+            {
+                NarasimhaSn => ("#0F766E", "en"),
+                Dhruvika => ("#7C3AED", "en"),
+                _ => ("#EA580C", "hi"),
+            };
+        }
+        await db.SaveChangesAsync(ct);
         UserSeed[] users =
         [
             new(OwnerEmail, "Narasimha Murthy SN", false, o.OwnerPassword,
