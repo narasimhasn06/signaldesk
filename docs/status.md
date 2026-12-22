@@ -8,7 +8,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | --- | --- | --- |
 | 1 | Repo, skeleton and CI | ✅ Validated 17 Dec 2026 — 40 tests, CI #6 green on `1f964b7` |
 | 2 | Accounts and sandboxes | ✅ Validated 21 Dec 2026 — 7/7 services, 48 tests, CI #10 green on `3fdde85` |
-| 3 | News radar (ingestion) | 🟡 Code written 22 Dec 2026 — run `day3-run.ps1`, publish n8n, validate |
+| 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
 | 4 | Topic scoring and topic cards | ⚪ |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ⚪ |
 | 6 | Avatar studio | ⚪ |
@@ -24,9 +24,16 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - ElevenLabs: hybrid Shorts on Starter (decided 21 Dec); revisit Creator plan if publishing volume needs it
 - Instagram: @narasimha.automation has 0 posts — post a few by hand before the first API Reel (Day 10) so the account looks active
 - Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
+- Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
+- Until Day 10's deployment the 06:30 IST shift needs the laptop awake with Docker Desktop running
 - Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
 
 ## Log
+
+### 22 Dec 2026 (14:40 IST) — Day 3 validated
+
+- All 5 checks ticked in `day-guides/day-03.md` (full status note there). n8n "Echo morning shift" and "Echo error handler" published; first scheduled run tomorrow 06:30 IST.
+- Next: Day 4 — topic scoring and topic cards (Gemini embeddings, scoring, Telegram Pick / Skip / Combine by 07:30 IST).
 
 ### 22 Dec 2026 (14:12 IST) — Day 3 script all green
 

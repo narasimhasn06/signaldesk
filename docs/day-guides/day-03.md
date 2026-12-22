@@ -129,15 +129,20 @@ Wait for CI (api, web, stack, secrets) to go green, then say **"validate Day 3"*
 
 ## Validate Day 3
 
-- [ ] Manual shift run stores 40+ items with no duplicate URLs (script step 7)
-- [ ] One broken feed is logged and skipped, and the shift still finishes (the test `Manual_shift_stores_news_skips_the_broken_feed_and_merges_duplicates`, and any red row in step 7)
-- [ ] n8n cron workflow published and a test run reaches the API (Step 2)
-- [ ] Today page shows the shift summary (Step 3)
-- [ ] Tests pass, CI green (Step 4)
+- [x] Manual shift run stores 40+ items with no duplicate URLs (script step 7: 77 stories, 0 duplicates)
+- [x] One broken feed is logged and skipped, and the shift still finishes (the test `Manual_shift_stores_news_skips_the_broken_feed_and_merges_duplicates`, and any red row in step 7)
+- [x] n8n cron workflow published and a test run reaches the API (Step 2: Dhruvika shift "Scheduled", 78 new, 0 of 15 failed)
+- [x] Today page shows the shift summary (Step 3)
+- [x] Tests pass, CI green (Step 4: 99/99, CI #12 green on `277cd74`)
 
 ### Day 3 status note
 
-_(filled in at "validate Day 3")_
+**✅ Validated 22 Dec 2026 — 99 tests, CI #12 green on `277cd74`.**
+
+- **Done:** news radar end to end. 15 default sources per workspace; live run 15/15 sources OK, 77 stories in 48 h for Narasimha SN and 78 for Dhruvika (scheduled via n8n), 0 duplicate links; Today, News and Settings → News sources / Banned topics pages; n8n "Echo morning shift" (06:30 IST) and "Echo error handler" published.
+- **Fixed during the run:** migration gave `brand_profiles.banned_topics` no default, so the API failed to start on a database with existing profiles (default `'{}'` added); Gemini answered a "JSON only" request without Google Search, so grounded search now asks to search first, retries in prose and can build stories from grounding supports; the script's duplicate check cut query strings and wrongly flagged distinct Hacker News discussion links.
+- **Changed from the plan:** no RSS for Anthropic, Meta AI blog or Microsoft (grounded search covers them); VentureBeat → Ars Technica; GitHub search instead of a trending API; news endpoint is per workspace; banned topics are a new brand-profile field.
+- **Carried forward:** Gemini stories have no publish date, so they show as found "now" and sit at the top of News; many GitHub repos (some non-English titles). Day 4 scoring should rank these, or trim them then. The 06:30 run needs the laptop awake with Docker running until Day 10's deployment.
 
 ---
 
