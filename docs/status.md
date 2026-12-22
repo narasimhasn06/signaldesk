@@ -11,7 +11,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 3 | News radar (ingestion) | ✅ Validated 22 Dec 2026 — 99 tests, 77 stories / 15 sources, CI #12 green on `277cd74` |
 | 4 | Topic scoring and topic cards | ✅ Validated 22 Dec 2026 (CI #14) |
 | 5 | Writer, fact-check, LinkedIn publishing — **Gate 1** | ✅ Validated 22 Dec 2026 (CI #17) — first LinkedIn post live |
-| 6 | Avatar studio | 🟡 Built 22 Dec 2026 — waiting for the run (`day6-run.ps1`) |
+| 6 | Avatar studio | ✅ Validated 22 Dec 2026 (CI #19) — voice + lip-synced hook/close, ~1,900 credits per Short |
 | 7 | Split-screen composer and captions | ⚪ |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ⚪ |
 | 9 | YouTube Shorts publishing | ⚪ |
@@ -31,7 +31,12 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
-### 22 Dec 2026 — Day 6 built (not yet run)
+### 22 Dec 2026 (18:35 IST) — Day 6 validated
+
+- Narasimha SN Short rendered from a 133-word script: 5.7 s hook and 2.7 s close lip-synced to the base clip, 45 s body voice, all in R2; measured 1,894 credits (lip-sync rate corrected to 135/s). Dhruvika voice-only render (769 credits). Forced failure alerted on Telegram. 156/156 tests; CI #19 green.
+- Next: Day 7 — split-screen composer and captions.
+
+### 22 Dec 2026 — Day 6 built
 
 - Avatar studio on ElevenLabs instead of HeyGen (the Day 2 hybrid decision): cloned voice for hook, body and close; Eleven Lipsync re-mouths a base clip for the hook and close; files in R2; cost entries per call plus measured credits; one retry then Failed + Telegram alert.
 - Dhruvika and Kodu Labs are voice only (library voices); no stock presenter.

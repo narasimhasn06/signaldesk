@@ -142,16 +142,24 @@ Settings in `appsettings.json` (section `Media`): `BaseClipsPath`, `WorkerEnable
 
 ## Validate Day 6
 
-- [ ] Your hook and close play in the Studio page and sound like you (Steps 3–4)
-- [ ] Dhruvika renders in its own (library) voice, voice only (Step 5)
-- [ ] Files are visible in R2 at their public URLs (Step 4)
-- [ ] Cost entries are shown on the pack, estimated and measured (Step 4)
-- [ ] A forced failure produces a Telegram alert (Step 6)
-- [ ] Tests pass, CI green (Step 7)
+- [x] Your hook and close play in the Studio page and sound like you (Steps 3–4)
+- [x] Dhruvika renders in its own (library) voice, voice only (Step 5)
+- [x] Files are visible in R2 at their public URLs (Step 4)
+- [x] Cost entries are shown on the pack, estimated and measured (Step 4)
+- [x] A forced failure produces a Telegram alert (Step 6)
+- [x] Tests pass, CI green (Step 7)
 
 ### Day 6 status note
 
-_To be filled in at validation._
+**Validated 22 Dec 2026 (18:35 IST).** CI #19 green on `bfb392a`.
+
+- `day6-run.ps1`: build, migration `Day6Media`, ffmpeg 6.1.1 in the API image, 7 base clips mounted, **156/156 tests**, web OK.
+- Narasimha SN, Claude Sonnet/Opus 5.6 pack, script v4 (133 words): hook face clip 5.7 s, body voice 45.2 s, close face clip 2.7 s, rendered in about 90 seconds. Voice and lip sync checked by ear and eye: both fine. Public R2 URL answered 200.
+- Cost: estimated 3,054 credits, **measured 1,894**. Voice matches (about 1 credit per character); lip sync measured about 107–134 credits per second, so the rate was changed from 270 to 135.
+- Dhruvika: voice-only render in the Raju voice, 769 credits, no face clips.
+- Forced failure: voice id `bad-voice-test` → ElevenLabs HTTP 400 at "voice: hook", render Failed, Telegram alert received at 18:35. Voice id restored afterwards.
+- Fixed while running: a raw-string brace error in the test fake; the ffmpeg check cut its pipe early (PowerShell reported a failure); `-SkipBuild` added so a render can run while `npm run dev` holds the web packages.
+- Open: there is no single video yet (Day 7 joins the face clips, the body voice and the cards). Seven base clips are on disk but only base-01 to 03 are selected. The first render used the old 75-word script because the new one had been saved in Dhruvika's pack.
 
 ---
 
