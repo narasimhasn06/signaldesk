@@ -368,7 +368,7 @@ function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: Top
   )
 }
 
-/** Day 5 + Day 9: connected accounts (LinkedIn, YouTube). Instagram follows on Day 10. */
+/** Day 5 + Day 9: connected accounts (LinkedIn, YouTube) + Day 10 (Instagram). */
 function ChannelsCard({ workspace }: { workspace: Workspace }) {
   const url = `/api/workspaces/${workspace.slug}/channels`
   const q = useQuery({ queryKey: ['channels', workspace.slug], queryFn: () => api<ChannelList>(url) })
@@ -381,6 +381,7 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
   })
   const li = q.data?.channels.find(c => c.channel === 'linkedin')
   const yt = q.data?.channels.find(c => c.channel === 'youtube')
+  const ig = q.data?.channels.find(c => c.channel === 'instagram')
   const ytInfo = q.data?.youTube
 
   return (
@@ -401,6 +402,19 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
                 {!ytInfo.audited && <li>Uploads go up as <strong>private</strong>: make them public in YouTube Studio. Until Google's YouTube API audit passes, YouTube may lock an upload private; then upload it by hand and paste the link in the Studio.</li>}
                 {ytInfo.refreshTokenDays > 0 && <li>While the Google app is in Testing, the connection lasts {ytInfo.refreshTokenDays} days: reconnect weekly.</li>}
                 <li>At most {ytInfo.maxUploadsPerDay} uploads in any 24 hours, so a mistake can't flood the channel (hand uploads don't count).</li>
+              </ul>
+            )}
+          </div>
+        )}
+        {ig && (
+          <div>
+            <ChannelRow workspace={workspace} channel={ig} label="Instagram" canManage={!!q.data?.canManage}
+              disconnectNote="SignalDesk forgets its copy of the token. Reels already published stay on Instagram; revoke the token itself in Meta Business settings." />
+            {ig.connected && <InstagramLimit workspace={workspace} />}
+            {ig.canConnect && (
+              <ul className="mt-2 space-y-1 text-label text-muted">
+                <li>Uses the system-user token from .env (Meta's API setup with Unified login): Connect checks it against the account and stores it encrypted.</li>
+                <li>Shorts go out as Reels with the channel thumbnail as the cover and Instagram's AI info label. Instagram allows 100 API posts in 24 hours.</li>
               </ul>
             )}
           </div>
@@ -441,14 +455,27 @@ function PlaylistPicker({ workspace }: { workspace: Workspace }) {
   )
 }
 
+/** Day 10: Instagram's publishing limit, read from Meta. */
+function InstagramLimit({ workspace }: { workspace: Workspace }) {
+  const q = useQuery({
+    queryKey: ['instagram-limit', workspace.slug],
+    queryFn: () => api<{ used: number; total: number; remaining: number }>(`/api/workspaces/${workspace.slug}/channels/instagram/limit`),
+    retry: false,
+  })
+  if (q.error) return <p className="mt-1 text-label text-bad">{(q.error as Error).message}</p>
+  if (!q.data) return null
+  return <p className="mt-1 text-label text-muted">{q.data.used} of {q.data.total} API posts used in the last 24 hours ({q.data.remaining} left).</p>
+}
+
 function ChannelRow({ workspace, channel: c, label, canManage, disconnectNote }: {
   workspace: Workspace; channel: ChannelState; label: string; canManage: boolean; disconnectNote: string
 }) {
   const url = `/api/workspaces/${workspace.slug}/channels/${c.channel}`
   const queryClient = useQueryClient()
   const connect = useMutation({
-    mutationFn: () => apiPost<{ url: string }>(`${url}/connect`),
-    onSuccess: r => { window.location.href = r.url },
+    mutationFn: () => apiPost<{ url?: string; message?: string }>(`${url}/connect`),
+    // LinkedIn and YouTube answer with a sign-in page; Instagram (a system-user token from .env) connects at once.
+    onSuccess: r => { if (r.url) window.location.href = r.url; else queryClient.invalidateQueries({ queryKey: ['channels', workspace.slug] }) },
   })
   const disconnect = useMutation({
     mutationFn: () => apiDelete(url),
@@ -467,7 +494,7 @@ function ChannelRow({ workspace, channel: c, label, canManage, disconnectNote }:
       )}
       {canManage && c.canConnect && (
         <Button variant={c.connected ? 'quiet' : 'primary'} onClick={() => connect.mutate()} disabled={connect.isPending}>
-          {connect.isPending ? `Opening ${label === 'YouTube' ? 'Google' : label}…` : c.connected ? 'Reconnect' : `Connect ${label}`}
+          {connect.isPending ? (label === 'Instagram' ? 'Checking the token…' : `Opening ${label === 'YouTube' ? 'Google' : label}…`) : c.connected ? 'Reconnect' : `Connect ${label}`}
         </Button>
       )}
       {canManage && c.connected && (

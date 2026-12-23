@@ -202,7 +202,52 @@ export type Pack = {
   video: VideoApproval
   canRequestApproval: boolean
   youTube: YouTubeState
+  instagram: InstagramState
+  schedules: ScheduledPost[]
 }
+
+// Day 10: the Short on Instagram, scheduled posts and the calendar
+export type InstagramState = {
+  state: 'NotAllowed' | 'NotReady' | 'Ready' | 'Failed' | 'Scheduled' | 'Queued' | 'Publishing' | 'Published'
+  reason: string
+  connected: boolean
+  account: string | null
+  canPublish: boolean
+  mediaId: string | null
+  url: string | null
+  publishedAt: string | null
+  publishedByName: string | null
+  lastError: string | null
+  coverSet: boolean
+  scheduledFor: string | null
+}
+
+export type ScheduleChannel = 'linkedin' | 'youtube' | 'instagram'
+export type ScheduleStatus = 'Scheduled' | 'Publishing' | 'Done' | 'Failed' | 'Cancelled'
+export type ScheduledPost = {
+  id: string
+  channel: ScheduleChannel
+  at: string
+  status: ScheduleStatus
+  privacy: YouTubePrivacy | null
+  shareToFeed: boolean
+  warning: string | null
+  canCancel: boolean
+}
+
+export type CalendarItem = {
+  scheduleId: string | null
+  packId: string
+  topicTitle: string
+  channel: ScheduleChannel
+  at: string
+  status: ScheduleStatus
+  url: string | null
+  note: string | null
+  warning: string | null
+  canCancel: boolean
+}
+export type Calendar = { from: string; to: string; items: CalendarItem[]; canSchedule: boolean }
 
 // Day 9: the Short on YouTube
 export type YouTubePrivacy = 'private' | 'unlisted' | 'public'

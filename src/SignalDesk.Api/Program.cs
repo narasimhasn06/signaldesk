@@ -32,6 +32,9 @@ builder.Services.AddHostedService<TelegramPollingService>();
 builder.Services.AddHostedService<ContentWorker>();
 // Day 6: avatar renders (voice, lip sync, R2) run in the background too.
 builder.Services.AddHostedService<MediaWorker>();
+// Day 10: scheduled posts (LinkedIn, YouTube, Instagram) and Instagram's Publish now.
+builder.Services.Configure<SignalDesk.Api.Content.SchedulerOptions>(builder.Configuration.GetSection(SignalDesk.Api.Content.SchedulerOptions.Section));
+builder.Services.AddHostedService<SchedulerWorker>();
 
 var app = builder.Build();
 

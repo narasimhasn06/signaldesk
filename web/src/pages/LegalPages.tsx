@@ -73,8 +73,9 @@ export function PrivacyPage() {
       <ul>
         <li><strong>Sign-in:</strong> name, email and a hashed password for each SignalDesk user; the session is kept in your browser.</li>
         <li><strong>News and drafts:</strong> public articles and feeds, and the drafts, edits and approvals made in SignalDesk.</li>
-        <li><strong>Other connected accounts:</strong> LinkedIn (to post as the member who connected it) and, later, Instagram, handled the
-          same way: encrypted tokens, publishing only after approval.</li>
+        <li><strong>Other connected accounts:</strong> LinkedIn (to post as the member who connected it) and Instagram (to read the connected
+          professional account's id and username, check its daily publishing limit, and publish approved Shorts as Reels with Instagram's AI
+          info label), handled the same way: encrypted tokens, publishing only after approval, scheduled posts checked again at their time.</li>
         <li><strong>Service providers</strong> that process data for SignalDesk: Google Gemini (writing and checking drafts), ElevenLabs (voice
           and lip-sync for the operator's own recorded voice and face), Cloudflare R2 (storing finished videos), Telegram (approval messages to
           the operator), and the hosting and database providers.</li>

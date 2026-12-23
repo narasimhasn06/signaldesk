@@ -1162,6 +1162,88 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("renders", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.ScheduledPost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PackId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_id");
+
+                    b.Property<string>("Privacy")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("privacy");
+
+                    b.Property<Guid?>("PublicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("publication_id");
+
+                    b.Property<bool>("ShareToFeed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("share_to_feed");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scheduled_posts");
+
+                    b.HasIndex("PackId")
+                        .HasDatabaseName("ix_scheduled_posts_pack_id");
+
+                    b.HasIndex("Status", "DueAt")
+                        .HasDatabaseName("ix_scheduled_posts_status_due_at");
+
+                    b.HasIndex("WorkspaceId", "DueAt")
+                        .HasDatabaseName("ix_scheduled_posts_workspace_id_due_at");
+
+                    b.ToTable("scheduled_posts", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1739,6 +1821,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_renders_content_packs_pack_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.ScheduledPost", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.ContentPack", null)
+                        .WithMany()
+                        .HasForeignKey("PackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_posts_content_packs_pack_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>

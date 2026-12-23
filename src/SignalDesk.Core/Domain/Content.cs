@@ -125,12 +125,12 @@ public sealed class ChannelConnection
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkspaceId { get; set; }
-    /// <summary>"linkedin" or "youtube" (Instagram follows on Day 10).</summary>
+    /// <summary>"linkedin", "youtube" or "instagram".</summary>
     public string Channel { get; set; } = "";
-    /// <summary>LinkedIn: the member URN (urn:li:person:…), the post author. YouTube: the channel id (UC…).</summary>
+    /// <summary>LinkedIn: the member URN (urn:li:person:…), the post author. YouTube: the channel id (UC…). Instagram: the IG user id (17841…).</summary>
     public string AccountId { get; set; } = "";
     public string AccountName { get; set; } = "";
-    /// <summary>The access token (LinkedIn) or refresh token (YouTube), encrypted. Never sent to the browser.</summary>
+    /// <summary>The access token (LinkedIn, Instagram) or refresh token (YouTube), encrypted. Never sent to the browser.</summary>
     public string ProtectedToken { get; set; } = "";
     public string Scopes { get; set; } = "";
     public DateTime ExpiresAt { get; set; }
@@ -189,4 +189,41 @@ public sealed class DataProtectionKeyRow
     public int Id { get; set; }
     public string? FriendlyName { get; set; }
     public string? Xml { get; set; }
+}
+
+public enum ScheduleStatus
+{
+    /// <summary>Waiting for its time.</summary>
+    Scheduled = 0,
+    /// <summary>The scheduler is publishing it now.</summary>
+    Publishing = 1,
+    Done = 2,
+    Failed = 3,
+    Cancelled = 4,
+}
+
+/// <summary>
+/// Day 10: one channel of a pack, to go out at a set time (or as soon as possible, for Instagram's "Publish now"). The
+/// scheduler publishes due posts every 30 seconds with the same checks as the buttons, so an approval withdrawn by an edit
+/// stops it. The result is a row in <c>publications</c>.
+/// </summary>
+public sealed class ScheduledPost
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkspaceId { get; set; }
+    public Guid PackId { get; set; }
+    public ContentChannel Channel { get; set; }
+    public DateTime DueAt { get; set; }
+    public ScheduleStatus Status { get; set; } = ScheduleStatus.Scheduled;
+    /// <summary>YouTube: private, unlisted or public.</summary>
+    public string? Privacy { get; set; }
+    /// <summary>Instagram: the Reel also shows in the profile grid (feed), not only in the Reels tab.</summary>
+    public bool ShareToFeed { get; set; } = true;
+    /// <summary>What happened: the channel's message, or why it failed or was cancelled.</summary>
+    public string? Note { get; set; }
+    public Guid? PublicationId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime? StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
 }

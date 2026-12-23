@@ -122,6 +122,15 @@ public sealed class InstagramOptions
     public string AppId { get; set; } = "";
     public string AppSecret { get; set; } = "";
     public string GraphBaseUrl { get; set; } = "https://graph.facebook.com";
+    /// <summary>Day 10: the Graph API version every call names (Meta supports each version for about two years).</summary>
+    public string GraphVersion { get; set; } = "v25.0";
+    /// <summary>Day 10: Meta processes the Reel before it can be published; the container's status is read this often...</summary>
+    public int PollSeconds { get; set; } = 5;
+    /// <summary>...for at most this long (Meta lets a container live 24 hours; a Short is usually ready in under a minute).</summary>
+    public int MaxWaitSeconds { get; set; } = 600;
+    /// <summary>Day 10: sets is_ai_generated=true (Instagram's "AI info" label) on every Reel. Echo's Shorts use an AI avatar and voice.</summary>
+    public bool AiLabel { get; set; } = true;
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(AccessToken) && !string.IsNullOrWhiteSpace(UserId);
     /// <summary>Meta wants an https redirect, so this points at the deployed API (Day 10).</summary>
     public string RedirectUri { get; set; } = "https://api.signaldesk.narasimhasn.com/api/channels/instagram/callback";
 }

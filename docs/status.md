@@ -15,14 +15,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 7 | Split-screen composer and captions | ✅ Validated 22 Dec 2026 (CI #21) — 58.5 s Short with captions and subscribe end screen; Hindi Short for Kodu Labs |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
-| 10 | Instagram Reels, scheduler, deploy — **Gate 3** | ⚪ |
+| 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A built 24 Dec 2026 (Reels, scheduler, calendar; 201 tests) — Part B deploy next |
 | 11 | Employee layer (Echo) | ⚪ |
 | 12 | Metrics loop, hardening, launch pack | ⚪ |
 
 ## Open items carried between days
 
 - ElevenLabs: hybrid Shorts on Starter (decided 21 Dec); revisit Creator plan if publishing volume needs it
-- Instagram: @narasimha.automation has 0 posts — post a few by hand before the first API Reel (Day 10) so the account looks active
 - Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
 - Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
 - Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall. Script length: writer now retries under 110 words (Day 6)
@@ -31,6 +30,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
+
+### 24 Dec 2026 — Day 10 Part A built
+
+- Instagram: Connect Instagram checks the system-user token from `.env` (Unified login) and stores it encrypted; Reels publish through the Graph API (REELS container → status poll → `media_publish`), with the channel-format thumbnail as cover, `is_ai_generated=true` (AI info label), and a check of the 24-hour publishing limit first. Permalink saved in `publications`; Telegram confirmation.
+- Scheduler: `scheduled_posts` table; LinkedIn (approve and schedule), YouTube (upload later) and Instagram (publish now / schedule). Runs in the API every 30 s, checks approvals again at the time, never retries a cut-off post blind.
+- Calendar page: week view per channel with cancel. Deferred: drag-to-reschedule and best-time suggestions (Day 12 metrics).
+- @narasimha.automation already had 2 Reels and 19 followers, so the "post a few by hand" item is closed.
 
 ### 23 Dec 2026 (19:50 IST) — Day 9 validated
 

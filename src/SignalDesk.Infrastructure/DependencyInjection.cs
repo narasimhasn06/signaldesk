@@ -83,6 +83,14 @@ public static class DependencyInjection
         services.AddScoped<YouTubeClient>();
         services.AddScoped<YouTubeConnector>();
         services.AddScoped<YouTubePublisher>();
+        // Day 10: Instagram Reels (Graph API, system-user token) and the per-channel scheduler.
+        services.AddHttpClient(InstagramClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(2));
+        services.AddScoped<InstagramClient>();
+        services.AddScoped<InstagramConnector>();
+        services.AddScoped<InstagramPublisher>();
+        services.AddScoped<ScheduleService>();
+        services.AddScoped<ChannelPublishers>();
+        services.AddSingleton<SchedulerSignal>();
         services.AddScoped<ContentWriter>();
         services.AddScoped<FactChecker>();
         services.AddScoped<ContentPackService>();

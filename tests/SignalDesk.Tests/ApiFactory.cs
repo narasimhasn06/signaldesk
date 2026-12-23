@@ -38,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakeYouTube YouTube { get; } = new();
     public const string GoogleClientId = "test-google-client.apps.googleusercontent.com";
 
+    /// <summary>Day 10: the Instagram Graph API.</summary>
+    public FakeInstagram Instagram { get; } = new();
+
     /// <summary>Day 6: ElevenLabs voice and lip sync, R2 and ffmpeg.</summary>
     public FakeElevenLabs Eleven { get; } = new();
     public FakeStorage Storage { get; } = new();
@@ -95,6 +98,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["YouTube:TokenUrl"] = "https://oauth2.google.test/token",
             ["YouTube:RevokeUrl"] = "https://oauth2.google.test/revoke",
             ["YouTube:ApiBaseUrl"] = "https://youtube.google.test",
+            // Day 10: Instagram against the fake Graph API; no waiting between status reads; the scheduler runs on request.
+            ["Instagram:AccessToken"] = FakeInstagram.Token,
+            ["Instagram:UserId"] = FakeInstagram.UserId,
+            ["Instagram:GraphBaseUrl"] = "https://graph.facebook.test",
+            ["Instagram:GraphVersion"] = "v25.0",
+            ["Instagram:PollSeconds"] = "0",
+            ["Scheduler:Enabled"] = "false",
         }));
         builder.ConfigureTestServices(services =>
         {
@@ -103,6 +113,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddHttpClient(LinkedInClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new PassThroughLinkedIn(LinkedIn));
             services.AddHttpClient(ElevenLabsClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(Eleven));
             services.AddHttpClient(YouTubeClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(YouTube));
+            services.AddHttpClient(InstagramClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(Instagram));
             services.AddSingleton<IMediaStorage>(Storage);
             services.AddSingleton<IVideoTools>(Video);
             services.AddSingleton(new RenderTiming { PollDelayFactor = 0, RetryDelay = TimeSpan.Zero });

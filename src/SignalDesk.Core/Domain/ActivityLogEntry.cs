@@ -54,4 +54,9 @@ public static class ActivityActions
     public const string PackApprovalRequested = "pack.approval_requested";
     public const string PackYouTubeUploaded = "pack.youtube_uploaded";
     public const string PackYouTubeFailed = "pack.youtube_failed";
+    public const string PackInstagramPublished = "pack.instagram_published";
+    public const string PackInstagramFailed = "pack.instagram_failed";
+    public const string PackScheduled = "pack.scheduled";
+    public const string ScheduleCancelled = "pack.schedule_cancelled";
+    public const string ScheduleRan = "pack.schedule_ran";
 }

@@ -22,6 +22,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<ContentClaim> Claims => Set<ContentClaim>();
     public DbSet<ChannelConnection> ChannelConnections => Set<ChannelConnection>();
     public DbSet<Publication> Publications => Set<Publication>();
+    public DbSet<ScheduledPost> ScheduledPosts => Set<ScheduledPost>();
     public DbSet<ContentSettings> ContentSettings => Set<ContentSettings>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
     public DbSet<Render> Renders => Set<Render>();
@@ -263,6 +264,21 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasIndex(p => p.PackId);
             e.HasIndex(p => new { p.WorkspaceId, p.CreatedAt });
             e.HasOne<ContentPack>().WithMany().HasForeignKey(p => p.PackId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ScheduledPost>(e =>
+        {
+            e.ToTable("scheduled_posts");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Channel).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Privacy).HasMaxLength(20);
+            e.Property(s => s.Note).HasMaxLength(600);
+            e.Property(s => s.CreatedBy).HasMaxLength(64);
+            e.HasIndex(s => new { s.Status, s.DueAt });
+            e.HasIndex(s => new { s.WorkspaceId, s.DueAt });
+            e.HasIndex(s => s.PackId);
+            e.HasOne<ContentPack>().WithMany().HasForeignKey(s => s.PackId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ContentSettings>(e =>

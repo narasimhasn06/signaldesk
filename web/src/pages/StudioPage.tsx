@@ -7,6 +7,7 @@ import { ago, when } from '../lib/format'
 import type { ChannelName, Composition, Draft, DraftInput, DraftVersion, Pack, PackAction, PackList, PackStatus, RenderEstimate, RenderInfo, RenderList, RenderStatus, VideoApproval, Workspace, YouTubePrivacy } from '../lib/types'
 import { lineDiff } from '../lib/diff'
 import { useWorkspace } from '../lib/workspaceContext'
+import { ScheduleControl, ScheduledLines } from '../components/Schedule'
 
 const statusLabel: Record<PackStatus, string> = {
   Writing: 'Writing…', NeedsFixes: 'Needs fixes', AwaitingApproval: 'Waiting for approval', ReadyToPublish: 'Ready to publish',
@@ -87,7 +88,12 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
   const q = useQuery({
     queryKey: ['pack', workspace.slug, packId],
     queryFn: () => api<Pack>(url),
-    refetchInterval: d => (d.state.data?.status === 'Writing' || d.state.data?.status === 'Publishing' ? 4_000 : 20_000),
+    refetchInterval: d => {
+      const x = d.state.data
+      const busy = x?.status === 'Writing' || x?.status === 'Publishing' || x?.instagram.state === 'Queued' || x?.instagram.state === 'Publishing'
+        || x?.schedules.some(s => s.status === 'Publishing')
+      return busy ? 4_000 : 20_000
+    },
   })
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
   const refresh = () => {
@@ -99,6 +105,12 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
     onSuccess: r => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() },
     onError: e => { setMessage({ text: (e as Error).message, ok: false }); refresh() },
   })
+
+  const done = (r: PackAction | null, ok: boolean, text?: string) => {
+    if (r) queryClient.setQueryData(['pack', workspace.slug, packId], r.pack)
+    setMessage({ text: text ?? r?.message ?? (ok ? '' : 'Failed'), ok })
+    refresh()
+  }
 
   const p = q.data
   if (q.error) return <ErrorNote message={(q.error as Error).message} />
@@ -141,6 +153,10 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
               {p.approval.decision === 'Publish' ? 'Approve and publish' : 'Approve'}
             </Button>
           )}
+          {canApproveNow && p.approval.decision === 'Publish' && (
+            <ScheduleControl url={url} channel="linkedin" label="Approve and schedule…" onDone={done}
+              confirmText={at => `Approve this post and publish it on LinkedIn at ${at.toLocaleString()}? It goes out publicly under your name then, unless you edit it or cancel the schedule first.`} />
+          )}
           {canPublishNow && (
             <Button onClick={() => { if (window.confirm('Publish the approved post on LinkedIn now?')) action.mutate('publish') }} disabled={action.isPending}>Publish now</Button>
           )}
@@ -153,11 +169,14 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           )}
           {message && <span role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-ok' : 'text-bad'}`}>{message.text}</span>}
         </div>
+        <ScheduledLines pack={p} channel="linkedin" url={url} timezone={workspace.timezone} onDone={done} />
         <VideoApprovalRow video={p.video} canApprove={p.canApprove} pending={action.isPending && action.variables === 'approve?channel=video'}
           timezone={workspace.timezone} onApprove={() => action.mutate('approve?channel=video')} />
-        {p.video.state === 'Approved' || p.youTube.state === 'Uploaded' || p.youTube.state === 'Failed'
-          ? <YouTubeRow workspace={workspace} pack={p}
-              onDone={(r, ok) => { if (r) queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: ok ? r?.message ?? '' : (r?.message ?? 'Failed'), ok }); refresh() }} />
+        {p.video.state === 'Approved' || p.youTube.state === 'Uploaded' || p.youTube.state === 'Failed' || p.schedules.some(s => s.channel === 'youtube')
+          ? <YouTubeRow workspace={workspace} pack={p} onDone={(r, ok, text) => done(r, ok, text)} />
+          : null}
+        {p.video.state === 'Approved' || !['NotReady', 'NotAllowed'].includes(p.instagram.state)
+          ? <InstagramRow workspace={workspace} pack={p} onDone={done} />
           : null}
         {p.notes.length > 0 && (
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-label text-muted">{p.notes.map(n => <li key={n}>{n}</li>)}</ul>
@@ -214,7 +233,7 @@ function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
         <Chip tone={tone}>{video.state === 'Approved' ? 'Approved' : video.state === 'Blocked' ? 'Not ready' : 'Waiting for approval'}</Chip>
       </div>
       {video.state === 'Approved'
-        ? <p className="mt-1 text-label text-muted">Approved {video.approvedAt ? when(video.approvedAt, timezone) : ''} by {video.approvedByName} via {video.approvedVia}. Upload it to YouTube below; Instagram follows on Day 10.</p>
+        ? <p className="mt-1 text-label text-muted">Approved {video.approvedAt ? when(video.approvedAt, timezone) : ''} by {video.approvedByName} via {video.approvedVia}. Upload it to YouTube and publish it on Instagram below.</p>
         : <p className={`mt-1 text-sm ${video.state === 'Blocked' ? 'text-warn' : 'text-muted'}`}>{video.reason}</p>}
       {video.state === 'Pending' && canApprove && (
         <Button className="mt-2" onClick={() => { if (window.confirm('Approve this finished Short? The YouTube upload uses exactly this video.')) onApprove() }} disabled={pending}>
@@ -226,9 +245,10 @@ function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
 }
 
 /** Day 9: upload the approved Short to YouTube (as private until the API audit passes), or record a hand upload by its link. */
-function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean) => void }) {
+function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean, text?: string) => void }) {
   const yt = pack.youTube
-  const url = `/api/workspaces/${workspace.slug}/packs/${pack.id}/youtube`
+  const packUrl = `/api/workspaces/${workspace.slug}/packs/${pack.id}`
+  const url = `${packUrl}/youtube`
   const [privacy, setPrivacy] = useState<YouTubePrivacy>('private')
   const [schedule, setSchedule] = useState('')
   const [error, setError] = useState('')
@@ -312,8 +332,13 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
           <Button onClick={() => { if (window.confirm(confirmText())) upload.mutate() }} disabled={upload.isPending}>
             {upload.isPending ? 'Uploading (up to a minute)…' : yt.state === 'Failed' ? 'Try the upload again' : 'Upload to YouTube'}
           </Button>
+          {!schedule && pack.schedules.every(s => s.channel !== 'youtube') && (
+            <ScheduleControl url={packUrl} channel="youtube" privacy={privacy} label="Upload later…" onDone={onDone}
+              confirmText={at => `Upload this Short to YouTube as ${privacy} at ${at.toLocaleString()}?`} />
+          )}
         </div>
       )}
+      <ScheduledLines pack={pack} channel="youtube" url={packUrl} timezone={workspace.timezone} onDone={onDone} />
       {yt.canUpload && !yt.audited && (
         <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, uploads go up as private and YouTube may lock them; make one public in YouTube Studio, or upload by hand and paste the link.</p>
       )}
@@ -326,6 +351,57 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
         </form>
       )}
       {error && <p role="alert" className="mt-1 text-sm text-bad">{error}</p>}
+    </div>
+  )
+}
+
+/** Day 10: the approved Short on Instagram as a Reel (cover = the channel thumbnail, AI info label set). */
+function InstagramRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean, text?: string) => void }) {
+  const ig = pack.instagram
+  const packUrl = `/api/workspaces/${workspace.slug}/packs/${pack.id}`
+  const [feed, setFeed] = useState(true)
+  const publish = useMutation({
+    mutationFn: () => apiPost<PackAction>(`${packUrl}/instagram`, { shareToFeed: feed }),
+    onSuccess: r => onDone(r, true),
+    onError: e => onDone(null, false, (e as Error).message),
+  })
+  const tone: Tone = ig.state === 'Published' ? 'ok' : ig.state === 'Failed' ? 'bad' : ig.state === 'Ready' ? 'info'
+    : ig.state === 'Scheduled' ? 'echo' : ig.state === 'Queued' || ig.state === 'Publishing' ? 'info' : 'warn'
+  const label: Record<typeof ig.state, string> = {
+    NotAllowed: 'Not published here', NotReady: 'Not ready', Ready: 'Ready to publish', Failed: 'Publish failed', Scheduled: 'Scheduled',
+    Queued: 'Queued', Publishing: 'Publishing…', Published: 'On Instagram',
+  }
+  return (
+    <div className="mt-3 rounded-lg bg-sunken px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Instagram</span>
+        <Chip tone={tone}>{label[ig.state]}</Chip>
+        {ig.account && <span className="text-label text-muted">{ig.account}</span>}
+      </div>
+      <p className={`mt-1 text-sm ${ig.state === 'Failed' ? 'text-bad' : 'text-muted'}`}>{ig.reason}</p>
+      {ig.state === 'Published' && ig.url && (
+        <p className="mt-1 text-sm">
+          <a className="text-brand underline" href={ig.url} target="_blank" rel="noopener noreferrer">Open the Reel ↗</a>
+          {ig.publishedAt && <span className="text-label text-muted"> · published {when(ig.publishedAt, workspace.timezone)}{ig.publishedByName ? ` by ${ig.publishedByName}` : ''}</span>}
+          <span className="text-label text-muted"> · cover: {ig.coverSet ? 'channel thumbnail' : 'first frame'} · AI info label</span>
+        </p>
+      )}
+      {ig.canPublish && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={feed} onChange={e => setFeed(e.target.checked)} />
+            Also show in the profile grid
+          </label>
+          <Button onClick={() => { if (window.confirm(`Publish this Short on Instagram${ig.account ? ` (${ig.account})` : ''} now? Reels are public.`)) publish.mutate() }}
+            disabled={publish.isPending}>
+            {publish.isPending ? 'Queuing…' : ig.state === 'Failed' ? 'Try again' : 'Publish now'}
+          </Button>
+          <ScheduleControl url={packUrl} channel="instagram" shareToFeed={feed} onDone={onDone}
+            confirmText={at => `Publish this Short on Instagram at ${at.toLocaleString()}? Reels are public.`} />
+        </div>
+      )}
+      {ig.canPublish && <p className="mt-1 text-label text-muted">Instagram fetches the MP4 and its cover from R2, processes it (usually under a minute), then Echo publishes it with the AI info label.</p>}
+      <ScheduledLines pack={pack} channel="instagram" url={packUrl} timezone={workspace.timezone} onDone={onDone} />
     </div>
   )
 }

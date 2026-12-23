@@ -248,6 +248,54 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         return await PublishAsync(pack, actor, requestId, ct);
     }
 
+    public const string ScheduledPrefix = "Scheduled:";
+
+    /// <summary>
+    /// Day 10: the owner approves the LinkedIn post to go out later. The pack waits at ready to publish with the time as
+    /// its reason; the scheduler posts it then (an edit before that withdraws the approval, and the scheduler stops).
+    /// </summary>
+    public async Task<PackResult> ApproveForLaterAsync(ContentPack pack, DateTime at, string actor, string via, string? requestId, CancellationToken ct)
+    {
+        switch (pack.Status)
+        {
+            case PackStatus.Writing: return new(false, "Echo is still writing this pack.", pack);
+            case PackStatus.Publishing: return new(false, "Publishing is already under way.", pack);
+            case PackStatus.Published: return new(false, "This post is already on LinkedIn.", pack);
+            case PackStatus.Failed: return new(false, "The writer failed on this pack: regenerate it first.", pack);
+        }
+        var workspace = await db.Workspaces.SingleAsync(w => w.Id == pack.WorkspaceId, ct);
+        var check = await CheckAsync(pack, workspace, ct);
+        if (check.Decision == PublishDecision.Blocked) return new(false, check.Reason, pack);
+        if (check.Decision == PublishDecision.ReadyOnly) return new(false, $"Can't schedule: {check.Reason}", pack);
+        var first = pack.ApprovedAt is null;
+        pack.ApprovedAt ??= Now;
+        pack.ApprovedBy ??= actor;
+        pack.ApprovedVia ??= via;
+        pack.Status = PackStatus.ReadyToPublish;
+        pack.StatusReason = $"{ScheduledPrefix} posts on LinkedIn at {at:yyyy-MM-dd HH:mm} UTC.";
+        pack.UpdatedAt = Now;
+        await db.SaveChangesAsync(ct);
+        if (first)
+            await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackApproved,
+                new { packId = pack.Id, via, decision = "Scheduled", at }, requestId, ct);
+        await RefreshTelegramAsync(pack, ct);
+        return new(true, pack.StatusReason, pack);
+    }
+
+    /// <summary>Day 10: a cancelled LinkedIn schedule takes its approval back with it (approve again to post).</summary>
+    public async Task UnscheduleAsync(ContentPack pack, CancellationToken ct)
+    {
+        if (pack.Status != PackStatus.ReadyToPublish || pack.StatusReason?.StartsWith(ScheduledPrefix, StringComparison.Ordinal) != true) return;
+        pack.Status = PackStatus.AwaitingApproval;
+        pack.StatusReason = null;
+        pack.ApprovedAt = null;
+        pack.ApprovedBy = null;
+        pack.ApprovedVia = null;
+        pack.UpdatedAt = Now;
+        await db.SaveChangesAsync(ct);
+        await RefreshTelegramAsync(pack, ct);
+    }
+
     /// <summary>Posts the approved LinkedIn draft. Safe to call again: a pack is never posted twice.</summary>
     public async Task<PackResult> PublishAsync(ContentPack pack, string actor, string? requestId, CancellationToken ct)
     {
@@ -422,7 +470,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             return (new(PublishDecision.ReadyOnly, "Drafts only (L1): the approval is recorded, but Echo never publishes here."), latest);
         if (workspace.Kind == WorkspaceKind.Fictional)
             return (new(PublishDecision.ReadyOnly, "Fictional workspace: the approval is recorded; no real channel is connected."), latest);
-        return (new(PublishDecision.Publish, "Approve the Short, then upload it to YouTube (Instagram follows on Day 10)."), latest);
+        return (new(PublishDecision.Publish, "Approve the Short, then upload it to YouTube and publish it on Instagram."), latest);
     }
 
     /// <summary>Is the Short approved, and is the approval for the newest finished Short?</summary>
