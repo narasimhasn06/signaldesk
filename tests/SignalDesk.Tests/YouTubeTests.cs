@@ -129,7 +129,7 @@ public class YouTubeTests(ApiFactory factory)
         Assert.Equal("Uploaded", done.YouTube.State);
         Assert.Equal((FakeYouTube.VideoId, $"https://youtube.com/shorts/{FakeYouTube.VideoId}"), (done.YouTube.VideoId, done.YouTube.Url));
         Assert.Equal("private", done.YouTube.Privacy);                   // what YouTube answered (unaudited project)
-        Assert.Contains("locked private", done.YouTube.Reason);
+        Assert.Contains("Uploaded as private", done.YouTube.Reason);
         Assert.False(done.YouTube.ByHand);
         // The Short's thumbnail and the playlist, right after the upload.
         Assert.True(done.YouTube.ThumbnailSet);

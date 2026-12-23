@@ -16,13 +16,14 @@ _Written 23 Dec 2026 · Phase 2 (the Short) · Plan reference: [Day 9 in the bui
 
 ---
 
-## One rule that shapes the day: API uploads are locked private until the audit
+## The private-first rule (and what actually happened)
 
-YouTube locks every video uploaded through an API project that hasn't passed Google's **YouTube API audit** as **private**. A locked video can't be made public later, not even in YouTube Studio, and the lock can't be appealed: the video has to be uploaded again by hand or through an audited project. So until the audit passes:
+YouTube's help pages say videos uploaded through an API project that hasn't passed Google's **YouTube API audit** are locked as **private** and can't be appealed. So SignalDesk uploads as private and plans for that:
 
-1. **Upload to YouTube** in SignalDesk still runs the whole pipeline: the video lands on your channel as *Private (locked)* with the title, description, tags and AI label, and the link is saved. Use it to check everything is right.
-2. To **publish**, upload the MP4 by hand in YouTube Studio (Download MP4 from the video card; copy the title, description and tags from the YouTube tab), then paste the new video's link in the Studio (**Save link**). That link becomes the pack's YouTube publication.
-3. The **audit form** goes in after Day 10, when the privacy policy, terms and app are live at `signaldesk.narasimhasn.com` (Google wants public URLs). Once it passes, set `YOUTUBE_AUDITED=true` and uploads can be public or scheduled straight from SignalDesk.
+1. **Upload to YouTube** runs the whole pipeline: the Short lands on your channel as *Private* with title, description, tags, AI label, thumbnail and playlist, and the link is saved.
+2. **Publish** it in YouTube Studio (Visibility → Public), then **Check status on YouTube** in the Studio. On 23 Dec 2026 YouTube allowed this for the first upload.
+3. **If YouTube has locked it**, upload the MP4 by hand (Download MP4; title, description and tags from the YouTube tab), paste the new link in **Save link**, and **Apply thumbnail and playlist**.
+4. The **audit form** goes in after Day 10, when the privacy policy, terms and app are live at `signaldesk.narasimhasn.com`. Once it passes, set `YOUTUBE_AUDITED=true` and uploads can be public or scheduled straight from SignalDesk.
 
 ---
 
@@ -30,7 +31,7 @@ YouTube locks every video uploaded through an API project that hasn't passed Goo
 
 | Where | What it does |
 | --- | --- |
-| **Settings → Channels** | A **YouTube** row next to LinkedIn: Connect YouTube (Google sign-in), Reconnect, Disconnect (also revokes the token at Google). Notes: locked private until the audit; the Google sign-in lasts 7 days while the Google app is in Testing; at most 3 API uploads in any 24 hours |
+| **Settings → Channels** | A **YouTube** row next to LinkedIn: Connect YouTube (Google sign-in), Reconnect, Disconnect (also revokes the token at Google). Notes: uploads go up private (YouTube may lock them until the audit); the Google sign-in lasts 7 days while the Google app is in Testing; at most 3 API uploads in any 24 hours |
 | **Studio → top card** | Under "Short (YouTube and Instagram)", once the Short is approved: a **YouTube** row. Privacy (private, unlisted, public), **Upload to YouTube** with a confirm, then the link, YouTube Studio link, **Check status on YouTube**, and **Save link** for a hand upload. "N of 3 uploads left today" |
 | **What's sent** | Title (≤ 100 characters, no `<` `>`), description with the sources and `#Shorts`, tags (≤ 500 characters in all), category Science & Technology, the workspace's language, **altered or synthetic content: yes**, not made for kids. Then the Short's **thumbnail** in the channel's format (your face from the hook clip, yellow label pill, three-line headline with the middle line big and yellow, teal pill, the mark; words by Gemini from the YouTube title and script, numbers only from them) and, if one is chosen, the **playlist** |
 | **Settings → Channels → YouTube** | **Playlist for Shorts**: pick one of the channel's playlists; every upload is added to it |
@@ -103,20 +104,20 @@ If it says the upload permission wasn't granted, connect again and tick it.
 
 1. **Studio** → the **Claude Sonnet 5.6** pack. Its Short was approved on Day 8, so the YouTube row says **Ready to upload** and **3 of 3 uploads left today**.
 2. Keep **Private** → **Upload to YouTube** → confirm. It takes 10–40 seconds.
-3. The row turns to **On YouTube · locked private** with the link and **YouTube Studio ↗**. Telegram gets "▶️ Short uploaded to YouTube".
+3. The row turns to **On YouTube · private** with the link and **YouTube Studio ↗**. Telegram gets "▶️ Short uploaded to YouTube".
 
-### Step 5 — Check it in YouTube Studio, then publish by hand (≈10 min)
+### Step 5 — Check it in YouTube Studio, then publish (≈10 min)
 
 1. Open **YouTube Studio ↗**. Check:
-   - **Visibility:** Private, with a note that it's locked (expected before the audit);
+   - **Visibility:** Private;
    - **Title, description** (with the source links and `#Shorts`) and **Tags** (Show more);
    - **Altered content: Yes** (the AI label).
-2. Publish by hand:
+2. Visibility → **Public** → Save, then **Check status on YouTube** in the Studio (the row shows *public*). Only if YouTube refuses (locked), publish by hand:
    1. In SignalDesk, **Download MP4** in the video card.
    2. YouTube Studio → **Create → Upload videos** → the MP4. Paste the title, description and tags from the Studio's **YouTube** tab. **Altered content: Yes.** Not made for kids. Visibility **Public** → Publish.
    3. Copy the new video's link (Share → Copy link).
 3. In SignalDesk, paste it in **Save link** under the YouTube row. The row shows **On YouTube · public · by hand**; **Check status on YouTube** reads it back as public.
-4. Optional: in YouTube Studio, delete the locked private copy so it doesn't clutter the channel.
+4. After a hand upload, delete the private copy in YouTube Studio so it doesn't clutter the channel.
 
 ### Step 6 — Commit and push
 
@@ -150,16 +151,23 @@ Quota: each upload uses one of the project's 100 daily `videos.insert` calls (up
 
 ## Validate Day 9
 
-- [ ] YouTube connected; the token is stored encrypted (Step 3, and the tests)
-- [ ] One approved Short uploaded to @narasimha-automation (private), with the AI label visible in YouTube Studio (Steps 4–5)
-- [ ] Title, description links and tags correct (Step 5)
-- [ ] Published by hand; the public link saved in `publications` (Step 5)
-- [ ] Telegram confirmation received (Step 4)
-- [ ] Tests pass, CI green (Step 6)
+- [x] YouTube connected; the token is stored encrypted (Step 3, and the tests)
+- [x] One approved Short uploaded to @narasimha-automation (private), with the AI label visible in YouTube Studio (Steps 4–5)
+- [x] Title, description links and tags correct (Step 5)
+- [x] Made public; the link saved in `publications` (Step 5)
+- [x] Telegram confirmation received (Step 4)
+- [x] Tests pass, CI green (Step 6)
 
 ### Day 9 status note
 
-_To be filled in at validation._
+**Validated 23 Dec 2026 (19:50 IST)** — `edfa850`, CI #26 green; 193/193 tests (also run by Claude before handover), web lint and build clean.
+
+- Google Cloud: Testing, test user, scopes `youtube.upload`, `youtube.readonly`, `youtube`; redirect `http://localhost:8092/api/channels/youtube/callback`.
+- Connected as Narasimha Murthy SN | Automation & AI (@narasimha-automation), 7-day sign-in.
+- First upload (`nneeHHxSfc4`) checked title, description with sources and `#Shorts`, tags, Science & Technology, English, not for kids, AI use: Yes; Telegram confirmed. It was deleted to retest, and Check status freed the pack.
+- Second upload (`WMDF…`): thumbnail in the channel format by Gemini ("ANTHROPIC · SONNET 5.6 / Same price, DOUBLED usage limits / What it means for developers") and playlist "AI Signals: AI News in 60 Seconds"; switched to **public** in YouTube Studio, which YouTube allowed although the project isn't audited yet.
+- Added during the day: thumbnail in the channel format (face, label pill, three-line headline, teal pill, mark), playlist picker, Apply thumbnail and playlist, Save link for hand uploads, deleted-video detection, `/privacy` and `/terms`.
+- Fixed during the day: wrong claim that API uploads can never be made public (wording now: private first, may be locked); "Upload failed" shown for a deleted video.
 
 ---
 
@@ -187,4 +195,4 @@ When `https://signaldesk.narasimhasn.com/privacy` and `/terms` are live:
 | "Google ended SignalDesk's YouTube access" | The 7-day Testing sign-in ran out (or was revoked): Settings → Reconnect |
 | "the daily limit is used up (quotaExceeded)" | The project's quota resets at midnight Pacific time |
 | Deleted the video in YouTube Studio and want to upload again | In the Studio, **Check status on YouTube**: SignalDesk sees that it is gone and shows Upload again (the old record stays in history) |
-| The video stays "Private (locked)" | Expected until the audit passes: publish by hand (Step 5) |
+| YouTube won't let you make it public ("locked") | Possible until the audit passes: publish by hand (Step 5) |

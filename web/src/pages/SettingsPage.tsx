@@ -398,7 +398,7 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
             {yt.connected && !yt.expired && q.data?.canManage && <PlaylistPicker workspace={workspace} />}
             {yt.canConnect && ytInfo && (
               <ul className="mt-2 space-y-1 text-label text-muted">
-                {!ytInfo.audited && <li>Until Google's YouTube API audit passes, YouTube <strong>locks every API upload private</strong> (it can't be made public later). To publish a Short now, upload it by hand in YouTube Studio and paste the link in the Studio.</li>}
+                {!ytInfo.audited && <li>Uploads go up as <strong>private</strong>: make them public in YouTube Studio. Until Google's YouTube API audit passes, YouTube may lock an upload private; then upload it by hand and paste the link in the Studio.</li>}
                 {ytInfo.refreshTokenDays > 0 && <li>While the Google app is in Testing, the connection lasts {ytInfo.refreshTokenDays} days: reconnect weekly.</li>}
                 <li>At most {ytInfo.maxUploadsPerDay} uploads in any 24 hours, so a mistake can't flood the channel (hand uploads don't count).</li>
               </ul>

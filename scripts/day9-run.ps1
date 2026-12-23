@@ -200,4 +200,4 @@ Write-Host ''
 Write-Host 'Next (guide day-09.md):' -ForegroundColor Green
 Write-Host '  1. cd web; npm run dev  ->  http://localhost:5176/settings  ->  Channels -> Connect YouTube' -ForegroundColor Green
 Write-Host "  2. Studio: http://localhost:5176/studio?pack=$($script:packId)  ->  Approve the Short -> Upload to YouTube" -ForegroundColor Green
-Write-Host '  3. YouTube Studio: check title, tags and the AI label (locked private), then upload the MP4 by hand and Save link.' -ForegroundColor Green
+Write-Host '  3. YouTube Studio: check title, tags, thumbnail and AI label, then Visibility -> Public and Check status in SignalDesk.' -ForegroundColor Green

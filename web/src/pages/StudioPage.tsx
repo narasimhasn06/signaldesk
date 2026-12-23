@@ -225,7 +225,7 @@ function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
   )
 }
 
-/** Day 9: upload the approved Short to YouTube (locked private until the API audit passes), or record a hand upload by its link. */
+/** Day 9: upload the approved Short to YouTube (as private until the API audit passes), or record a hand upload by its link. */
 function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean) => void }) {
   const yt = pack.youTube
   const url = `/api/workspaces/${workspace.slug}/packs/${pack.id}/youtube`
@@ -256,12 +256,12 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
     onError: e => setError((e as Error).message),
   })
   const tone: Tone = yt.state === 'Uploaded' ? (yt.privacy === 'public' ? 'ok' : 'info') : yt.state === 'Failed' ? 'bad' : yt.state === 'Ready' ? 'info' : 'warn'
-  const label = yt.state === 'Uploaded' ? (lockedCopy ? 'On YouTube · locked private' : `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}`) : yt.state === 'Ready' ? 'Ready to upload'
+  const label = yt.state === 'Uploaded' ? (lockedCopy ? 'On YouTube · private' : `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}`) : yt.state === 'Ready' ? 'Ready to upload'
     : yt.state === 'Failed' ? 'Upload failed' : yt.state === 'Uploading' ? 'Uploading…' : yt.state === 'NotAllowed' ? 'Not published here' : 'Not ready'
   const confirmText = () => schedule
     ? `Upload this Short to YouTube now and schedule it public for ${new Date(schedule).toLocaleString()}?`
     : yt.audited ? `Upload this Short to YouTube as ${privacy}?`
-      : 'Upload this Short to YouTube? Until the API audit passes, YouTube locks it private for good: use it to check the title, description and AI label. To publish, upload the MP4 by hand.' 
+      : 'Upload this Short to YouTube as private? Then make it public in YouTube Studio (until the API audit passes YouTube may lock it; then upload by hand).' 
   return (
     <div className="mt-3 rounded-lg bg-sunken px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -315,7 +315,7 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
         </div>
       )}
       {yt.canUpload && !yt.audited && (
-        <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, YouTube locks API uploads private (they can't be made public later). The upload still checks the title, description, tags and AI label.</p>
+        <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, uploads go up as private and YouTube may lock them; make one public in YouTube Studio, or upload by hand and paste the link.</p>
       )}
       {canRecord && (
         <form className="mt-2 flex flex-wrap items-center gap-2 text-sm" onSubmit={e => { e.preventDefault(); if (link.trim()) manual.mutate() }}>

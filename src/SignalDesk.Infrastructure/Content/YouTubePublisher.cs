@@ -85,9 +85,12 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
 
     public const string DeletedNote = "Deleted on YouTube.";
 
-    /// <summary>YouTube locks API uploads private until the project passes the audit; they can't be made public or appealed.</summary>
-    public const string LockedNote = "Uploaded, but locked private: until Google's YouTube API audit passes, YouTube keeps API uploads private and " +
-        "they can't be made public, not even in YouTube Studio. To publish now, upload the MP4 by hand in YouTube Studio and paste its link below.";
+    /// <summary>
+    /// YouTube may lock uploads from a project that hasn't passed the audit as private (its help pages say so). On 23 Dec 2026
+    /// it let the owner switch the first Day 9 upload to public in YouTube Studio, so the note says what to try first.
+    /// </summary>
+    public const string LockedNote = "Uploaded as private. Make it public in YouTube Studio (Visibility → Public), then Check status here. " +
+        "If YouTube has locked it (possible until Google's API audit passes), upload the MP4 by hand and paste its link below.";
 
     /// <summary>The owner's Upload. Safe to call again: a pack is uploaded at most once.</summary>
     public async Task<PackResult> UploadAsync(ContentPack pack, UploadRequest input, string actor, string? requestId, CancellationToken ct)
@@ -104,7 +107,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         var privacy = (input.Privacy ?? "private").Trim().ToLowerInvariant();
         if (!YouTubeRules.Privacies.Contains(privacy)) return new(false, "Privacy must be private, unlisted or public.", pack);
         if (input.PublishAt is not null && !youTube.Options.Audited)
-            return new(false, "Scheduling needs Google's YouTube API audit: until then YouTube keeps API uploads locked private, so a publish time would never take effect.", pack);
+            return new(false, "Scheduling needs Google's YouTube API audit: until then YouTube may lock API uploads private, so a publish time might never take effect.", pack);
         var publishAt = input.PublishAt is { } at ? DateTime.SpecifyKind(at.Kind == DateTimeKind.Local ? at.ToUniversalTime() : at, DateTimeKind.Utc) : (DateTime?)null;
         var meta = YouTubeRules.Build(draft.Title, draft.Body, draft.Tags, language, privacy, publishAt, youTube.Options.CategoryId);
         var problems = YouTubeRules.Problems(meta, short_.DurationSeconds, Now);
