@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<RenderService>();
         services.AddScoped<ScriptTranslator>();
         services.AddScoped<ComposeService>();
+        services.AddScoped<ThumbnailService>();
         return services;
     }
 
@@ -77,6 +78,11 @@ public static class DependencyInjection
         services.AddSingleton<TokenProtector>();
         services.AddScoped<LinkedInClient>();
         services.AddScoped<LinkedInConnector>();
+        // Day 9: YouTube (Google sign-in, uploads up to a few minutes long).
+        services.AddHttpClient(YouTubeClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddScoped<YouTubeClient>();
+        services.AddScoped<YouTubeConnector>();
+        services.AddScoped<YouTubePublisher>();
         services.AddScoped<ContentWriter>();
         services.AddScoped<FactChecker>();
         services.AddScoped<ContentPackService>();

@@ -61,7 +61,7 @@ If a key was ever pushed to GitHub: rotate it first, then tell Claude so the his
 
 ## Known limits that shape later days
 
-- **YouTube:** videos uploaded by an API project that YouTube has not audited are locked as **private**, and that lock cannot be appealed. Decide before Day 9: file the audit form, or treat API uploads as private drafts.
+- **YouTube:** videos uploaded by an API project that YouTube has not audited are locked as **private**: they can't be made public later (not even in YouTube Studio), and the lock can't be appealed. Decided 22 Dec: apply for the audit after Day 10; until then publish by hand and paste the link in the Studio (Day 9 guide).
 - **Google OAuth in Testing:** refresh tokens of a Testing-status app expire after 7 days; reconnect weekly until the app is published.
 - **LinkedIn member token:** about 60 days; Day 5 adds an expiry warning.
 - **Instagram:** the video must be at a public URL when published (R2 provides it); publishing has a daily limit per account. A label for AI-made content can be set at publish time (`is_ai_generated`).
@@ -88,6 +88,7 @@ If a key was ever pushed to GitHub: rotate it first, then tell Claude so the his
 - Channel **Narasimha Murthy SN | Automation & AI** (@narasimha-automation), channel id `UC27B6XiB-UJDrnsj5LfRp4g`.
 - Owner (Settings → Permissions): Google account **narasimha.automation@outlook.com**. Use this account for the Google Cloud project **SignalDesk**, as its OAuth test user, and for the Day 9 YouTube sign-in.
 - Google Cloud project **SignalDesk**: project ID `signaldesk-518411`, project number `110497707711` (owner narasimha.automation@outlook.com). Separate from the Gemini project SignalDesk AI.
+- Day 9: YouTube Data API v3 enabled (22 Dec). Google Auth Platform: Audience **Testing**, test user narasimha.automation@outlook.com; scopes `youtube.upload`, `youtube.readonly` and `youtube` (the last one only to add uploads to the chosen playlist and set thumbnails); Web client redirect `http://localhost:8092/api/channels/youtube/callback` (Day 10 adds the production one). SignalDesk stores the **refresh token** encrypted in `channel_connections` with the channel id and name; Disconnect revokes it at Google. Optional `.env`: `YOUTUBE_AUDITED` (false), `YOUTUBE_REFRESH_TOKEN_DAYS` (7 while in Testing; 0 once published), `YOUTUBE_MAX_UPLOADS_PER_DAY` (3).
 
 ## Instagram / Meta (21 Dec 2026)
 

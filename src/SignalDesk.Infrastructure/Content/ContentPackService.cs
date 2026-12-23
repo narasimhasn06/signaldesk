@@ -422,7 +422,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             return (new(PublishDecision.ReadyOnly, "Drafts only (L1): the approval is recorded, but Echo never publishes here."), latest);
         if (workspace.Kind == WorkspaceKind.Fictional)
             return (new(PublishDecision.ReadyOnly, "Fictional workspace: the approval is recorded; no real channel is connected."), latest);
-        return (new(PublishDecision.Publish, "Approves this Short for YouTube (Day 9) and Instagram (Day 10)."), latest);
+        return (new(PublishDecision.Publish, "Approve the Short, then upload it to YouTube (Instagram follows on Day 10)."), latest);
     }
 
     /// <summary>Is the Short approved, and is the approval for the newest finished Short?</summary>
@@ -535,7 +535,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         switch (pack.Status)
         {
             case PackStatus.Published:
-                var url = await db.Publications.Where(p => p.PackId == pack.Id && p.Succeeded).Select(p => p.Url).FirstOrDefaultAsync(ct) ?? "";
+                var url = await db.Publications.Where(p => p.PackId == pack.Id && p.Succeeded && p.Channel == ContentChannel.LinkedIn).Select(p => p.Url).FirstOrDefaultAsync(ct) ?? "";
                 footer = PackCards.PublishedLine(url, TopicCards.Local(Now, workspace.Timezone));
                 buttons = null;
                 break;

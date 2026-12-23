@@ -201,7 +201,35 @@ export type Pack = {
   approvedByName: string | null
   video: VideoApproval
   canRequestApproval: boolean
+  youTube: YouTubeState
 }
+
+// Day 9: the Short on YouTube
+export type YouTubePrivacy = 'private' | 'unlisted' | 'public'
+export type YouTubeState = {
+  state: 'NotAllowed' | 'NotReady' | 'Ready' | 'Failed' | 'Uploading' | 'Uploaded'
+  reason: string
+  connected: boolean
+  remaining: number
+  maxPerDay: number
+  audited: boolean
+  canUpload: boolean
+  videoId: string | null
+  url: string | null
+  studioUrl: string | null
+  privacy: YouTubePrivacy | null
+  scheduledAt: string | null
+  uploadedAt: string | null
+  checkedAt: string | null
+  uploadedByName: string | null
+  lastError: string | null
+  byHand: boolean
+  thumbnailSet: boolean
+  playlistTitle: string | null
+}
+
+export type YouTubePlaylist = { id: string; title: string; videos: number; privacy: string | null }
+export type YouTubePlaylists = { playlists: YouTubePlaylist[]; selectedId: string | null; selectedTitle: string | null; canManage: boolean }
 
 export type PackSummary = {
   id: string
@@ -233,7 +261,11 @@ export type ChannelState = {
   canConnect: boolean
   reason: string | null
 }
-export type ChannelList = { channels: ChannelState[]; canManage: boolean }
+export type ChannelList = {
+  channels: ChannelState[]
+  canManage: boolean
+  youTube?: { audited: boolean; maxUploadsPerDay: number; refreshTokenDays: number }
+}
 
 // Day 6: avatar renders and the presenter
 

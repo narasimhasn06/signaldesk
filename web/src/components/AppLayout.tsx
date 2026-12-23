@@ -1,4 +1,4 @@
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { Link, Navigate, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../lib/session'
 import { useTheme, type Theme } from '../lib/theme'
 import { WorkspaceProvider } from '../lib/workspace'
@@ -54,6 +54,7 @@ function Shell() {
         <p className="mb-4 px-3 text-lg font-semibold tracking-tight">Signal<span className="text-brand">Desk</span></p>
         {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}</NavLink>)}
         <p className="mt-auto px-3 text-label text-muted">Echo · AI content employee</p>
+        <p className="px-3 text-label text-muted"><Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link></p>
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">

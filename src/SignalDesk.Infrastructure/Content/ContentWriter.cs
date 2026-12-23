@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
+using SignalDesk.Core.Media;
 using SignalDesk.Infrastructure.Ai;
 
 namespace SignalDesk.Infrastructure.Content;
@@ -71,6 +72,56 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         }
         notes.Add($"Gemini's answer didn't have the pack's shape ({string.Join("; ", problems.Take(3))}); used the template writer.");
         return new(Template(input), "template", notes);
+    }
+
+    /// <summary>
+    /// Day 9: the words on the Short's thumbnail (label, three-line headline, pill) from the YouTube title and the script,
+    /// in the Short's language, with the facts rule (every number must be in the title or script). Without Gemini, or when
+    /// two answers don't fit, a plain version is cut from the title.
+    /// </summary>
+    public async Task<(ThumbnailText Text, string By)> ThumbnailTextAsync(string title, string script, string language, CancellationToken ct)
+    {
+        var allowed = $"{title}\n{script}";
+        if (!gemini.IsConfigured) return (ThumbnailRules.FromTitle(title), "template");
+        List<string> problems = [];
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(ThumbnailPrompt(title, script, language, problems), ct));
+                problems = [];
+                if (doc is null) { problems.Add("the answer had no JSON"); continue; }
+                string S(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                var text = ThumbnailRules.Clean(new ThumbnailText(S("label"), S("top"), S("highlight"), S("bottom"), S("pill")));
+                problems = ThumbnailRules.Problems(text, allowed);
+                if (problems.Count == 0) return (text, $"gemini:{gemini.Model}");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            {
+                log.LogWarning("Gemini thumbnail text failed: {Message}", ex.Message);
+                break;
+            }
+        }
+        return (ThumbnailRules.FromTitle(title), "template");
+    }
+
+    public static string ThumbnailPrompt(string title, string script, string language, IReadOnlyList<string> previousProblems)
+    {
+        var lang = language switch { "hi" => "Hindi (Devanagari script; product and company names stay in English)", "kn" => "Kannada (Kannada script; product and company names stay in English)", _ => "English" };
+        var sb = new StringBuilder();
+        sb.AppendLine("You write the words on a YouTube Shorts thumbnail for a daily AI-news channel for developers and builders.");
+        sb.AppendLine("The format is fixed: a small LABEL in a pill at the top (company · product, e.g. \"OPENAI · GPT-6.3 ASTRA\"),");
+        sb.AppendLine("then a three-line HEADLINE read top to bottom as one punchy phrase: TOP line, HIGHLIGHT line (the biggest, most striking");
+        sb.AppendLine("words, e.g. \"24 HOURS\" or \"CLAUDE\"), BOTTOM line; then a PILL line saying what the viewer gets (e.g. \"What it means for developers\").");
+        sb.AppendLine("Examples: {\"label\":\"PERPLEXITY FOR ENGINEERING\",\"top\":\"GEMINI WRITES.\",\"highlight\":\"CLAUDE\",\"bottom\":\"REVIEWS.\",\"pill\":\"2 rival AIs, 1 coding agent\"}");
+        sb.AppendLine("and {\"label\":\"OPENAI · GPT-6.3 ASTRA\",\"top\":\"AI that works\",\"highlight\":\"24 HOURS\",\"bottom\":\"on ONE task\",\"pill\":\"What it means for developers\"}.");
+        sb.AppendLine($"Rules: label at most {ThumbnailRules.LabelMax} characters; top and bottom at most {ThumbnailRules.LineMax}; highlight at most {ThumbnailRules.HighlightMax} (uppercase); pill at most {ThumbnailRules.PillMax}.");
+        sb.AppendLine("Use only facts in the title and script below: no new numbers, names or claims. No emoji, no hashtags, no clickbait that the video doesn't deliver.");
+        sb.AppendLine($"Write the headline and pill in {lang}.");
+        if (previousProblems.Count > 0) sb.AppendLine("Your last answer had these problems, fix them: " + string.Join("; ", previousProblems));
+        sb.AppendLine("Answer with JSON only: {\"label\":\"\",\"top\":\"\",\"highlight\":\"\",\"bottom\":\"\",\"pill\":\"\"}");
+        sb.AppendLine().AppendLine("TITLE: " + title).AppendLine("SCRIPT:").AppendLine(script);
+        return sb.ToString();
     }
 
     /// <summary>

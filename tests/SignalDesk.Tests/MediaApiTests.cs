@@ -100,12 +100,15 @@ public class MediaApiTests(ApiFactory factory)
         var c = (await ComposeAllAsync(owner, ws, pack)).Compositions[0];
         Assert.Equal("Ready", c.Status);
         Assert.Equal($"https://media.test/final/{pack:N}/{c.Id:N}/short.mp4", c.Url);
-        Assert.Equal($"https://media.test/final/{pack:N}/{c.Id:N}/thumbnail.png", c.ThumbnailUrl);
+        Assert.Equal($"https://media.test/final/{pack:N}/{c.Id:N}/thumbnail.jpg", c.ThumbnailUrl);   // Day 9: the channel-format thumbnail (face + headline)
         Assert.Null(c.Music);                                   // no music folder in tests
         Assert.Equal(16.4, c.DurationSeconds, 2);                // intro 1.5 + hook 4.0 + body 3.9 + close 4.0 + end 3.0
         var runs = factory.Video.Runs.Skip(runsBefore).ToList();
-        Assert.Equal(5, runs.Count);                             // intro, one beat card, end, top bar, final
-        var final = runs[^1];
+        Assert.Equal(6, runs.Count);                             // intro, one beat card, end, top bar, final, thumbnail (Day 9)
+        var final = runs[^2];
+        Assert.EndsWith("short.mp4", final[^1]);
+        Assert.EndsWith("thumbnail.jpg", runs[^1][^1]);
+        Assert.Contains(runs[^1], a => a.EndsWith("face.mp4", StringComparison.Ordinal));   // the thumbnail uses the presenter's face
         var filter = final[final.ToList().IndexOf("-filter_complex") + 1];
         Assert.Contains("subtitles=filename=", filter);
         Assert.Contains("loudnorm=I=-14", filter);

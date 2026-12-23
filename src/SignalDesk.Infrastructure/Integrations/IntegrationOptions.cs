@@ -79,6 +79,32 @@ public sealed class YouTubeOptions
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
     public string RedirectUri { get; set; } = "http://localhost:8092/api/channels/youtube/callback";
+    /// <summary>
+    /// Day 9: upload Shorts (youtube.upload), read the channel, playlists and the uploaded videos' status (youtube.readonly),
+    /// and add uploads to the chosen playlist (youtube: playlistItems.insert accepts no narrower scope).
+    /// </summary>
+    public string Scopes { get; set; } = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube";
+
+    /// <summary>The scope that playlists need; a connection made before it was added must reconnect.</summary>
+    public const string ManageScope = "https://www.googleapis.com/auth/youtube";
+
+    public static bool CanManage(string? grantedScopes) => (grantedScopes ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(ManageScope);
+    public string AuthBaseUrl { get; set; } = "https://accounts.google.com";
+    public string TokenUrl { get; set; } = "https://oauth2.googleapis.com/token";
+    public string RevokeUrl { get; set; } = "https://oauth2.googleapis.com/revoke";
+    public string ApiBaseUrl { get; set; } = "https://www.googleapis.com";
+    /// <summary>
+    /// While the Google sign-in screen is in Testing, Google ends the connection after 7 days. 0 = no expiry
+    /// (set it once the app is published in Google Auth Platform → Audience).
+    /// </summary>
+    public int RefreshTokenDays { get; set; } = 7;
+    /// <summary>Guard: API uploads per workspace in any 24 hours, so a mistake can't flood the channel (the project allows 100 a day).</summary>
+    public int MaxUploadsPerDay { get; set; } = 3;
+    public string CategoryId { get; set; } = "28";
+    /// <summary>
+    /// False until Google's YouTube API audit passes: YouTube then keeps every API upload private, whatever is asked.
+    /// </summary>
+    public bool Audited { get; set; }
 }
 
 /// <summary>Instagram API with Instagram Login (Business Login for Instagram): no Facebook Page needed.</summary>

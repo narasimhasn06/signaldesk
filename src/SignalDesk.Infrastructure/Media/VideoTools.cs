@@ -25,6 +25,11 @@ public sealed class MediaOptions
     public string FontRegular { get; set; } = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
     public string FontHindiBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf";
     public string FontKannadaBold { get; set; } = "/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf";
+    // Day 9: the thumbnail (the channel's format: Lato for Latin text, Noto for Hindi and Kannada).
+    public string FontThumbBlack { get; set; } = "/usr/share/fonts/truetype/lato/Lato-Black.ttf";
+    public string FontThumbBold { get; set; } = "/usr/share/fonts/truetype/lato/Lato-Bold.ttf";
+    /// <summary>The SignalDesk mark (white arcs, yellow dot) on a transparent background.</summary>
+    public string IconPath { get; set; } = "/app/assets/brand/icon.png";
     /// <summary>The subscribe end screen's background (mark and SUBSCRIBE button), copied into the image from assets/brand.</summary>
     public string EndScreenPath { get; set; } = "/app/assets/brand/end-screen.png";
 }

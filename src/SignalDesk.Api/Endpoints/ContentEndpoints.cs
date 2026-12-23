@@ -33,11 +33,22 @@ public sealed record DraftVersionDto(int Version, bool IsCurrent, string Title, 
 
 public sealed record RewriteInput(string? Instruction);
 
+/// <summary>Day 9: the Short on YouTube. State: NotAllowed, NotReady, Ready, Failed, Uploading or Uploaded.</summary>
+public sealed record YouTubeDto(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool Audited, bool CanUpload,
+    string? VideoId, string? Url, string? StudioUrl, string? Privacy, DateTime? ScheduledAt, DateTime? UploadedAt, DateTime? CheckedAt,
+    string? UploadedByName, string? LastError, bool ByHand, bool ThumbnailSet, string? PlaylistTitle);
+
+public sealed record YouTubeUploadInput(string? Privacy, DateTime? PublishAt);
+
+public sealed record YouTubeManualInput(string? Url);
+
+public sealed record YouTubePlaylistInput(string? PlaylistId);
+
 public sealed record PackDto(Guid Id, Guid TopicId, string TopicTitle, string Status, string? StatusReason, DateTime CreatedAt, DateTime UpdatedAt,
     string WrittenBy, string CheckedBy, DateTime? CheckedAt, IReadOnlyList<string> Notes, IReadOnlyList<DraftDto> Drafts,
     IReadOnlyList<ClaimDto> Claims, IReadOnlyList<PackSourceDto> Sources, IReadOnlyList<PublicationDto> Publications, ApprovalDto Approval,
     bool CanEdit, bool CanApprove, bool TelegramReady, DateTime? SentAt, DateTime? ApprovedAt, string? ApprovedVia, string? ApprovedByName,
-    VideoApprovalDto Video, bool CanRequestApproval);
+    VideoApprovalDto Video, bool CanRequestApproval, YouTubeDto YouTube);
 
 public sealed record PackSummaryDto(Guid Id, Guid TopicId, string TopicTitle, string Status, DateTime CreatedAt, DateTime UpdatedAt,
     int Claims, int Unsupported, string WrittenBy, string? PublishedUrl);
@@ -67,25 +78,25 @@ public static class ContentEndpoints
                     p.Id, p.TopicId, p.Status, p.CreatedAt, p.UpdatedAt, p.WrittenBy,
                     Title = db.Topics.Where(t => t.Id == p.TopicId).Select(t => t.Title).FirstOrDefault(),
                     Claims = p.Claims.Count, Unsupported = p.Claims.Count(c => c.Verdict == ClaimVerdict.Unsupported),
-                    Url = db.Publications.Where(x => x.PackId == p.Id && x.Succeeded).Select(x => x.Url).FirstOrDefault(),
+                    Url = db.Publications.Where(x => x.PackId == p.Id && x.Succeeded && x.Channel == ContentChannel.LinkedIn).Select(x => x.Url).FirstOrDefault(),
                 }).ToListAsync(ct);
             return Results.Ok(new PackListDto(rows.Select(r => new PackSummaryDto(r.Id, r.TopicId, r.Title ?? "", r.Status.ToString(), r.CreatedAt,
                 r.UpdatedAt, r.Claims, r.Unsupported, r.WrittenBy, r.Url)).ToList(), RoleRules.CanEditDrafts(access.Role)));
         });
 
-        ws.MapGet("/packs/{id:guid}", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
+        ws.MapGet("/packs/{id:guid}", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube,
             CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
             var pack = await packs.FindAsync(id, ct);
             if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
-            return Results.Ok(await ToDtoAsync(pack, access, db, packs, ct));
+            return Results.Ok(await ToDtoAsync(pack, access, db, packs, youTube, ct));
         });
 
         // Write the pack for a picked topic now (the Pick also starts it in the background), or return the one it has.
         ws.MapPost("/topics/{id:guid}/pack", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
-            ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
@@ -93,11 +104,11 @@ public static class ContentEndpoints
             var topic = await db.Topics.SingleOrDefaultAsync(t => t.Id == id && t.WorkspaceId == access.Workspace.Id, ct);
             if (topic is null) return Results.Problem("Topic not found.", statusCode: StatusCodes.Status404NotFound);
             var result = await packs.BuildAsync(topic, principal.UserId().ToString(), http.TraceIdentifier, ct);
-            return await ActionResult(result, access, db, packs, ct);
+            return await ActionResult(result, access, db, packs, youTube, ct);
         });
 
         ws.MapPut("/packs/{id:guid}/drafts/{channel}", async (string slug, Guid id, string channel, DraftInput input, ClaimsPrincipal principal,
-            SignalDeskDbContext db, ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
@@ -107,38 +118,38 @@ public static class ContentEndpoints
             var pack = await packs.FindAsync(id, ct);
             if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
             var result = await packs.EditAsync(pack, ch.Value, input, principal.UserId().ToString(), http.TraceIdentifier, ct);
-            return await ActionResult(result, access, db, packs, ct);
+            return await ActionResult(result, access, db, packs, youTube, ct);
         });
 
-        ws.MapPost("/packs/{id:guid}/regenerate", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
+        ws.MapPost("/packs/{id:guid}/regenerate", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube,
             HttpContext http, CancellationToken ct) =>
-            PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
                 p => packs.RegenerateAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
         // Day 8: ?channel=linkedin (the default) approves the post; ?channel=video approves the finished Short.
         ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, string? channel, ClaimsPrincipal principal, SignalDeskDbContext db,
-            ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
             channel is null or "linkedin"
-                ? PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
+                ? PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
                     p => packs.ApproveAsync(p, principal.UserId().ToString(), "web", http.TraceIdentifier, ct))
                 : channel == "video"
-                    ? PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
+                    ? PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can approve.",
                         p => packs.ApproveVideoAsync(p, principal.UserId().ToString(), "web", http.TraceIdentifier, ct))
                     : Task.FromResult(Results.Problem("Approve linkedin or video.", statusCode: StatusCodes.Status400BadRequest)));
 
         // Day 8: one draft rewritten with an instruction ("shorter hook"); the claims of that draft are checked again.
         ws.MapPost("/packs/{id:guid}/drafts/{channel}/rewrite", async (string slug, Guid id, string channel, RewriteInput input,
-            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
         {
             var ch = FactChecker.Channel(channel);
             if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
-            return await PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
+            return await PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
                 p => packs.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), http.TraceIdentifier, ct));
         });
 
         // Day 8: every version of one draft, newest first, for the history drawer.
         ws.MapGet("/packs/{id:guid}/drafts/{channel}/versions", async (string slug, Guid id, string channel, ClaimsPrincipal principal,
-            SignalDeskDbContext db, ContentPackService packs, CancellationToken ct) =>
+            SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
@@ -154,27 +165,51 @@ public static class ContentEndpoints
 
         // Day 8: brings back an earlier version (saved as a new version).
         ws.MapPost("/packs/{id:guid}/drafts/{channel}/versions/{version:int}/restore", async (string slug, Guid id, string channel, int version,
-            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, HttpContext http, CancellationToken ct) =>
+            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
         {
             var ch = FactChecker.Channel(channel);
             if (ch is null) return Results.Problem("Unknown channel.", statusCode: StatusCodes.Status404NotFound);
-            return await PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot restore drafts.",
+            return await PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot restore drafts.",
                 p => packs.RestoreAsync(p, ch.Value, version, principal.UserId().ToString(), http.TraceIdentifier, ct));
         });
 
         // Day 8: an editor asks the owner to approve (the draft goes to the owner's Telegram).
         ws.MapPost("/packs/{id:guid}/request-approval", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
-            ContentPackService packs, HttpContext http, CancellationToken ct) =>
-            PackAction(slug, id, principal, db, packs, ct, RoleRules.CanEditDrafts, "Your role cannot ask for approval.",
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot ask for approval.",
                 p => packs.RequestApprovalAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
         // After connecting LinkedIn: publish a pack that was approved earlier and stopped at ready to publish.
-        ws.MapPost("/packs/{id:guid}/publish", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
+        ws.MapPost("/packs/{id:guid}/publish", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube,
             HttpContext http, CancellationToken ct) =>
-            PackAction(slug, id, principal, db, packs, ct, RoleRules.CanApprove, "Only the workspace owner can publish.",
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can publish.",
                 p => packs.PublishAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
-        ws.MapPost("/packs/{id:guid}/send", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
+        // Day 9: upload the approved Short to the workspace's YouTube channel (owner only, once per pack).
+        ws.MapPost("/packs/{id:guid}/youtube", (string slug, Guid id, YouTubeUploadInput? input, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can upload to YouTube.",
+                p => youTube.UploadAsync(p, new UploadRequest(input?.Privacy, input?.PublishAt), principal.UserId().ToString(), http.TraceIdentifier, ct)));
+
+        // Day 9: the owner uploaded the Short by hand in YouTube Studio and pastes its link (no API quota used).
+        ws.MapPost("/packs/{id:guid}/youtube/manual", (string slug, Guid id, YouTubeManualInput input, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can record a YouTube upload.",
+                p => youTube.RecordManualAsync(p, input.Url, principal.UserId().ToString(), http.TraceIdentifier, ct)));
+
+        // Day 9: set the Short's thumbnail and add it to the chosen playlist, for the pack's recorded video.
+        ws.MapPost("/packs/{id:guid}/youtube/extras", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, YouTubePublisher youTube, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can change the video on YouTube.",
+                p => youTube.ApplyExtrasAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
+
+        // Day 9: read the video's privacy back from YouTube (private, unlisted or public; processing state).
+        ws.MapPost("/packs/{id:guid}/youtube/refresh", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, YouTubePublisher youTube, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot check YouTube.",
+                p => youTube.RefreshAsync(p, ct)));
+
+        ws.MapPost("/packs/{id:guid}/send", async (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube,
             TelegramClient telegram, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
@@ -186,7 +221,7 @@ public static class ContentEndpoints
             if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
             var sent = await packs.SendToTelegramAsync(pack, http.TraceIdentifier, ct);
             if (!sent) return Results.Problem("Not sent: the pack is still being written, or Telegram refused it (see the API log).", statusCode: StatusCodes.Status409Conflict);
-            return Results.Ok(new PackActionDto("Sent to Telegram.", await ToDtoAsync(pack, access, db, packs, ct)));
+            return Results.Ok(new PackActionDto("Sent to Telegram.", await ToDtoAsync(pack, access, db, packs, youTube, ct)));
         });
 
         ws.MapGet("/content-settings", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, CancellationToken ct) =>
@@ -216,14 +251,113 @@ public static class ContentEndpoints
             return Results.Ok(new ContentSettingsDto(s.LinkPlacement.ToString(), s.AllowEmoji, true));
         });
 
-        // Channels: LinkedIn now; YouTube and Instagram on Days 9–10.
-        ws.MapGet("/channels", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, LinkedInConnector linkedIn, CancellationToken ct) =>
+        // Channels: LinkedIn (Day 5) and YouTube (Day 9); Instagram on Day 10.
+        ws.MapGet("/channels", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, LinkedInConnector linkedIn,
+            YouTubeConnector youTube, IOptions<SignalDesk.Infrastructure.Integrations.YouTubeOptions> yt, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
-            var state = await linkedIn.StateAsync(access.Workspace, ct);
-            return Results.Ok(new { channels = new[] { state }, canManage = RoleRules.CanConnectChannels(access.Role) });
+            var states = new[] { await linkedIn.StateAsync(access.Workspace, ct), await youTube.StateAsync(access.Workspace, ct) };
+            return Results.Ok(new
+            {
+                channels = states, canManage = RoleRules.CanConnectChannels(access.Role),
+                youTube = new { audited = yt.Value.Audited, maxUploadsPerDay = yt.Value.MaxUploadsPerDay, refreshTokenDays = yt.Value.RefreshTokenDays },
+            });
         });
+
+        ws.MapPost("/channels/youtube/connect", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, YouTubeConnector youTube,
+            CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can connect channels.");
+            var why = youTube.CannotConnect(access.Workspace);
+            if (why is not null) return Results.Problem(why, statusCode: StatusCodes.Status409Conflict);
+            return Results.Ok(new { url = youTube.StartUrl(access.Workspace, principal.UserId()) });
+        });
+
+        ws.MapDelete("/channels/youtube", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, YouTubeConnector youTube,
+            HttpContext http, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can disconnect channels.");
+            await youTube.DisconnectAsync(access.Workspace, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            return Results.NoContent();
+        });
+
+        // Day 9: the channel's playlists, and the one every upload is added to.
+        ws.MapGet("/channels/youtube/playlists", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, YouTubeConnector connector,
+            YouTubeClient client, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can choose the playlist.");
+            var settings = await db.ContentSettings.AsNoTracking().SingleOrDefaultAsync(x => x.WorkspaceId == access.Workspace.Id, ct);
+            try
+            {
+                var (conn, token) = await connector.AccessAsync(access.Workspace.Id, ct);
+                var lists = await client.ListPlaylistsAsync(token, ct);
+                return Results.Ok(new
+                {
+                    playlists = lists, selectedId = settings?.YouTubePlaylistId, selectedTitle = settings?.YouTubePlaylistTitle,
+                    canManage = SignalDesk.Infrastructure.Integrations.YouTubeOptions.CanManage(conn.Scopes),
+                });
+            }
+            catch (HttpRequestException ex)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
+        });
+
+        ws.MapPut("/channels/youtube/playlist", async (string slug, YouTubePlaylistInput input, ClaimsPrincipal principal, SignalDeskDbContext db,
+            YouTubeConnector connector, YouTubeClient client, IActivityLogger activity, HttpContext http, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can choose the playlist.");
+            var s = await db.ContentSettings.SingleOrDefaultAsync(x => x.WorkspaceId == access.Workspace.Id, ct)
+                ?? new ContentSettings { WorkspaceId = access.Workspace.Id };
+            if (string.IsNullOrWhiteSpace(input.PlaylistId))
+            {
+                s.YouTubePlaylistId = null;
+                s.YouTubePlaylistTitle = null;
+            }
+            else
+            {
+                List<YouTubePlaylist> lists;
+                try
+                {
+                    var (_, token) = await connector.AccessAsync(access.Workspace.Id, ct);
+                    lists = await client.ListPlaylistsAsync(token, ct);
+                }
+                catch (HttpRequestException ex)
+                {
+                    return Results.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
+                }
+                var chosen = lists.FirstOrDefault(l => l.Id == input.PlaylistId);
+                if (chosen is null) return Results.Problem("That playlist isn't on the connected channel.", statusCode: StatusCodes.Status409Conflict);
+                s.YouTubePlaylistId = chosen.Id;
+                s.YouTubePlaylistTitle = chosen.Title.Length > 200 ? chosen.Title[..200] : chosen.Title;
+            }
+            s.UpdatedAt = DateTime.UtcNow;
+            if (db.Entry(s).State == EntityState.Detached) db.ContentSettings.Add(s);
+            await db.SaveChangesAsync(ct);
+            await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.ContentSettingsSaved,
+                new { youTubePlaylist = s.YouTubePlaylistTitle }, http.TraceIdentifier, ct);
+            return Results.Ok(new { selectedId = s.YouTubePlaylistId, selectedTitle = s.YouTubePlaylistTitle });
+        });
+
+        // Google sends the browser back here after the owner signs in.
+        app.MapGet("/api/channels/youtube/callback", async (string? code, string? state, string? error,
+            YouTubeConnector youTube, IOptions<ContentOptions> content, HttpContext http, CancellationToken ct) =>
+        {
+            var result = await youTube.CompleteAsync(code, state, error, http.TraceIdentifier, ct);
+            var web = content.Value.WebBaseUrl.TrimEnd('/');
+            var query = $"youtube={(result.Ok ? "connected" : "error")}&message={Uri.EscapeDataString(result.Message)}";
+            if (result.WorkspaceSlug is not null) query += $"&workspace={Uri.EscapeDataString(result.WorkspaceSlug)}";
+            return Results.Redirect($"{web}/settings?{query}");
+        }).AllowAnonymous();
 
         ws.MapPost("/channels/linkedin/connect", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, LinkedInConnector linkedIn,
             CancellationToken ct) =>
@@ -261,6 +395,7 @@ public static class ContentEndpoints
     private static IResult PackNotFound() => Results.Problem("Content pack not found.", statusCode: StatusCodes.Status404NotFound);
 
     private static async Task<IResult> PackAction(string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
+        YouTubePublisher youTube,
         CancellationToken ct, Func<Role, bool> allowed, string forbidden, Func<ContentPack, Task<PackResult>> act)
     {
         var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
@@ -268,20 +403,22 @@ public static class ContentEndpoints
         if (!allowed(access.Role)) return WorkspaceAccess.Forbidden(forbidden);
         var pack = await packs.FindAsync(id, ct);
         if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
-        return await ActionResult(await act(pack), access, db, packs, ct);
+        return await ActionResult(await act(pack), access, db, packs, youTube, ct);
     }
 
     private static async Task<IResult> ActionResult(PackResult result, WorkspaceMembership access, SignalDeskDbContext db, ContentPackService packs,
+        YouTubePublisher youTube,
         CancellationToken ct)
     {
         if (result.Pack is null) return Results.Problem(result.Message, statusCode: StatusCodes.Status409Conflict);
-        var dto = await ToDtoAsync(result.Pack, access, db, packs, ct);
+        var dto = await ToDtoAsync(result.Pack, access, db, packs, youTube, ct);
         if (!result.Ok)
             return Results.Problem(result.Message, statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["pack"] = dto });
         return Results.Ok(new PackActionDto(result.Message, dto));
     }
 
     private static async Task<PackDto> ToDtoAsync(ContentPack pack, WorkspaceMembership access, SignalDeskDbContext db, ContentPackService packs,
+        YouTubePublisher youTube,
         CancellationToken ct)
     {
         var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
@@ -317,7 +454,27 @@ public static class ContentEndpoints
             RoleRules.CanEditDrafts(access.Role) && ContentPackService.IsEditable(pack.Status),
             RoleRules.CanApprove(access.Role), packs.TelegramReady, pack.SentAt, pack.ApprovedAt, pack.ApprovedVia,
             pack.ApprovedBy is null ? null : Name(pack.ApprovedBy), video,
-            RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published));
+            RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published),
+            await YouTubeAsync(pack, access, db, youTube, ct));
+    }
+
+    private static async Task<YouTubeDto> YouTubeAsync(ContentPack pack, WorkspaceMembership access, SignalDeskDbContext db, YouTubePublisher youTube,
+        CancellationToken ct)
+    {
+        var s = await youTube.StateAsync(pack, ct);
+        var up = s.Upload;
+        var names = await NamesAsync(db, [up?.CreatedBy ?? ""], ct);
+        return new YouTubeDto(s.State, s.Reason, s.Connected, s.Remaining, s.MaxPerDay, s.Audited,
+            RoleRules.CanApprove(access.Role) && s.State is "Ready" or "Failed",
+            up?.ExternalId, up?.Url, up?.ExternalId is { } id ? YouTubeRules.StudioUrl(id) : null, up?.Privacy, up?.ScheduledAt, up?.CreatedAt,
+            up?.CheckedAt, up is null ? null : Name(names, up.CreatedBy), s.LastFailure?.Error, up is not null && up.CompositionId is null,
+            up?.ThumbnailSet ?? false, up?.PlaylistId is { } pl ? await PlaylistTitleAsync(db, pack.WorkspaceId, pl, ct) : null);
+    }
+
+    private static async Task<string> PlaylistTitleAsync(SignalDeskDbContext db, Guid workspaceId, string playlistId, CancellationToken ct)
+    {
+        var s = await db.ContentSettings.AsNoTracking().SingleOrDefaultAsync(x => x.WorkspaceId == workspaceId, ct);
+        return s?.YouTubePlaylistId == playlistId && s.YouTubePlaylistTitle is { Length: > 0 } t ? t : playlistId;
     }
 
     private static async Task<Dictionary<string, string>> NamesAsync(SignalDeskDbContext db, IEnumerable<string> who, CancellationToken ct)

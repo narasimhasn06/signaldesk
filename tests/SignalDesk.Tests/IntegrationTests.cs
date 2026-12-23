@@ -88,7 +88,7 @@ public class IntegrationEndpointTests(ApiFactory factory)
 
         var states = await res.Content.ReadFromJsonAsync<List<StateBody>>();
         Assert.True(states!.Single(s => s.Name == "ElevenLabs").Configured);
-        Assert.False(states.Single(s => s.Name == "Telegram").Configured);
+        Assert.False(states!.Single(s => s.Name == "Telegram").Configured);
     }
 
     [Fact]

@@ -125,12 +125,12 @@ public sealed class ChannelConnection
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkspaceId { get; set; }
-    /// <summary>"linkedin" (YouTube and Instagram follow on Days 9–10).</summary>
+    /// <summary>"linkedin" or "youtube" (Instagram follows on Day 10).</summary>
     public string Channel { get; set; } = "";
-    /// <summary>LinkedIn: the member URN (urn:li:person:…), the post author.</summary>
+    /// <summary>LinkedIn: the member URN (urn:li:person:…), the post author. YouTube: the channel id (UC…).</summary>
     public string AccountId { get; set; } = "";
     public string AccountName { get; set; } = "";
-    /// <summary>The access token, encrypted. Never sent to the browser.</summary>
+    /// <summary>The access token (LinkedIn) or refresh token (YouTube), encrypted. Never sent to the browser.</summary>
     public string ProtectedToken { get; set; } = "";
     public string Scopes { get; set; } = "";
     public DateTime ExpiresAt { get; set; }
@@ -156,6 +156,18 @@ public sealed class Publication
     public string? Error { get; set; }
     public DateTime CreatedAt { get; set; }
     public string CreatedBy { get; set; } = "";
+    /// <summary>Day 9 (YouTube): the finished Short that was uploaded.</summary>
+    public Guid? CompositionId { get; set; }
+    /// <summary>Day 9 (YouTube): private, unlisted or public, as last read from YouTube.</summary>
+    public string? Privacy { get; set; }
+    /// <summary>Day 9 (YouTube): when YouTube makes a scheduled video public.</summary>
+    public DateTime? ScheduledAt { get; set; }
+    /// <summary>Day 9 (YouTube): when the video's status was last read back from YouTube.</summary>
+    public DateTime? CheckedAt { get; set; }
+    /// <summary>Day 9 (YouTube): the Short's thumbnail was sent to YouTube.</summary>
+    public bool ThumbnailSet { get; set; }
+    /// <summary>Day 9 (YouTube): the playlist the video was added to.</summary>
+    public string? PlaylistId { get; set; }
 }
 
 /// <summary>How a workspace's posts are written and published.</summary>
@@ -165,6 +177,9 @@ public sealed class ContentSettings
     public LinkPlacement LinkPlacement { get; set; } = LinkPlacement.Body;
     /// <summary>Off: Echo writes without emoji (and strips any the model adds).</summary>
     public bool AllowEmoji { get; set; }
+    /// <summary>Day 9: every YouTube upload is added to this playlist of the connected channel (null = none).</summary>
+    public string? YouTubePlaylistId { get; set; }
+    public string? YouTubePlaylistTitle { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 

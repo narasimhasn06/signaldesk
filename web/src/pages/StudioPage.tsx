@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost, apiPut } from '../lib/api'
 import { ago, when } from '../lib/format'
-import type { ChannelName, Composition, Draft, DraftInput, DraftVersion, Pack, PackAction, PackList, PackStatus, RenderEstimate, RenderInfo, RenderList, RenderStatus, VideoApproval, Workspace } from '../lib/types'
+import type { ChannelName, Composition, Draft, DraftInput, DraftVersion, Pack, PackAction, PackList, PackStatus, RenderEstimate, RenderInfo, RenderList, RenderStatus, VideoApproval, Workspace, YouTubePrivacy } from '../lib/types'
 import { lineDiff } from '../lib/diff'
 import { useWorkspace } from '../lib/workspaceContext'
 
@@ -105,7 +105,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
   if (!p) return <Card><Skeleton className="h-96 w-full" /></Card>
 
   const unsupported = p.claims.filter(c => c.verdict === 'Unsupported')
-  const published = p.publications.find(x => x.succeeded)
+  const published = p.publications.find(x => x.succeeded && x.channel === 'linkedin')
   const canApproveNow = p.canApprove && (p.status === 'AwaitingApproval' || p.status === 'PublishFailed') && p.approval.decision !== 'Blocked'
   const canPublishNow = p.canApprove && p.status === 'ReadyToPublish' && p.approvedAt !== null && p.approval.decision === 'Publish'
 
@@ -155,6 +155,10 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         </div>
         <VideoApprovalRow video={p.video} canApprove={p.canApprove} pending={action.isPending && action.variables === 'approve?channel=video'}
           timezone={workspace.timezone} onApprove={() => action.mutate('approve?channel=video')} />
+        {p.video.state === 'Approved' || p.youTube.state === 'Uploaded' || p.youTube.state === 'Failed'
+          ? <YouTubeRow workspace={workspace} pack={p}
+              onDone={(r, ok) => { if (r) queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: ok ? r?.message ?? '' : (r?.message ?? 'Failed'), ok }); refresh() }} />
+          : null}
         {p.notes.length > 0 && (
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-label text-muted">{p.notes.map(n => <li key={n}>{n}</li>)}</ul>
         )}
@@ -210,13 +214,118 @@ function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
         <Chip tone={tone}>{video.state === 'Approved' ? 'Approved' : video.state === 'Blocked' ? 'Not ready' : 'Waiting for approval'}</Chip>
       </div>
       {video.state === 'Approved'
-        ? <p className="mt-1 text-label text-muted">Approved {video.approvedAt ? when(video.approvedAt, timezone) : ''} by {video.approvedByName} via {video.approvedVia}. Publishing comes on Days 9–10.</p>
+        ? <p className="mt-1 text-label text-muted">Approved {video.approvedAt ? when(video.approvedAt, timezone) : ''} by {video.approvedByName} via {video.approvedVia}. Upload it to YouTube below; Instagram follows on Day 10.</p>
         : <p className={`mt-1 text-sm ${video.state === 'Blocked' ? 'text-warn' : 'text-muted'}`}>{video.reason}</p>}
       {video.state === 'Pending' && canApprove && (
-        <Button className="mt-2" onClick={() => { if (window.confirm('Approve this finished Short? YouTube publishing (Day 9) uses exactly this video.')) onApprove() }} disabled={pending}>
+        <Button className="mt-2" onClick={() => { if (window.confirm('Approve this finished Short? The YouTube upload uses exactly this video.')) onApprove() }} disabled={pending}>
           Approve the Short
         </Button>
       )}
+    </div>
+  )
+}
+
+/** Day 9: upload the approved Short to YouTube (locked private until the API audit passes), or record a hand upload by its link. */
+function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean) => void }) {
+  const yt = pack.youTube
+  const url = `/api/workspaces/${workspace.slug}/packs/${pack.id}/youtube`
+  const [privacy, setPrivacy] = useState<YouTubePrivacy>('private')
+  const [schedule, setSchedule] = useState('')
+  const [error, setError] = useState('')
+  const [link, setLink] = useState('')
+  const manual = useMutation({
+    mutationFn: () => apiPost<PackAction>(`${url}/manual`, { url: link }),
+    onSuccess: r => { setError(''); setLink(''); onDone(r, true) },
+    onError: e => setError((e as Error).message),
+  })
+  const lockedCopy = yt.state === 'Uploaded' && !yt.byHand && yt.privacy === 'private' && !yt.audited
+  const canRecord = pack.canApprove && yt.state !== 'NotAllowed' && yt.state !== 'Uploading' && (lockedCopy || yt.canUpload)
+  const upload = useMutation({
+    mutationFn: () => apiPost<PackAction>(url, { privacy, publishAt: schedule ? new Date(schedule).toISOString() : null }),
+    onSuccess: r => { setError(''); onDone(r, true) },
+    onError: e => setError((e as Error).message),
+  })
+  const extras = useMutation({
+    mutationFn: () => apiPost<PackAction>(`${url}/extras`),
+    onSuccess: r => { setError(''); onDone(r, true) },
+    onError: e => setError((e as Error).message),
+  })
+  const check = useMutation({
+    mutationFn: () => apiPost<PackAction>(`${url}/refresh`),
+    onSuccess: r => { setError(''); onDone(r, true) },
+    onError: e => setError((e as Error).message),
+  })
+  const tone: Tone = yt.state === 'Uploaded' ? (yt.privacy === 'public' ? 'ok' : 'info') : yt.state === 'Failed' ? 'bad' : yt.state === 'Ready' ? 'info' : 'warn'
+  const label = yt.state === 'Uploaded' ? (lockedCopy ? 'On YouTube · locked private' : `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}`) : yt.state === 'Ready' ? 'Ready to upload'
+    : yt.state === 'Failed' ? 'Upload failed' : yt.state === 'Uploading' ? 'Uploading…' : yt.state === 'NotAllowed' ? 'Not published here' : 'Not ready'
+  const confirmText = () => schedule
+    ? `Upload this Short to YouTube now and schedule it public for ${new Date(schedule).toLocaleString()}?`
+    : yt.audited ? `Upload this Short to YouTube as ${privacy}?`
+      : 'Upload this Short to YouTube? Until the API audit passes, YouTube locks it private for good: use it to check the title, description and AI label. To publish, upload the MP4 by hand.' 
+  return (
+    <div className="mt-3 rounded-lg bg-sunken px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">YouTube</span>
+        <Chip tone={tone}>{label}</Chip>
+        {yt.state !== 'NotAllowed' && <span className="text-label text-muted">{yt.remaining} of {yt.maxPerDay} uploads left today</span>}
+      </div>
+      <p className={`mt-1 text-sm ${yt.state === 'Failed' ? 'text-bad' : 'text-muted'}`}>{yt.reason}</p>
+      {yt.state === 'Uploaded' && yt.url && (
+        <p className="mt-1 text-sm">
+          <a className="text-brand underline" href={yt.url} target="_blank" rel="noopener noreferrer">Open the Short ↗</a>
+          {yt.studioUrl && <> · <a className="text-brand underline" href={yt.studioUrl} target="_blank" rel="noopener noreferrer">YouTube Studio ↗</a></>}
+          {yt.uploadedAt && <span className="text-label text-muted"> · uploaded {when(yt.uploadedAt, workspace.timezone)}{yt.uploadedByName ? ` by ${yt.uploadedByName}` : ''}</span>}
+          {yt.checkedAt && <span className="text-label text-muted"> · checked {ago(yt.checkedAt)}</span>}
+        </p>
+      )}
+      {yt.state === 'Uploaded' && (
+        <p className="mt-1 text-label text-muted">
+          Thumbnail: {yt.thumbnailSet ? 'set' : 'not set'} · Playlist: {yt.playlistTitle ?? 'none'}
+        </p>
+      )}
+      {yt.state === 'Uploaded' && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button variant="quiet" onClick={() => check.mutate()} disabled={check.isPending}>{check.isPending ? 'Checking…' : 'Check status on YouTube'}</Button>
+          {pack.canApprove && (
+            <Button variant="quiet" onClick={() => extras.mutate()} disabled={extras.isPending}>
+              {extras.isPending ? 'Applying…' : 'Apply thumbnail and playlist'}
+            </Button>
+          )}
+        </div>
+      )}
+      {yt.canUpload && (
+        <div className="mt-2 flex flex-wrap items-end gap-3 text-sm">
+          <label>Privacy
+            <select value={privacy} onChange={e => setPrivacy(e.target.value as YouTubePrivacy)} disabled={!!schedule}
+              className="ml-2 rounded-lg border border-line bg-surface px-2 py-1">
+              <option value="private">Private</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="public">Public</option>
+            </select>
+          </label>
+          {yt.audited && (
+            <label>Schedule public at (optional)
+              <input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)}
+                className="ml-2 rounded-lg border border-line bg-surface px-2 py-1" />
+            </label>
+          )}
+          <Button onClick={() => { if (window.confirm(confirmText())) upload.mutate() }} disabled={upload.isPending}>
+            {upload.isPending ? 'Uploading (up to a minute)…' : yt.state === 'Failed' ? 'Try the upload again' : 'Upload to YouTube'}
+          </Button>
+        </div>
+      )}
+      {yt.canUpload && !yt.audited && (
+        <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, YouTube locks API uploads private (they can't be made public later). The upload still checks the title, description, tags and AI label.</p>
+      )}
+      {canRecord && (
+        <form className="mt-2 flex flex-wrap items-center gap-2 text-sm" onSubmit={e => { e.preventDefault(); if (link.trim()) manual.mutate() }}>
+          <span className="text-label text-muted">Uploaded it by hand in YouTube Studio (Download MP4 in the video card, title and description from the YouTube tab)? Paste its link:</span>
+          <input value={link} onChange={e => setLink(e.target.value)} placeholder="https://youtube.com/shorts/…" aria-label="YouTube link"
+            className="min-w-64 flex-1 rounded-lg border border-line bg-surface px-2 py-1" />
+          <Button variant="quiet" type="submit" disabled={manual.isPending || !link.trim()}>{manual.isPending ? 'Saving…' : 'Save link'}</Button>
+        </form>
+      )}
+      {error && <p role="alert" className="mt-1 text-sm text-bad">{error}</p>}
     </div>
   )
 }

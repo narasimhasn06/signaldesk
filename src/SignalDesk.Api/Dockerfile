@@ -12,7 +12,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # Day 6: ffmpeg cuts the face clips out of the recorded base clips before lip sync.
 # Day 7: Noto fonts (Latin, Devanagari, Kannada) for the Short's cards and captions.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fontconfig \
+    && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fonts-lato fontconfig \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .

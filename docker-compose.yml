@@ -49,6 +49,10 @@ services:
       Content__WebBaseUrl: ${WEB_BASE_URL:-http://localhost:5176}
       YouTube__ClientId: ${GOOGLE_CLIENT_ID:-}
       YouTube__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      # Day 9: true once Google's YouTube API audit passes; 0 once the Google app is published (no 7-day sign-in).
+      YouTube__Audited: ${YOUTUBE_AUDITED:-false}
+      YouTube__RefreshTokenDays: ${YOUTUBE_REFRESH_TOKEN_DAYS:-7}
+      YouTube__MaxUploadsPerDay: ${YOUTUBE_MAX_UPLOADS_PER_DAY:-3}
       Instagram__AccessToken: ${INSTAGRAM_ACCESS_TOKEN:-}
       Instagram__UserId: ${INSTAGRAM_USER_ID:-}
       Instagram__AppId: ${INSTAGRAM_APP_ID:-}

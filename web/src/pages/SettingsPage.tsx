@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ChipInput from '../components/ChipInput'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
 import { ago, runTone, when } from '../lib/format'
-import type { BrandProfile, BrandProfileInput, ChannelList, ContentSettings, NewsSource, Presenter, SourceCategory, SourceList, TopicSettings, Workspace } from '../lib/types'
+import type { BrandProfile, BrandProfileInput, ChannelList, ChannelState, ContentSettings, NewsSource, Presenter, SourceCategory, SourceList, TopicSettings, Workspace, YouTubePlaylists } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const LANGUAGES = [
@@ -367,59 +368,115 @@ function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: Top
   )
 }
 
-/** Day 5: connected accounts. LinkedIn now; YouTube and Instagram follow on Days 9–10. */
+/** Day 5 + Day 9: connected accounts (LinkedIn, YouTube). Instagram follows on Day 10. */
 function ChannelsCard({ workspace }: { workspace: Workspace }) {
   const url = `/api/workspaces/${workspace.slug}/channels`
-  const queryClient = useQueryClient()
   const q = useQuery({ queryKey: ['channels', workspace.slug], queryFn: () => api<ChannelList>(url) })
-  // LinkedIn sends the browser back to /settings?linkedin=connected|error&message=…
+  // LinkedIn and Google send the browser back to /settings?linkedin|youtube=connected|error&message=…
   const [note] = useState(() => {
     const p = new URLSearchParams(window.location.search)
-    const status = p.get('linkedin')
+    const status = p.get('linkedin') ?? p.get('youtube')
     if (!status) return null
     return { ok: status === 'connected', text: p.get('message') ?? '' }
   })
-  const connect = useMutation({
-    mutationFn: () => apiPost<{ url: string }>(`${url}/linkedin/connect`),
-    onSuccess: r => { window.location.href = r.url },
-  })
-  const disconnect = useMutation({
-    mutationFn: () => apiDelete(`${url}/linkedin`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['channels', workspace.slug] }),
-  })
   const li = q.data?.channels.find(c => c.channel === 'linkedin')
+  const yt = q.data?.channels.find(c => c.channel === 'youtube')
+  const ytInfo = q.data?.youTube
 
   return (
     <Card title="Channels" className="mt-4">
       {note && <p role="status" className={`mb-3 text-sm ${note.ok ? 'text-ok' : 'text-bad'}`}>{note.text}</p>}
       {q.error && <ErrorNote message={(q.error as Error).message} />}
       {!q.data && !q.error && <Skeleton className="h-12 w-full" />}
-      {li && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="font-medium">LinkedIn</span>
-          {li.connected
-            ? <Chip tone={li.expired ? 'bad' : li.expiresSoon ? 'warn' : 'ok'}>{li.expired ? 'Expired' : `Connected as ${li.accountName}`}</Chip>
-            : <Chip>Not connected</Chip>}
-          {li.connected && li.expiresAt && (
-            <span className={`text-label ${li.expiresSoon || li.expired ? 'text-warn' : 'text-muted'}`}>
-              {li.expired ? 'Reconnect to publish again.' : `Token valid until ${when(li.expiresAt, workspace.timezone)}${li.expiresSoon ? ' · expires within 7 days, reconnect soon' : ''}`}
-            </span>
-          )}
-          {q.data?.canManage && li.canConnect && (
-            <Button variant={li.connected ? 'quiet' : 'primary'} onClick={() => connect.mutate()} disabled={connect.isPending}>
-              {connect.isPending ? 'Opening LinkedIn…' : li.connected ? 'Reconnect' : 'Connect LinkedIn'}
-            </Button>
-          )}
-          {q.data?.canManage && li.connected && (
-            <Button variant="quiet" onClick={() => { if (window.confirm('Disconnect LinkedIn? Echo will stop publishing here until you reconnect.')) disconnect.mutate() }}
-              disabled={disconnect.isPending}>Disconnect</Button>
-          )}
-          {!li.canConnect && li.reason && <span className="text-label text-muted">{li.reason}</span>}
-          {(connect.error || disconnect.error) && <span role="alert" className="text-bad">{((connect.error ?? disconnect.error) as Error).message}</span>}
-        </div>
-      )}
-      <p className="mt-3 text-label text-muted">Echo posts as you, only after you approve a draft. The token is stored encrypted and never shown.</p>
+      <div className="space-y-4">
+        {li && <ChannelRow workspace={workspace} channel={li} label="LinkedIn" canManage={!!q.data?.canManage}
+          disconnectNote="Echo will stop publishing here until you reconnect." />}
+        {yt && (
+          <div>
+            <ChannelRow workspace={workspace} channel={yt} label="YouTube" canManage={!!q.data?.canManage}
+              disconnectNote="SignalDesk forgets the Google sign-in and asks Google to revoke it. Videos already uploaded stay on YouTube." />
+            {yt.connected && !yt.expired && q.data?.canManage && <PlaylistPicker workspace={workspace} />}
+            {yt.canConnect && ytInfo && (
+              <ul className="mt-2 space-y-1 text-label text-muted">
+                {!ytInfo.audited && <li>Until Google's YouTube API audit passes, YouTube <strong>locks every API upload private</strong> (it can't be made public later). To publish a Short now, upload it by hand in YouTube Studio and paste the link in the Studio.</li>}
+                {ytInfo.refreshTokenDays > 0 && <li>While the Google app is in Testing, the connection lasts {ytInfo.refreshTokenDays} days: reconnect weekly.</li>}
+                <li>At most {ytInfo.maxUploadsPerDay} uploads in any 24 hours, so a mistake can't flood the channel (hand uploads don't count).</li>
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <p className="mt-3 text-label text-muted">
+        Echo publishes only after you approve. Tokens are stored encrypted and never shown. <Link to="/privacy" className="underline">Privacy policy</Link>
+      </p>
     </Card>
+  )
+}
+
+/** Day 9: the playlist every YouTube upload is added to. */
+function PlaylistPicker({ workspace }: { workspace: Workspace }) {
+  const url = `/api/workspaces/${workspace.slug}/channels/youtube`
+  const queryClient = useQueryClient()
+  const q = useQuery({ queryKey: ['yt-playlists', workspace.slug], queryFn: () => api<YouTubePlaylists>(`${url}/playlists`) })
+  const save = useMutation({
+    mutationFn: (playlistId: string) => apiPut(`${url}/playlist`, { playlistId: playlistId || null }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['yt-playlists', workspace.slug] }),
+  })
+  if (q.error) return <p className="mt-2 text-label text-bad">Playlists: {(q.error as Error).message}</p>
+  if (!q.data) return <Skeleton className="mt-2 h-8 w-72" />
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <label className="flex items-center gap-2">Playlist for Shorts
+        <select value={q.data.selectedId ?? ''} onChange={e => save.mutate(e.target.value)} disabled={save.isPending || !q.data.canManage}
+          className="rounded-lg border border-line bg-surface px-2 py-1">
+          <option value="">None</option>
+          {q.data.playlists.map(p => <option key={p.id} value={p.id}>{p.title} ({p.videos}{p.privacy && p.privacy !== 'public' ? `, ${p.privacy}` : ''})</option>)}
+        </select>
+      </label>
+      {!q.data.canManage && <span className="text-label text-warn">Reconnect YouTube to allow playlists (Google asks for "Manage your YouTube account").</span>}
+      {q.data.canManage && q.data.playlists.length === 0 && <span className="text-label text-muted">No playlists on the channel yet: create one in YouTube Studio.</span>}
+      {save.isSuccess && <span className="text-label text-ok">Saved.</span>}
+      {save.error && <span role="alert" className="text-label text-bad">{(save.error as Error).message}</span>}
+    </div>
+  )
+}
+
+function ChannelRow({ workspace, channel: c, label, canManage, disconnectNote }: {
+  workspace: Workspace; channel: ChannelState; label: string; canManage: boolean; disconnectNote: string
+}) {
+  const url = `/api/workspaces/${workspace.slug}/channels/${c.channel}`
+  const queryClient = useQueryClient()
+  const connect = useMutation({
+    mutationFn: () => apiPost<{ url: string }>(`${url}/connect`),
+    onSuccess: r => { window.location.href = r.url },
+  })
+  const disconnect = useMutation({
+    mutationFn: () => apiDelete(url),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['channels', workspace.slug] }),
+  })
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span className="w-20 font-medium">{label}</span>
+      {c.connected
+        ? <Chip tone={c.expired ? 'bad' : c.expiresSoon ? 'warn' : 'ok'}>{c.expired ? 'Expired' : `Connected as ${c.accountName}`}</Chip>
+        : <Chip>Not connected</Chip>}
+      {c.connected && c.expiresAt && (
+        <span className={`text-label ${c.expiresSoon || c.expired ? 'text-warn' : 'text-muted'}`}>
+          {c.expired ? 'Reconnect to publish again.' : `Valid until ${when(c.expiresAt, workspace.timezone)}${c.expiresSoon ? ' · reconnect soon' : ''}`}
+        </span>
+      )}
+      {canManage && c.canConnect && (
+        <Button variant={c.connected ? 'quiet' : 'primary'} onClick={() => connect.mutate()} disabled={connect.isPending}>
+          {connect.isPending ? `Opening ${label === 'YouTube' ? 'Google' : label}…` : c.connected ? 'Reconnect' : `Connect ${label}`}
+        </Button>
+      )}
+      {canManage && c.connected && (
+        <Button variant="quiet" onClick={() => { if (window.confirm(`Disconnect ${label}? ${disconnectNote}`)) disconnect.mutate() }}
+          disabled={disconnect.isPending}>Disconnect</Button>
+      )}
+      {!c.canConnect && c.reason && <span className="text-label text-muted">{c.reason}</span>}
+      {(connect.error || disconnect.error) && <span role="alert" className="text-bad">{((connect.error ?? disconnect.error) as Error).message}</span>}
+    </div>
   )
 }
 

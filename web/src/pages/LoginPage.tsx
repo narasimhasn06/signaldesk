@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../lib/session'
 
 const demoEmail = import.meta.env.VITE_DEMO_EMAIL as string | undefined
@@ -58,6 +58,9 @@ export default function LoginPage() {
             <p className="mt-2 text-center text-label text-muted">Fictional workspaces only: Dhruvika AI Advisory and Kodu Labs.</p>
           </div>
         )}
+        <p className="text-center text-label text-muted">
+          <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link>
+        </p>
       </div>
     </main>
   )

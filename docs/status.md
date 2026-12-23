@@ -14,7 +14,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 6 | Avatar studio | ✅ Validated 22 Dec 2026 (CI #19) — voice + lip-synced hook/close, ~1,900 credits per Short |
 | 7 | Split-screen composer and captions | ✅ Validated 22 Dec 2026 (CI #21) — 58.5 s Short with captions and subscribe end screen; Hindi Short for Kodu Labs |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
-| 9 | YouTube Shorts publishing | ⚪ |
+| 9 | YouTube Shorts publishing | 🟡 Built 23 Dec 2026 — 188/188 tests run by Claude; waiting for your run (`day9-run.ps1`) |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | ⚪ |
 | 11 | Employee layer (Echo) | ⚪ |
 | 12 | Metrics loop, hardening, launch pack | ⚪ |
@@ -27,9 +27,17 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
 - Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall. Script length: writer now retries under 110 words (Day 6)
 - Until Day 10's deployment the 06:30 IST shift needs the laptop awake with Docker Desktop running
-- Decide before Day 9: YouTube API audit, since uploads from an unaudited project are locked private (see `setup-accounts.md`)
+- YouTube API audit: decided 22 Dec to apply. Form goes in after Day 10 (needs the live privacy/terms pages and app); until it passes, API uploads are locked private and Shorts are published by hand (Day 9 guide). Then set `YOUTUBE_AUDITED=true`
 
 ## Log
+
+### 23 Dec 2026 — Day 9 built (not yet run)
+
+- YouTube: Connect YouTube (Google sign-in, refresh token encrypted, revoked on Disconnect), upload of the approved Short with title, description (+ `#Shorts`), tags, category, language and the altered/synthetic content label; link saved in `publications`; Telegram confirmation; at most 3 API uploads per workspace in 24 hours; Check status on YouTube.
+- Corrected the plan: API uploads from an unaudited project are locked private and can't be made public in YouTube Studio. Until the audit passes, publish by hand and paste the link (Save link); scheduling stays off.
+- Thumbnail in the channel's format (face, label pill, three-line headline, teal pill, mark; Lato, or Noto for Hindi/Kannada) and a chosen playlist ("Playlist for Shorts" in Settings) are applied after each upload; "Apply thumbnail and playlist" fixes earlier or hand-uploaded videos. Needs the extra `youtube` scope and one reconnect.
+- Public `/privacy` and `/terms` pages for the audit. Shorts may be up to 3 minutes (the plan said 60 s).
+- Claude now compiles and runs the full test suite in its own workspace before handover (.NET 10 SDK + Postgres there; package DLLs from the laptop's last build).
 
 ### 22 Dec 2026 (22:10 IST) — Day 8 validated (Gate 2)
 

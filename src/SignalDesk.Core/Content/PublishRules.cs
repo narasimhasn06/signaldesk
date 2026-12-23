@@ -37,4 +37,7 @@ public static class PublishRules
 
     /// <summary>A connection is flagged a week before its token runs out.</summary>
     public static bool ExpiresSoon(DateTime expiresAt, DateTime now) => expiresAt > now && expiresAt - now <= TimeSpan.FromDays(7);
+
+    /// <summary>Same, with a different warning window (YouTube in Testing mode lasts only 7 days, so it warns on the last day).</summary>
+    public static bool ExpiresSoon(DateTime expiresAt, DateTime now, TimeSpan window) => expiresAt > now && expiresAt - now <= window;
 }

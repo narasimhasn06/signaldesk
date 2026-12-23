@@ -22,7 +22,7 @@ public sealed record ComposeResult(bool Ok, string Message, Composition? Composi
 /// headline card per body beat, close, end card; captions burned in; music under the voice; loudness at -14 LUFS.
 /// The result goes to R2 as final/{pack}/{composition}/short.mp4 with a thumbnail. No ElevenLabs calls.
 /// </summary>
-public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, ContentPackService packs,
+public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, ContentPackService packs, ThumbnailService thumbnails,
     TelegramClient telegram, IActivityLogger activity, IOptions<MediaOptions> media, IOptions<ContentOptions> content,
     TimeProvider clock, ILogger<ComposeService> log)
 {
@@ -196,6 +196,13 @@ public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage
             c.Key = $"final/{c.PackId:N}/{c.Id:N}/short.mp4";
             c.Url = await storage.PutAsync(c.Key, bytes, "video/mp4", ct);
             c.ThumbnailUrl = await storage.PutAsync($"final/{c.PackId:N}/{c.Id:N}/thumbnail.png", await File.ReadAllBytesAsync(intro, ct), "image/png", ct);
+            // Day 9: the thumbnail in the channel's format (face + headline); the title card above stays as the fallback.
+            await StepAsync(c, "making the thumbnail", ct);
+            try { await thumbnails.MakeAsync(c, ct); }
+            catch (Exception ex) when (ex is ProviderException or HttpRequestException or IOException or InvalidOperationException && !ct.IsCancellationRequested)
+            {
+                log.LogWarning("Thumbnail for composition {CompositionId} failed, keeping the title card: {Message}", c.Id, ex.Message);
+            }
             c.Bytes = bytes.LongLength;
             c.DurationSeconds = Math.Round(timeline.Sum(v => v.Duration), 2);
             c.Music = music is null ? null : Path.GetFileName(music);

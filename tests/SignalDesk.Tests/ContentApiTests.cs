@@ -209,7 +209,7 @@ public class ContentApiTests(ApiFactory factory)
             Assert.True(await db.ActivityLog.AnyAsync(a => a.Action == ActivityActions.ChannelConnected));
         }
         var channels = (await owner.GetFromJsonAsync<ChannelsBody>($"/api/workspaces/{ws}/channels"))!;
-        var li = Assert.Single(channels.Channels);
+        var li = Assert.Single(channels.Channels, c => c.Channel == "linkedin");      // Day 9: YouTube is listed too
         Assert.True(li.Connected);
         Assert.Equal("Narasimha Test", li.AccountName);
         Assert.False(li.ExpiresSoon);

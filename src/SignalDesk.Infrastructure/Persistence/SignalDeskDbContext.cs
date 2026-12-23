@@ -258,6 +258,8 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(p => p.CommentId).HasMaxLength(200);
             e.Property(p => p.Error).HasMaxLength(600);
             e.Property(p => p.CreatedBy).HasMaxLength(64);
+            e.Property(p => p.Privacy).HasMaxLength(20);
+            e.Property(p => p.PlaylistId).HasMaxLength(64);
             e.HasIndex(p => p.PackId);
             e.HasIndex(p => new { p.WorkspaceId, p.CreatedAt });
             e.HasOne<ContentPack>().WithMany().HasForeignKey(p => p.PackId).OnDelete(DeleteBehavior.Cascade);
@@ -268,6 +270,8 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.ToTable("content_settings");
             e.HasKey(s => s.WorkspaceId);
             e.Property(s => s.LinkPlacement).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.YouTubePlaylistId).HasMaxLength(64);
+            e.Property(s => s.YouTubePlaylistTitle).HasMaxLength(200);
             e.HasOne<Workspace>().WithOne().HasForeignKey<ContentSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -616,6 +616,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("YouTubePlaylistId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("you_tube_playlist_id");
+
+                    b.Property<string>("YouTubePlaylistTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("you_tube_playlist_title");
+
                     b.HasKey("WorkspaceId")
                         .HasName("pk_content_settings");
 
@@ -977,10 +987,18 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("channel");
 
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
                     b.Property<string>("CommentId")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("comment_id");
+
+                    b.Property<Guid?>("CompositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("composition_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1010,9 +1028,27 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("pack_id");
 
+                    b.Property<string>("PlaylistId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("playlist_id");
+
+                    b.Property<string>("Privacy")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("privacy");
+
+                    b.Property<DateTime?>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_at");
+
                     b.Property<bool>("Succeeded")
                         .HasColumnType("boolean")
                         .HasColumnName("succeeded");
+
+                    b.Property<bool>("ThumbnailSet")
+                        .HasColumnType("boolean")
+                        .HasColumnName("thumbnail_set");
 
                     b.Property<string>("Url")
                         .HasMaxLength(500)

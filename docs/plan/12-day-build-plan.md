@@ -321,9 +321,9 @@ Each diamond is a gate: the next phase starts only once its check passes — a r
 
 1. YouTube OAuth: connect button → Google consent (your channel’s Google account) → callback stores the refresh token encrypted; scopes `youtube.upload` and `youtube.readonly`.
 2. `YouTubePublisher`: resumable upload (`videos.insert`) of the final MP4 from R2; snippet = title, description (with source links and chapters off), tags, category Science & Technology; status = privacy, `publishAt` when scheduled, and the altered/synthetic content disclosure set to true.
-3. Shorts rules: vertical, under 60 s, `#Shorts` in the title or description.
+3. Shorts rules: vertical, up to 3 minutes (YouTube raised the limit from 60 s), `#Shorts` in the title or description.
 4. Thumbnail upload is skipped (custom thumbnails are not available on your channel yet); log that and continue.
-5. Unverified-app rule: uploads from an API project that has not passed Google’s audit may be locked to private. Plan: upload as private or scheduled, then switch to public in YouTube Studio; apply for the audit after launch. Show this clearly as a channel note in Settings.
+5. Unverified-app rule: uploads from an API project that has not passed Google’s audit are locked private and can’t be switched to public later (not even in YouTube Studio). Plan (corrected on Day 9): upload as private to check the pipeline, publish by hand in YouTube Studio and paste the link into the Studio; apply for the audit after Day 10; scheduling only after the audit. Show this clearly as a channel note in Settings.
 6. Store video id and URL in `publications`; post the link back to Telegram (“Short uploaded: …”).
 7. Quota guard: one upload costs a large share of the daily API quota, so limit to 3 uploads per day per workspace and show remaining quota.
 8. Tests: metadata builder (title length, #Shorts, disclosure flag), the quota guard, token refresh (client mocked).
@@ -332,7 +332,7 @@ Each diamond is a gate: the next phase starts only once its check passes — a r
 
 - [ ] One approved Short uploaded to @narasimha-automation (private or scheduled), with the AI disclosure visible in YouTube Studio
 - [ ] Title, description links and tags correct
-- [ ] Switched to public by hand; link saved in `publications`
+- [ ] Published by hand (API uploads stay locked private until the audit); the public link saved in `publications`
 - [ ] Telegram confirmation received
 - [ ] Tests pass, CI green
 

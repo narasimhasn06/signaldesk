@@ -52,4 +52,6 @@ public static class ActivityActions
     public const string PackRestored = "pack.restored";
     public const string PackVideoApproved = "pack.video_approved";
     public const string PackApprovalRequested = "pack.approval_requested";
+    public const string PackYouTubeUploaded = "pack.youtube_uploaded";
+    public const string PackYouTubeFailed = "pack.youtube_failed";
 }

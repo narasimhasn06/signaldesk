@@ -11,10 +11,14 @@ import SettingsPage from './pages/SettingsPage'
 import NewsPage from './pages/NewsPage'
 import TopicsPage from './pages/TopicsPage'
 import StudioPage from './pages/StudioPage'
+import { PrivacyPage, TermsPage } from './pages/LegalPages'
 import './index.css'
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  // Day 9: public, no sign-in (Google's audit and sign-in screen link here).
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/terms', element: <TermsPage /> },
   {
     element: <AppLayout />,
     children: [
