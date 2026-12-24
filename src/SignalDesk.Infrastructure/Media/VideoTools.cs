@@ -57,8 +57,8 @@ public sealed class FfmpegVideoTools(IOptions<MediaOptions> options) : IVideoToo
     public Task TrimAsync(string source, double start, double length, string target, CancellationToken ct) =>
         RunAsync(options.Value.FfmpegPath,
         [
-            "-y", "-loglevel", "error", "-ss", F(start), "-i", source, "-t", F(length), "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target,
+            "-y", "-loglevel", "error", "-threads", ComposeCommands.Threads, "-ss", F(start), "-i", source, "-t", F(length), "-an",
+            "-c:v", "libx264", "-threads:v", ComposeCommands.Threads, "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target,
         ], ct);
 
     public Task RunFfmpegAsync(IReadOnlyList<string> args, CancellationToken ct) => RunAsync(options.Value.FfmpegPath, args, ct);

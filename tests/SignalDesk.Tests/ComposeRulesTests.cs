@@ -111,6 +111,10 @@ public class ComposeRulesTests
 
         Assert.Equal("/t/short.mp4", args[^1]);
         Assert.Equal(new[] { "-t", "11.4" }, args.Skip(args.Count - 3).Take(2));
+        // Every decoder, the filters and the encoder are held to two threads (memory on a shared host).
+        Assert.Equal(5, args.Count(a => a == "-threads"));
+        Assert.Equal("2", args[args.ToList().IndexOf("-threads:v") + 1]);
+        Assert.Equal("2", args[args.ToList().IndexOf("-filter_complex_threads") + 1]);
         Assert.Equal("-stream_loop", args[args.ToList().IndexOf("/data/music/m.mp3") - 3]);
         Assert.Contains("[0:v]scale=1080:1920,setsar=1,fps=30,format=yuv420p,trim=duration=1.5,setpts=PTS-STARTPTS[v0]", filter);
         Assert.Contains("[f1][4:v]overlay=0:0,format=yuv420p[v1]", filter);

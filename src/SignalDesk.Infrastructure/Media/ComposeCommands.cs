@@ -126,21 +126,28 @@ public static class ComposeCommands
         ], files);
     }
 
+    /// <summary>
+    /// ffmpeg starts one thread per CPU of the host, not of the container, for every input and for the encoder. On a
+    /// large shared host that took the final encode past the server's 2 GB; two threads keep it well under 1 GB.
+    /// </summary>
+    public const string Threads = "2";
+
     /// <summary>The finished Short in one encode.</summary>
     public static FfmpegJob Final(ComposePlan p)
     {
-        var args = new List<string> { "-y", "-loglevel", "error" };
+        var args = new List<string> { "-y", "-loglevel", "error", "-filter_threads", Threads, "-filter_complex_threads", Threads };
         var filters = new List<string>();
         var input = 0;
         var segmentInputs = new List<int>();
         foreach (var seg in p.Video)
         {
+            args.AddRange(["-threads", Threads]);
             if (seg.IsVideo) args.AddRange(["-i", seg.Path]);
             else args.AddRange(["-framerate", Num(Fps), "-loop", "1", "-t", F(seg.Duration), "-i", seg.Path]);
             segmentInputs.Add(input++);
         }
         var bar = input++;
-        args.AddRange(["-i", p.BarPng]);
+        args.AddRange(["-threads", Threads, "-i", p.BarPng]);
         var voiceInputs = new List<int?>();
         foreach (var v in p.Voice)
         {
@@ -200,7 +207,7 @@ public static class ComposeCommands
         else filters.Add($"[voice]{loud}[aout]");
 
         args.AddRange(["-filter_complex", string.Join(";", filters), "-map", "[vout]", "-map", "[aout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", Num(Fps),
+            "-c:v", "libx264", "-threads:v", Threads, "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", Num(Fps),
             "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", "-t", F(total), p.Output]);
         return new FfmpegJob(args, []);
     }

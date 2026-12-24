@@ -5,7 +5,7 @@ namespace SignalDesk.Api.Media;
 
 /// <summary>
 /// Renders queued avatar renders, then composes queued Shorts, one at a time (ElevenLabs lip sync runs two jobs at most per workspace, and one at a
-/// time keeps the measured credit use per render accurate). Renders cut off by a restart start again.
+/// time keeps the measured credit use per render accurate). Renders cut off by a restart start again; Shorts are marked failed.
 /// </summary>
 public sealed class MediaWorker(IServiceScopeFactory scopes, IOptions<MediaOptions> options, ILogger<MediaWorker> log) : BackgroundService
 {
@@ -20,9 +20,10 @@ public sealed class MediaWorker(IServiceScopeFactory scopes, IOptions<MediaOptio
         try
         {
             using var scope = scopes.CreateScope();
-            var requeued = await scope.ServiceProvider.GetRequiredService<RenderService>().RequeueInterruptedAsync(stop)
-                + await scope.ServiceProvider.GetRequiredService<ComposeService>().RequeueInterruptedAsync(stop);
+            var requeued = await scope.ServiceProvider.GetRequiredService<RenderService>().RequeueInterruptedAsync(stop);
             if (requeued > 0) log.LogInformation("Requeued {Count} render(s) cut off by a restart", requeued);
+            var failed = await scope.ServiceProvider.GetRequiredService<ComposeService>().FailInterruptedAsync(stop);
+            if (failed > 0) log.LogWarning("{Count} Short(s) cut off by a restart marked failed: compose them again", failed);
         }
         catch (Exception ex) when (!stop.IsCancellationRequested)
         {

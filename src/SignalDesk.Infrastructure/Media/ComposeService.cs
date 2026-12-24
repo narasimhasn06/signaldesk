@@ -54,10 +54,19 @@ public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage
         return new(true, "Queued: the Short is put together in about a minute." + note, c);
     }
 
-    public async Task<int> RequeueInterruptedAsync(CancellationToken ct)
+    /// <summary>
+    /// Shorts cut off by a restart are marked failed, not started again: if the encode itself took the server down,
+    /// starting it again on every start would keep the whole site down. Composing again is free.
+    /// </summary>
+    public async Task<int> FailInterruptedAsync(CancellationToken ct)
     {
         var stuck = await db.Compositions.Where(c => c.Status == RenderStatus.Rendering).ToListAsync(ct);
-        foreach (var c in stuck) { c.Status = RenderStatus.Queued; c.Step = "queued (restarted)"; }
+        foreach (var c in stuck)
+        {
+            c.Status = RenderStatus.Failed;
+            c.Error = "The server restarted while this Short was being put together. Compose it again (no credits used).";
+            c.FinishedAt = Now;
+        }
         await db.SaveChangesAsync(ct);
         return stuck.Count;
     }
