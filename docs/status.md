@@ -15,7 +15,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 7 | Split-screen composer and captions | ✅ Validated 22 Dec 2026 (CI #21) — 58.5 s Short with captions and subscribe end screen; Hindi Short for Kodu Labs |
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
-| 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A built 24 Dec 2026 (Reels, scheduler, calendar; 201 tests) — Part B deploy next |
+| 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
 | 11 | Employee layer (Echo) | ⚪ |
 | 12 | Metrics loop, hardening, launch pack | ⚪ |
 
@@ -25,18 +25,26 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Day 10: add the deployed LinkedIn and YouTube redirect URLs; optional Google budget alert on account `0187E8-B103C1-58DC78`
 - Day 4: Gemini stories are undated (shown as found now) and GitHub repos are many; rank or trim them in scoring
 - Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall. Script length: writer now retries under 110 words (Day 6)
-- Until Day 10's deployment the 06:30 IST shift needs the laptop awake with Docker Desktop running
+- Until Day 10 Part B is live the 06:30 IST shift needs the laptop awake with Docker Desktop running
 - YouTube API audit: decided 22 Dec to apply. Form goes in after Day 10 (needs the live privacy/terms pages and app). Until it passes, uploads go up private; YouTube allowed making the 23 Dec upload public in Studio, but may lock others (then publish by hand). Then set `YOUTUBE_AUDITED=true`
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
 
-### 24 Dec 2026 — Day 10 Part A built
+### 23 Dec 2026 (22:50 IST) — Day 10 Part B paused after Step 2
+
+- Done: Neon project `signaldesk` (Postgres 17, Singapore, direct connection); `day10-deploy-prep.ps1` added the generated values to `.env`, copied the laptop database to Neon (3 workspaces, 4 packs, 3 channel connections, 12 migrations), pushed base-01..03 and 3 music tracks (282 MB) to R2, and wrote `.local/render.env` (48 variables; delete after pasting into Render).
+- Part B code is on the laptop, not yet committed.
+- Next: move accounts to narasimha.automation@outlook.com (checklist doc, GitHub, Vercel, Render first), then Part B Step 3 (Render) onward.
+
+### 23 Dec 2026 (20:40 IST) — Day 10 Part A validated
 
 - Instagram: Connect Instagram checks the system-user token from `.env` (Unified login) and stores it encrypted; Reels publish through the Graph API (REELS container → status poll → `media_publish`), with the channel-format thumbnail as cover, `is_ai_generated=true` (AI info label), and a check of the 24-hour publishing limit first. Permalink saved in `publications`; Telegram confirmation.
 - Scheduler: `scheduled_posts` table; LinkedIn (approve and schedule), YouTube (upload later) and Instagram (publish now / schedule). Runs in the API every 30 s, checks approvals again at the time, never retries a cut-off post blind.
 - Calendar page: week view per channel with cancel. Deferred: drag-to-reschedule and best-time suggestions (Day 12 metrics).
 - @narasimha.automation already had 2 Reels and 19 followers, so the "post a few by hand" item is closed.
+- Validated: CI #28 (`23f8ad3`), 201/201 tests; first Reel published through the API at 20:28 (instagram.com/p/DhS5eAwNlD8) with caption, channel-thumbnail cover and the "AI content" label.
+- Part B decided: everything on one Render web service (1c-2g, $25/month, Singapore), Neon (Singapore) with the laptop database copied over, Vercel for the web app, shift timer inside the API instead of n8n. Guide: `day-guides/day-10-deploy.md`.
 
 ### 23 Dec 2026 (19:50 IST) — Day 9 validated
 

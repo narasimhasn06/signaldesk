@@ -342,25 +342,25 @@ Each diamond is a gate: the next phase starts only once its check passes — a r
 
 ### Part A — Instagram Reels and scheduler
 
-1. Instagram connection: Facebook Login for the Meta app → pick the Page → store the long-lived token and IG user id (encrypted); expiry warning.
-2. `InstagramPublisher` (three calls): create a container with `media_type=REELS`, the public R2 `video_url`, caption, `share_to_feed=true` and the AI-generated label flag → poll the container’s `status_code` until `FINISHED` → `media_publish`. Store the media id and permalink.
-3. Respect the account’s publishing limit (check `content_publishing_limit` before publishing) and show it in Settings.
-4. Scheduler: `publications.scheduled_at` per channel; the Worker checks every minute and publishes due items; LinkedIn and Instagram publish at the set time, YouTube uses `publishAt`.
-5. Calendar page: week view of scheduled and published items per channel, drag to reschedule (unpublished only), best-time suggestions per channel stored in settings.
-6. Tests: container polling with timeout, limit check, scheduler picks only due and approved items.
+1. Instagram connection: Meta gives new apps only "API setup with Unified login", so SignalDesk uses the system-user token (never expires) and IG user id from `.env`. Connect checks them against the account and stores an encrypted copy per workspace; Settings shows the 24-hour publishing limit (100 API posts).
+2. `InstagramPublisher` (three calls): a container with `media_type=REELS`, the public R2 `video_url`, the caption, `share_to_feed`, the channel thumbnail as `cover_url` and `is_ai_generated=true` (Instagram's AI info label) → poll `status_code` every 5 s until `FINISHED` (10 min limit) → `media_publish`. Media id and permalink saved in `publications`; Telegram confirms. Publish now queues the Reel and the scheduler runs it.
+3. Check `content_publishing_limit` before creating anything; a full allowance fails cleanly.
+4. Scheduler: a `scheduled_posts` table, one open schedule per pack and channel. LinkedIn: "Approve and schedule"; YouTube: "Upload later" (upload time, not `publishAt`, until the API audit passes); Instagram: Publish now or Schedule. Runs inside the API every 30 s and checks the approval again at the time, so an edit stops a scheduled post; a post cut off by a restart is marked failed, never retried blind.
+5. Calendar page: week view (Monday–Sunday, browser time) of scheduled, published, failed and cancelled posts per channel, with Cancel and a warning when an edit withdrew the approval. Reschedule = schedule again from the Studio. Drag-to-reschedule and best-time suggestions deferred to Day 12 (they need metrics).
+6. Tests: fake Graph API (container polling, ERROR status, limit reached, AI label and cover sent), scheduling rules, scheduler runs only due and still-approved posts, calendar.
 
 ### Part B — Deploy
 
-1. Neon project `signaldesk` (same region as Render), migrations applied.
-2. Render: one Docker service for API + Worker (FFmpeg included), auto-deploy off, deploy hook in CI after all jobs pass. Production secrets in a git-ignored file, then into a password manager.
-3. Vercel: project `signaldesk`, `/api` rewrite to the Render URL, custom domain `signaldesk.narasimhasn.com` (Cloudflare CNAME, DNS only).
-4. Update OAuth redirect URLs (LinkedIn, Google, Meta) to the production callback; Telegram `setWebhook` to the Render URL; HeyGen webhook to the Render URL.
-5. n8n in production: either self-host n8n on Render later, or keep the shift trigger in the Worker’s own scheduler for now (simpler on the free tier) — decide on the day.
-6. cron-job.org keep-awake ping on `/health` every 10 minutes.
+1. Neon project `signaldesk` (Postgres 17, AWS Singapore, direct connection). The laptop database is copied over once with pg_dump/pg_restore, so settings, packs, publications and the encrypted channel connections carry over and no channel needs reconnecting.
+2. Render: one Docker web service for everything, rendering and composing included, plan 1c-2g (1 CPU, 2 GB, $25/month, no sleep), Singapore, health check `/health/ready`, auto-deploy off; the CI deploy job calls Render's deploy hook after all jobs pass. Production variables generated into a git-ignored `.local/render.env`, then into the password manager.
+3. Base clips and music: the laptop pushes them to a secret R2 folder; the server fetches them on every start (its disk is wiped on restart).
+4. Vercel: project from `web/`, `/api` rewrite to `api.signaldesk.narasimhasn.com`, security headers (CSP, HSTS and others) in `vercel.json`, custom domain `signaldesk.narasimhasn.com` (Cloudflare CNAME, DNS only).
+5. Production redirect URLs for LinkedIn and Google; Telegram `setWebhook` to the live API; the laptop switched to development only (no Telegram polling, no scheduler).
+6. Morning shift: the cloud n8n (narasimha.newgenagents.cloud) calls `/api/shifts/start` at 06:30 IST with the error workflow on Telegram; a timer inside the API is the backup at 06:45 and runs only if no shift has run that day. No keep-awake ping needed on a paid instance.
 
 **Validate Day 10**
 
-- [ ] One approved Reel published to your Instagram with caption and AI label
+- [x] One approved Reel published to your Instagram with caption and AI label (done 23 Dec 2026, CI #28)
 - [ ] A LinkedIn post and a Reel scheduled 10 minutes ahead both go out on time
 - [ ] Live site opens at signaldesk.narasimhasn.com; demo viewer login works
 - [ ] Production shift runs and Telegram cards arrive from the live app

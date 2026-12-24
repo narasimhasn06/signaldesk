@@ -35,9 +35,22 @@ builder.Services.AddHostedService<MediaWorker>();
 // Day 10: scheduled posts (LinkedIn, YouTube, Instagram) and Instagram's Publish now.
 builder.Services.Configure<SignalDesk.Api.Content.SchedulerOptions>(builder.Configuration.GetSection(SignalDesk.Api.Content.SchedulerOptions.Section));
 builder.Services.AddHostedService<SchedulerWorker>();
+// Day 10 (deployed): the 06:30 shift without n8n, and the base clips and music fetched from R2.
+builder.Services.AddHostedService<ShiftTimer>();
+builder.Services.AddHostedService<MediaAssetsPuller>();
+// Day 10: behind Render's proxy (and Vercel's rewrite) the client's address comes in X-Forwarded-For; rate limits need it.
+if (builder.Configuration.GetValue<bool>("Web:TrustProxy"))
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+        o.ForwardLimit = 2;
+    });
 
 var app = builder.Build();
 
+if (app.Configuration.GetValue<bool>("Web:TrustProxy")) app.UseForwardedHeaders();
 app.UseCorrelationId();
 app.UseSecurityHeaders();
 app.UseExceptionHandler();

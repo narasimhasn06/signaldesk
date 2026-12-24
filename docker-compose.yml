@@ -60,6 +60,8 @@ services:
       # Day 10: Reels through the Graph API, and the scheduler.
       Instagram__GraphVersion: ${INSTAGRAM_GRAPH_VERSION:-v25.0}
       Scheduler__Enabled: ${SCHEDULER_ENABLED:-true}
+      # Day 10: the R2 folder the base clips and music are pushed to for the deployed server (keep it secret).
+      MediaAssets__Prefix: ${MEDIA_ASSETS_PREFIX:-}
       R2__AccountId: ${R2_ACCOUNT_ID:-}
       R2__AccessKeyId: ${R2_ACCESS_KEY_ID:-}
       R2__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-}

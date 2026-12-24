@@ -7,7 +7,7 @@ _Written 24 Dec 2026 · Phase 3 (publish and deploy) · Plan reference: [Day 10 
 Day 10 has two parts:
 
 - **Part A (this guide, ≈40 min):** Instagram Reels, the scheduler and the calendar. You can test all of it on the laptop: Meta fetches the video from R2, which is already public.
-- **Part B (deploy, ≈90 min, separate sitting):** Neon, Render, Vercel, production redirect URLs, the Telegram webhook and the keep-awake ping. You'll be in those dashboards, and Claude writes the step-by-step once Part A passes.
+- **Part B (deploy, ≈90 min, separate sitting):** see [day-10-deploy.md](day-10-deploy.md).
 
 **Who does what**
 
@@ -105,7 +105,7 @@ The pack now carries `instagram` (state, reason, link, cover, last error) and `s
 
 ## Validate Day 10
 
-- [ ] One approved Reel published to @narasimha.automation with caption, cover and AI info label (Part A)
+- [x] One approved Reel published to @narasimha.automation with caption, cover and AI info label (Part A, 23 Dec 20:28 · CI #28 `23f8ad3`)
 - [ ] A LinkedIn post and a Reel scheduled 10 minutes ahead both go out on time (Part B, on the live app)
 - [ ] Live site opens at signaldesk.narasimhasn.com; demo viewer login works (Part B)
 - [ ] Production shift runs and Telegram cards arrive from the live app (Part B)

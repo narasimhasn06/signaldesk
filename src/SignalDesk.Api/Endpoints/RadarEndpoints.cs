@@ -81,6 +81,21 @@ public static class RadarEndpoints
                 : Results.Json(body, statusCode: StatusCodes.Status502BadGateway);
         }).AllowAnonymous();
 
+        // Day 10: the laptop pushes its base clips and music to R2 for the deployed server (same X-Echo-Key as the shift).
+        app.MapPost("/api/media/assets/push", async (HttpContext http, SignalDesk.Infrastructure.Media.MediaAssets assets,
+            IOptions<RadarOptions> options, CancellationToken ct) =>
+        {
+            var key = options.Value.ShiftKey;
+            if (string.IsNullOrWhiteSpace(key) || !KeyMatches(http.Request.Headers[RadarOptions.ShiftKeyHeader].ToString(), key))
+                return Results.Problem("Missing or wrong X-Echo-Key header.", statusCode: StatusCodes.Status401Unauthorized);
+            try
+            {
+                var r = await assets.PushAsync(ct);
+                return Results.Ok(new { uploaded = r.Uploaded, megabytes = Math.Round(r.Bytes / 1048576.0, 1) });
+            }
+            catch (SignalDesk.Infrastructure.Media.ProviderException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict); }
+        }).AllowAnonymous();
+
         var ws = app.MapGroup("/api/workspaces/{slug}");
 
         // The owner starts a shift by hand (Today page). Takes up to a minute or two.

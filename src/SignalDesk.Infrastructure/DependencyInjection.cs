@@ -52,6 +52,9 @@ public static class DependencyInjection
     public static IServiceCollection AddSignalDeskMedia(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<MediaOptions>(config.GetSection(MediaOptions.Section));
+        // Day 10: base clips and music for the deployed server, through R2.
+        services.Configure<MediaAssetsOptions>(config.GetSection(MediaAssetsOptions.Section));
+        services.AddScoped<MediaAssets>();
         services.AddHttpClient(ElevenLabsClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
         services.AddHttpClient(R2Storage.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
         services.AddSingleton<RenderTiming>();

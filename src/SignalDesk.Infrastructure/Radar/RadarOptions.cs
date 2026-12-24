@@ -25,5 +25,12 @@ public sealed class RadarOptions
     public int HackerNewsTopStories { get; set; } = 60;
     /// <summary>A shift still "running" after this long is treated as crashed, so a new one may start.</summary>
     public int StaleShiftMinutes { get; set; } = 15;
+    /// <summary>
+    /// Day 10: the deployed API starts the morning shift itself (no n8n): every day at DailyAt in TimeZone, once.
+    /// Off locally, where n8n calls /api/shifts/start.
+    /// </summary>
+    public bool TimerEnabled { get; set; }
+    public string DailyAt { get; set; } = "06:30";
+    public string TimeZone { get; set; } = "Asia/Kolkata";
     public string UserAgent { get; set; } = "SignalDesk-Echo/1.0 (+https://github.com/narasimhasn06/signaldesk)";
 }

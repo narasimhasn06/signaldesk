@@ -90,3 +90,17 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Day 10: deploy the API to Render only after every check above passed on main. The hook URL is a repository
+  # secret (Settings > Secrets and variables > Actions > RENDER_DEPLOY_HOOK); without it this job does nothing.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [api, web, stack, secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "RENDER_DEPLOY_HOOK is not set: skipping the deploy."; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Render deploy started."
