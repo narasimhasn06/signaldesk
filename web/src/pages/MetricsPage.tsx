@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
+import { Button, Card, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ViewsChart } from '../components/ViewsChart'
 import { api, ApiError, apiPost, apiPut } from '../lib/api'
 import { ago, usd, when } from '../lib/format'
@@ -84,7 +84,7 @@ function ChannelCard({ c }: { c: ChannelNumbers }) {
       <p className="text-xl font-semibold">{c.measured === 0 ? '–' : count(c.views)} <span className="text-sm font-normal text-muted">views on {c.measured} of {c.posts} {c.posts === 1 ? 'post' : 'posts'}</span></p>
       <div className="mt-2 min-h-28">
         {c.trend.length > 1 ? <ViewsChart trend={c.trend} label={c.channel} />
-          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by hand: use the “Type in numbers” button under each LinkedIn post in the list below.' : 'The trend starts after the second day of numbers.'}</p>}
+          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by hand: use the “Type in numbers” button in the LinkedIn row of each story below.' : 'The trend starts after the second day of numbers.'}</p>}
       </div>
       <dl className="mt-2 divide-y divide-line text-sm">
         <Line label="Engagement" value={percent(c.engagement)} />
@@ -97,38 +97,61 @@ function ChannelCard({ c }: { c: ChannelNumbers }) {
 
 const Line = ({ label, value }: { label: string; value: string }) => <div className="flex justify-between gap-3 py-1.5"><dt className="text-muted">{label}</dt><dd>{value}</dd></div>
 
+const ORDER = ['LinkedIn', 'YouTube', 'Instagram']
+
+/** One entry per story, with a row for each channel it went out on; the story with the most views first. */
 function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: number; onSaved: (r: MetricsMessage) => void }) {
   const [editing, setEditing] = useState<string | null>(null)
-  const posts = m.overview.posts
+  const byPack = new Map<string, PostNumbers[]>()
+  for (const p of m.overview.posts) byPack.set(p.packId, [...(byPack.get(p.packId) ?? []), p])
+  const stories = [...byPack.values()].map(posts => ({
+    posts: posts.sort((x, y) => ORDER.indexOf(x.channel) - ORDER.indexOf(y.channel)),
+    views: posts.some(p => p.views !== null) ? posts.reduce((n, p) => n + (p.views ?? 0), 0) : null,
+  })).sort((x, y) => (y.views ?? -1) - (x.views ?? -1))
   return (
-    <Card title="Posts, most views first">
-      {posts.length === 0 ? <p className="text-sm text-muted">Nothing was published in this period.</p> : (
-        <ul className="divide-y divide-line text-sm">
-          {posts.map(p => (
-            <li key={p.id} className="py-3">
-              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1 basis-64">
-                  <Link to={`/studio?pack=${p.packId}`} className="font-medium hover:underline">{p.title}</Link>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-label text-muted"><Chip>{p.channel}</Chip>{when(p.liveAt, m.timezone)}{p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">Open post</a>}</p>
-                </div>
-                <dl className="grid w-full grid-cols-4 gap-x-4 sm:w-auto">
-                  <Cell label="Views" value={count(p.views)} />
-                  <Cell label="Likes" value={count(p.likes)} />
-                  <Cell label="Comments" value={count(p.comments)} />
-                  <Cell label="Engagement" value={percent(p.engagement)} />
-                </dl>
+    <Card title="Stories, most views first">
+      {stories.length === 0 ? <p className="text-sm text-muted">Nothing was published in this period.</p> : (
+        <ul className="space-y-4 text-sm">
+          {stories.map(({ posts, views }) => (
+            <li key={posts[0].packId} className="rounded-lg border border-line">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line bg-sunken px-4 py-3">
+                <Link to={`/studio?pack=${posts[0].packId}`} className="min-w-0 font-semibold hover:underline">{posts[0].title}</Link>
+                <span className="text-muted">{views === null ? 'No views read yet' : `${count(views)} ${views === 1 ? 'view' : 'views'} in total`}</span>
               </div>
-              <p className="mt-1 text-label text-muted">
-                {[p.reach !== null && `reach ${count(p.reach)}`, p.shares !== null && `shares ${count(p.shares)}`, p.saves !== null && `saves ${count(p.saves)}`, p.readAt ? `${p.byHand ? 'typed in' : 'read'} ${ago(p.readAt)}` : 'no numbers yet'].filter(Boolean).join(' · ')}
-                </p>
-              {p.channel === 'LinkedIn' && m.canManage && editing !== p.id && <Button variant="quiet" className="mt-2" onClick={() => setEditing(p.id)}>{p.readAt ? 'Update numbers' : 'Type in numbers'}</Button>}
-              {editing === p.id && <NumbersForm p={p} base={base} days={days} onClose={() => setEditing(null)} onSaved={r => { setEditing(null); onSaved(r) }} />}
+              <ul className="divide-y divide-line px-4">
+                {posts.map(p => <PostRow key={p.id} p={p} m={m} base={base} days={days} editing={editing === p.id} onEdit={setEditing} onSaved={onSaved} />)}
+              </ul>
             </li>
           ))}
         </ul>
       )}
       <p className="mt-3 text-label text-muted">YouTube and Instagram are read every morning at 08:00, for 30 days after a post. LinkedIn gives personal posts' numbers only to approved apps, so those are typed in. “–” means the channel gave no number.</p>
     </Card>
+  )
+}
+
+function PostRow({ p, m, base, days, editing, onEdit, onSaved }: { p: PostNumbers; m: Metrics; base: string; days: number; editing: boolean; onEdit: (id: string | null) => void; onSaved: (r: MetricsMessage) => void }) {
+  const details = [
+    p.reach !== null && `reach ${count(p.reach)}`, p.shares !== null && `shares ${count(p.shares)}`, p.saves !== null && `saves ${count(p.saves)}`,
+    p.readAt ? `${p.byHand ? 'typed in' : 'read'} ${ago(p.readAt)}` : 'no numbers yet',
+  ].filter(Boolean).join(' · ')
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-20 font-medium">{p.channel}</span><span className="text-muted">{when(p.liveAt, m.timezone)}</span>{p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">Open post</a>}</p>
+          <p className="mt-1 text-label text-muted">{details}</p>
+        </div>
+        <dl className="grid w-full grid-cols-4 gap-x-2 sm:w-auto sm:gap-x-4">
+          <Cell label="Views" value={count(p.views)} />
+          <Cell label="Likes" value={count(p.likes)} />
+          <Cell label="Comments" value={count(p.comments)} />
+          <Cell label="Engagement" value={percent(p.engagement)} />
+        </dl>
+      </div>
+      {p.channel === 'LinkedIn' && m.canManage && !editing && <Button variant="quiet" className="mt-2" onClick={() => onEdit(p.id)}>{p.readAt ? 'Update numbers' : 'Type in numbers'}</Button>}
+      {editing && <NumbersForm p={p} base={base} days={days} onClose={() => onEdit(null)} onSaved={r => { onEdit(null); onSaved(r) }} />}
+    </li>
   )
 }
 
