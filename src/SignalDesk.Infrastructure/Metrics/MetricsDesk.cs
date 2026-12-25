@@ -9,7 +9,7 @@ namespace SignalDesk.Infrastructure.Metrics;
 public sealed record PostNumbers(Guid Id, Guid PackId, string Title, string Channel, string? Url, DateTime LiveAt, long? Views, long? Reach, long? Likes, long? Comments,
     long? Shares, long? Saves, double? Engagement, DateTime? ReadAt, bool ByHand);
 public sealed record DayViews(DateOnly Day, long Views);
-public sealed record ChannelNumbers(string Channel, int Posts, int Measured, long Views, long Likes, long Comments, double? Engagement, long? Followers, long? FollowerChange,
+public sealed record ChannelNumbers(string Channel, int Posts, int Measured, long Views, long? Likes, long? Comments, double? Engagement, long? Followers, long? FollowerChange,
     IReadOnlyList<DayViews> Trend);
 public sealed record MetricsOverview(int Days, IReadOnlyList<ChannelNumbers> Channels, IReadOnlyList<PostNumbers> Posts, long Views, decimal Usd, decimal? UsdPerThousandViews);
 
@@ -18,6 +18,9 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static readonly ContentChannel[] Channels = [ContentChannel.LinkedIn, ContentChannel.YouTube, ContentChannel.Instagram];
+
+    /// <summary>A cost per 1,000 views from a handful of views says nothing.</summary>
+    public const int MinViewsForCost = 100;
 
     /// <summary>Reactions of any kind per view. Null without views: a rate of nothing says nothing.</summary>
     public static double? Rate(long? views, params long?[] actions) =>
@@ -49,13 +52,16 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
                 .Select(d => new DayViews(d, byPost.Sum(g => g.Where(r => r.Day <= d).OrderBy(r => r.ReadAt).Select(r => r.Views).LastOrDefault()))).ToList();
             long? latest = fans.Count == 0 ? null : fans[^1].Followers;
             long? change = fans.Count < 2 ? null : fans[^1].Followers - fans[0].Followers;
-            channels.Add(new(name, mine.Count, measured.Count, measured.Sum(p => p.Views!.Value), mine.Sum(p => p.Likes ?? 0), mine.Sum(p => p.Comments ?? 0),
+            channels.Add(new(name, mine.Count, measured.Count, measured.Sum(p => p.Views!.Value), Sum(mine.Select(p => p.Likes)), Sum(mine.Select(p => p.Comments)),
                 Rate(measured.Sum(p => p.Views), measured.Sum(p => p.Likes ?? 0), measured.Sum(p => p.Comments ?? 0), measured.Sum(p => p.Shares ?? 0), measured.Sum(p => p.Saves ?? 0)),
                 latest, change, trend));
         }
         var views = channels.Sum(c => c.Views);
         var usd = await db.CostEntries.Where(c => c.WorkspaceId == w.Id && c.CreatedAt >= from && c.CreatedAt < to).SumAsync(c => c.EstimatedUsd, ct);
-        return new(days, channels, [.. posts.OrderByDescending(p => p.Views ?? -1).ThenByDescending(p => p.LiveAt)], views, usd, views == 0 ? null : Math.Round(usd / views * 1000, 2));
+        return new(days, channels, [.. posts.OrderByDescending(p => p.Views ?? -1).ThenByDescending(p => p.LiveAt)], views, usd, views < MinViewsForCost ? null : Math.Round(usd / views * 1000, 2));
+
+        // Nothing read is no number, not a zero.
+        static long? Sum(IEnumerable<long?> n) => n.Any(x => x is not null) ? n.Sum(x => x ?? 0) : null;
     }
 
     /// <summary>The posts that went live in a period, each with its latest numbers.</summary>

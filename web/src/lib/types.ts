@@ -454,7 +454,7 @@ export type PostNumbers = {
 }
 export type DayViews = { day: string; views: number }
 export type ChannelNumbers = {
-  channel: string; posts: number; measured: number; views: number; likes: number; comments: number; engagement: number | null
+  channel: string; posts: number; measured: number; views: number; likes: number | null; comments: number | null; engagement: number | null
   followers: number | null; followerChange: number | null; trend: DayViews[]
 }
 export type WeightReview = { at: string; before: number[]; after: number[]; stories: number; reason: string }

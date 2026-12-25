@@ -64,7 +64,7 @@ function Totals({ m }: { m: Metrics }) {
     { label: 'Views', value: count(o.views), hint: `Posts from the last ${o.days} days, so far` },
     { label: 'Posts', value: String(o.posts.length), hint: `${o.posts.filter(p => p.views !== null).length} with view numbers` },
     { label: 'AI cost', value: usd(o.usd), hint: 'Same period, list prices' },
-    { label: 'Cost per 1,000 views', value: o.usdPerThousandViews === null ? '–' : usd(o.usdPerThousandViews), hint: 'AI cost ÷ views' },
+    { label: 'Cost per 1,000 views', value: o.usdPerThousandViews === null ? '–' : usd(o.usdPerThousandViews), hint: o.usdPerThousandViews === null ? 'Shown from 100 views on' : 'AI cost ÷ views' },
   ]
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -84,11 +84,11 @@ function ChannelCard({ c }: { c: ChannelNumbers }) {
       <p className="text-xl font-semibold">{c.measured === 0 ? '–' : count(c.views)} <span className="text-sm font-normal text-muted">views on {c.measured} of {c.posts} {c.posts === 1 ? 'post' : 'posts'}</span></p>
       <div className="mt-2 min-h-28">
         {c.trend.length > 1 ? <ViewsChart trend={c.trend} label={c.channel} />
-          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'Type the numbers in below on two different days to see a trend.' : 'The trend starts after the second day of numbers.'}</p>}
+          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by hand: use the “Type in numbers” button under each LinkedIn post in the list below.' : 'The trend starts after the second day of numbers.'}</p>}
       </div>
       <dl className="mt-2 divide-y divide-line text-sm">
         <Line label="Engagement" value={percent(c.engagement)} />
-        <Line label="Likes · comments" value={c.posts === 0 ? '–' : `${count(c.likes)} · ${count(c.comments)}`} />
+        <Line label="Likes · comments" value={c.likes === null && c.comments === null ? '–' : `${count(c.likes)} · ${count(c.comments)}`} />
         <Line label={c.channel === 'YouTube' ? 'Subscribers' : 'Followers'} value={c.followers === null ? 'Not read' : `${count(c.followers)}${change === null ? '' : ` (${change > 0 ? '+' : ''}${change})`}`} />
       </dl>
     </Card>
@@ -120,8 +120,8 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
               </div>
               <p className="mt-1 text-label text-muted">
                 {[p.reach !== null && `reach ${count(p.reach)}`, p.shares !== null && `shares ${count(p.shares)}`, p.saves !== null && `saves ${count(p.saves)}`, p.readAt ? `${p.byHand ? 'typed in' : 'read'} ${ago(p.readAt)}` : 'no numbers yet'].filter(Boolean).join(' · ')}
-                {p.channel === 'LinkedIn' && m.canManage && editing !== p.id && <> · <button className="font-medium text-brand hover:underline" onClick={() => setEditing(p.id)}>{p.readAt ? 'Update numbers' : 'Type in numbers'}</button></>}
-              </p>
+                </p>
+              {p.channel === 'LinkedIn' && m.canManage && editing !== p.id && <Button variant="quiet" className="mt-2" onClick={() => setEditing(p.id)}>{p.readAt ? 'Update numbers' : 'Type in numbers'}</Button>}
               {editing === p.id && <NumbersForm p={p} base={base} days={days} onClose={() => setEditing(null)} onSaved={r => { setEditing(null); onSaved(r) }} />}
             </li>
           ))}
