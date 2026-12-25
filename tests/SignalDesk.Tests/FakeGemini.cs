@@ -13,6 +13,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
 {
     public int CardCalls;
     public int FixCalls;
+    public bool Corrects { get; set; }
     public bool Renumbers { get; set; }
     public bool StubbornWriter { get; set; }
     public List<string> Prompts { get; } = [];
@@ -54,6 +55,9 @@ public sealed partial class FakeGemini : HttpMessageHandler
             if (Renumbers) return JsonSerializer.Serialize(stories.Select(s => new { i = 0, story = s.Value, title = $"About {s.Value}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
             return JsonSerializer.Serialize(asked.Select(i => new { i, story = stories[i], title = $"Card {i}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
         }
+        if (p.StartsWith("You check topic cards", StringComparison.Ordinal))
+            return JsonSerializer.Serialize(CardLine().Matches(p).Where(m => m.Groups["s"].Value.Contains("Nova", StringComparison.Ordinal) && Corrects)
+                .Select(m => new { i = 0, story = m.Groups["s"].Value, title = "Corrected card", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
         if (p.StartsWith("You write social media posts", StringComparison.Ordinal))
             return """
                 {"linkedin":{"text":"Nova is out.\n\n- It remembers a day of work\n- Use it for faster testing\n\nWill you try it?","hashtags":["AI","Nova","Dev"]},
@@ -94,6 +98,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
 
     [GeneratedRegex(@"^(?<i>\d+)\. (?<s>.+?)( — .*)?$", RegexOptions.Multiline)] private static partial Regex Story();
     [GeneratedRegex(@"^Topic (?<i>\d+): (?<s>.+)$", RegexOptions.Multiline)] private static partial Regex CardTopic();
+    [GeneratedRegex(@"^Card (?<i>\d+): (?<s>.+)$", RegexOptions.Multiline)] private static partial Regex CardLine();
     [GeneratedRegex(@"^PAGE (?<n>\d+) \((?<h>[^)]+)\)[^\n]*\n(?<t>.*?)^END PAGE", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex PageBlock();
 }
 

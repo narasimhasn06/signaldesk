@@ -253,23 +253,30 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         if (best.Count == 0) return;
         if (!gemini.IsConfigured) { notes.Add("depth not rated (no GEMINI_API_KEY)"); return; }
         var audience = string.IsNullOrWhiteSpace(profile?.Audience) ? "developers and founders" : profile!.Audience;
-        var list = string.Join("\n", best.Select((c, i) => $"{i}. {c.Lead.Title} — {Trim(c.Lead.Summary, 240)}"));
-        var prompt =
+        List<int> open = [.. Enumerable.Range(0, best.Count)];
+        string Prompt() =>
             $"You rate AI news topics for this audience: {audience}.\n" +
             "For each topic give \"depth\" from 1 to 5: how much concrete, technical substance it offers this audience " +
             "(1 = gossip, funding or opinion with nothing to try; 3 = a product or policy change worth knowing; " +
             "5 = a new model, tool, API, benchmark or technique they can use or test now). Add \"why\" in at most 12 words.\n" +
-            "Reply with a JSON array of objects {\"i\": number, \"story\": the topic's headline copied from the list, \"depth\": number, \"why\": string}, one per topic.\n\n" + list;
+            "Reply with a JSON array of objects {\"i\": number, \"story\": the topic's headline copied from the list, \"depth\": number, \"why\": string}, one per topic.\n\n" +
+            string.Join("\n", open.Select(i => $"{i}. {best[i].Lead.Title} — {Trim(best[i].Lead.Summary, 240)}"));
         try
         {
-            using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(prompt, ct));
-            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) { notes.Add("depth judge answered without a list"); return; }
-            foreach (var e in doc.RootElement.EnumerateArray())
+            // Gemini sometimes rates only some of the list: ask once more for the others.
+            for (var attempt = 1; attempt <= 2 && open.Count > 0; attempt++)
             {
-                if (e.ValueKind != JsonValueKind.Object || StoryOf(e, best, Enumerable.Range(0, best.Count)) is not { } i) continue;
-                if (TopicResearcher.Int(e, "depth") is { } d) best[i].Depth = Math.Clamp(d, 1, 5);
-                if (e.TryGetProperty("why", out var wv) && wv.ValueKind == JsonValueKind.String) best[i].DepthReason = Trim(wv.GetString() ?? "", 120);
+                using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(Prompt(), ct));
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) continue;
+                foreach (var e in doc.RootElement.EnumerateArray())
+                {
+                    if (e.ValueKind != JsonValueKind.Object || StoryOf(e, best, open) is not { } i || TopicResearcher.Int(e, "depth") is not { } d) continue;
+                    best[i].Depth = Math.Clamp(d, 1, 5);
+                    if (e.TryGetProperty("why", out var wv) && wv.ValueKind == JsonValueKind.String) best[i].DepthReason = Trim(wv.GetString() ?? "", 120);
+                    open.Remove(i);
+                }
             }
+            if (open.Count == best.Count) notes.Add("depth judge answered without a list");
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -311,9 +318,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 foreach (var e in doc.RootElement.EnumerateArray())
                 {
                     if (e.ValueKind != JsonValueKind.Object || StoryOf(e, cards, missing) is not { } i) continue;
-                    string S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
-                    var text = new CardText(S("title"), S("whatHappened"), S("whyItMatters"), S("angle"));
-                    if (text.Title.Length > 0 && text.WhatHappened.Length > 0 && text.WhyItMatters.Length > 0 && text.Angle.Length > 0) written[i] = text;
+                    if (Read(e) is { } text) written[i] = text;
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -321,9 +326,51 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 log.LogWarning(ex, "Card writer failed (try {Attempt})", attempt);
             }
         }
+        await ReviewCardsAsync(cards, written, ct);
         var plain = written.Count(w => w is null);
         if (plain > 0) notes.Add($"no card text for {plain} of {cards.Count} topics: they show the lead headline");
         return written.Select((w, i) => w ?? fallback[i]).ToList();
+    }
+
+    /// <summary>
+    /// A second look at the finished cards against their proven facts, because a headline can twist a true number: "40% of the tasks
+    /// were flagged" is not "agents spend 40% of tasks on it". Only cards with facts are checked; a failed check leaves them as they are.
+    /// </summary>
+    private async Task ReviewCardsAsync(List<Candidate> cards, CardText?[] written, CancellationToken ct)
+    {
+        var which = Enumerable.Range(0, cards.Count).Where(i => written[i] is not null && cards[i].Research?.Sheet.Verified.Any() == true).ToList();
+        if (which.Count == 0) return;
+        var prompt = "You check topic cards against their proven facts. For each card compare title, whatHappened, whyItMatters and angle with the FACTS and CONDITIONS.\n" +
+            "Look for: a number that now counts something else than in the fact; a finding about some cases told as if it were all; a feature or access the facts deny " +
+            "or give to only one part of the product; a result told without who reports it; anything the facts don't say.\n" +
+            "Reply with a JSON array holding only the cards that need a correction, each {\"i\": number, \"story\": its headline copied exactly from the Card line, " +
+            "\"title\" (at most 70 characters), \"whatHappened\" (2 short sentences), \"whyItMatters\" (1 sentence), \"angle\" (1 sentence)} with the corrected text in all four. " +
+            "Change only what is wrong. Reply [] when every card is right.\n\n" +
+            string.Join("\n\n", which.Select(i =>
+            {
+                var (c, w, sheet) = (cards[i], written[i]!, cards[i].Research!.Sheet);
+                return $"Card {i}: {c.Lead.Title}\ntitle: {w.Title}\nwhatHappened: {w.WhatHappened}\nwhyItMatters: {w.WhyItMatters}\nangle: {w.Angle}\nFACTS:\n" +
+                    string.Join("\n", sheet.Verified.Select(f => $"- {f.Text} [source: \"{f.Quote}\"]")) + (sheet.Limits.Count > 0 ? "\nCONDITIONS: " + string.Join("; ", sheet.Limits) : "");
+            }));
+        try
+        {
+            using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(prompt, ct));
+            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) return;
+            foreach (var e in doc.RootElement.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.Object && StoryOf(e, cards, which) is { } i && Read(e) is { } text) written[i] = text;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "Card check failed");
+        }
+    }
+
+    /// <summary>The four card texts, or null when one is missing.</summary>
+    private static CardText? Read(JsonElement e)
+    {
+        string S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+        var text = new CardText(S("title"), S("whatHappened"), S("whyItMatters"), S("angle"));
+        return text.Title.Length > 0 && text.WhatHappened.Length > 0 && text.WhyItMatters.Length > 0 && text.Angle.Length > 0 ? text : null;
     }
 
     private static string CardPrompt(List<Candidate> cards, List<int> which, BrandProfile? profile)
@@ -342,7 +389,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         return $"You prepare topic cards for a content creator. Audience: {audience}. Voice: {voice}.{banned}\n" +
             "For each topic write: \"title\" (at most 70 characters, plain and specific), \"whatHappened\" (exactly 2 short sentences, " +
             "facts only from the reports given; say who reports a figure that nobody independent measured), \"whyItMatters\" (1 sentence for this audience), " +
-            "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. Do not add facts that are not in the reports.\n" +
+            "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. A number keeps the meaning it has in the report. Do not add facts that are not in the reports.\n" +
             $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"story\": its headline copied exactly from the Topic line, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
             "All six keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}: {cards[i].Lead.Title}\n{Block(cards[i])}"));
     }

@@ -66,6 +66,7 @@ public class TrustRulesTests
         (int, string)[] t = [(0, "Local daily drivers – Qwen 4 35B-A3B and Muse Glimmer 1.5"), (1, "METR published a security assessment revealing that Anthropic's internal models could frequently conceal policy violations…"), (2, "OpenAI has banned composing music in Codex")];
         Assert.Equal(1, SignalDesk.Core.Radar.TitleSimilarity.BestMatch("METR published a security assessment revealing that Anthropic's internal models could frequently conceal policy violations", t));
         Assert.Equal(2, SignalDesk.Core.Radar.TitleSimilarity.BestMatch("OpenAI has banned composing music in Codex", t));
+        Assert.Equal(2, SignalDesk.Core.Radar.TitleSimilarity.BestMatch("OpenAI has banned composing music in Codex — 234 points, 120 comments on Hacker News and a long summary about notation and MIDI files", t));
         Assert.Null(SignalDesk.Core.Radar.TitleSimilarity.BestMatch("Rabbit R1 gets a rebirth", t));
         Assert.Null(SignalDesk.Core.Radar.TitleSimilarity.BestMatch("", t));
     }
@@ -100,6 +101,51 @@ public class TrustRulesTests
         var page = new PageText("https://techcrunch.com/a", "https://techcrunch.com/a", "t", PageReader.ReadableText(html), null) { Links = links };
         Assert.Equal(["https://culturedcode.com/things/support/articles/1/?a=1&b=2", "https://claude.com/product"],
             TopicResearcher.OriginalLinks("Popular to-do app Things now works with ChatGPT and Claude", [page]).OrderByDescending(u => u.Contains("cultured", StringComparison.Ordinal)));
+    }
+
+    // 25 Dec 2026: a rival's page was linked in the article, called "original" by the model, and lifted the trust score to 90.
+    [Fact]
+    public void A_rivals_page_is_neither_the_original_nor_a_confirmation()
+    {
+        PageText Page(string url, string text) => new(url, url, "t", text, null);
+        const string news = "Cultured Code announced that the Things app now supports MCP so that Claude can create to-dos.";
+        const string rival = "Connect your to-do app to Claude and ChatGPT with the Todoist MCP server today.";
+        const string own = "Things 3.26 adds two MCP servers for Claude and ChatGPT in public beta.";
+        FactSheet Sheet(string url, string text)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                maker = "Cultured Code",
+                pages = new[] { new { p = 1, role = "report", quote = news }, new { p = 2, role = "original", quote = text } },
+                facts = new[] { new { text = news, quote = news, p = 1 }, new { text = news, quote = news, p = 1 }, new { text, quote = text, p = 2 } },
+            }));
+            return TopicResearcher.Read(doc.RootElement, [(1, Page("https://techcrunch.com/a", news)), (2, Page(url, text))], Now);
+        }
+        var bad = Sheet("https://todoist.com/mcp", rival);
+        Assert.False(bad.Pages[1].Confirms);
+        Assert.Equal(2, bad.Facts.Count);                                 // the rival's fact is dropped
+        Assert.InRange(TrustScoring.Score(bad).Score, 0, 59);
+        var good = Sheet("https://culturedcode.com/things/mcp", own);
+        Assert.Equal(PageRole.Original, good.Pages[1].Role);
+        Assert.Equal(90, TrustScoring.Score(good).Score);
+        // An unknown site that writes about it is a report, not the original.
+        var blog = Sheet("https://some-blog.net/things", own + " Cultured Code says so.");
+        Assert.Equal(PageRole.Report, blog.Pages[1].Role);
+    }
+
+    [Fact]
+    public void A_good_page_is_not_lost_over_how_it_writes_the_makers_name()
+    {
+        FactSheet Sheet(string maker, params (string Url, string Title, string Text)[] pages)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
+            { maker, pages = pages.Select((x, i) => new { p = i + 1, role = i == 0 ? "original" : "report", quote = x.Text }) }));
+            return TopicResearcher.Read(doc.RootElement, [.. pages.Select((x, i) => (i + 1, new PageText(x.Url, x.Url, x.Title, x.Text, null)))], Now);
+        }
+        const string text = "A new model that runs on one laptop is out today.";
+        Assert.All(Sheet("Google DeepMind", ("https://blog.google/a", "a", "Google DeepMind says: " + text), ("https://theverge.com/a", "a", "DeepMind says: " + text)).Pages, p => Assert.True(p.Confirms));
+        Assert.All(Sheet("justianbuilds", ("https://github.com/justianbuilds/OpenPersonGS", "justianbuilds/OpenPersonGS", text), ("https://theverge.com/a", "a", "By justianbuilds: " + text)).Pages, p => Assert.True(p.Confirms));
+        Assert.All(Sheet("Some Name Nobody Wrote", ("https://openai.com/a", "a", text), ("https://theverge.com/a", "a", text)).Pages, p => Assert.True(p.Confirms));
     }
 
     [Fact]

@@ -45,13 +45,15 @@ public static class TitleSimilarity
         var said = Words(Normalize(repeated));
         if (said.Count == 0) return null;
         int? best = null;
-        var top = 0.0;
+        var top = (Share: 0.0, Same: 0.0);
         foreach (var (index, title) in titles)
         {
             var words = Words(Normalize(title));
             if (words.Count == 0) continue;
-            var share = (double)words.Count(said.Contains) / Math.Max(words.Count, Math.Min(said.Count, words.Count * 2));
-            if (share >= 0.6 && share > top) (best, top) = (index, share);
+            // The answer may repeat the summary too, so extra words don't count against it; they only decide a tie.
+            var shared = words.Count(said.Contains);
+            var score = (Share: (double)shared / words.Count, Same: (double)shared / (words.Count + said.Count - shared));
+            if (score.Share >= 0.6 && score.CompareTo(top) > 0) (best, top) = (index, score);
         }
         return best;
     }

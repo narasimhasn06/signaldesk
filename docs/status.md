@@ -38,7 +38,9 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - A fact that says more than its quote is replaced by the source's own words; conditions need a quote too; "own figure" is only for measured results.
 - Echo follows the links inside a report to find the maker's own page, instead of relying on a search for it.
 - README badges, pictures and link addresses no longer count as facts; at most 3 of the 10 topics read are plain GitHub repositories.
-- 251/251 tests.
+- Only the maker's own site counts as the original source, and a page that never names the maker counts for nothing (a rival's page had lifted one topic to 90).
+- A second check corrects card wording that twists a proven fact; topics without a depth rating are asked for again.
+- 254/254 tests.
 
 ### 25 Dec 2026 — Trust score and self-checking live (`632610a`)
 

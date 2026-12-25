@@ -67,7 +67,10 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var read = pages.Where(p => p.Ok).ToList();
         // Only reports so far? A report nearly always links to the announcement: follow that link instead of hoping a search finds it.
         if (read.Count is > 0 and < MaxPages && read.All(p => SiteRecord.IsKnownOutlet(Host(p))))
-            read.AddRange((await Task.WhenAll(OriginalLinks(title, read).Take(MaxPages - read.Count).Select(u => reader.ReadAsync(u, ct)))).Where(p => p.Ok));
+        {
+            var followed = await Task.WhenAll(OriginalLinks(title, read).Take(MaxPages - read.Count).Select(u => reader.ReadAsync(u, ct)));
+            read.AddRange(followed.Where(p => p.Ok));
+        }
         var unread = pages.Where(p => !p.Ok).ToList();
         var numbered = read.Concat(unread).Select((p, i) => (Number: i + 1, Page: p)).ToList();
 
@@ -162,14 +165,16 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         }
         sb.AppendLine("Answer with one JSON object only:");
         sb.AppendLine("""
-            {"pages":[{"p":1,"role":"original|report|other","quote":"..."}],
+            {"maker":"...","pages":[{"p":1,"role":"original|report|other","quote":"..."}],
              "facts":[{"text":"...","quote":"...","p":1,"saidBy":"...","ownFigure":true}],
              "limits":[{"text":"...","quote":"...","p":1}],
              "conflicts":["..."]}
             """);
         sb.AppendLine("""
+            maker: the company, organisation or person whose product, report or decision this story is about, as the pages write the name
+            (for a story about an app: the app's developer, not the assistants it connects to).
             pages: every page once. role "original" = the maker's own announcement, repository, paper or report that the story is about;
-            "report" = someone else writing about it; "other" = about something else. quote = one sentence copied from that page that
+            "report" = someone else writing about it; "other" = about something else, such as a rival product or a linked page that doesn't mention this story. quote = one sentence copied from that page that
             states the main news of this story, or "" when the page doesn't state it.
             facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions.
             text = the fact in plain words. It says nothing that its own quote doesn't say: no detail from elsewhere on the page, no name or
@@ -200,6 +205,13 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         }
 
         var roles = Items(root, "pages").Where(e => Int(e, "p") is not null).GroupBy(e => Int(e, "p")!.Value).ToDictionary(g => g.Key, g => g.First());
+        var maker = Quotes.Normalize(Str(root, "maker"));
+        // The pages that name the maker, in full or by its most telling word ("DeepMind"), in their text, title or address (a repository's
+        // owner). When no page does, the model used a name of its own and the check is left out.
+        var telling = maker.Split(' ').MaxBy(w => w.Length) ?? "";
+        var named = maker.Length < 2 ? [] : pages.Where(p => p.Page.Ok && $" {text[p.Number]} {Quotes.Normalize(p.Page.Title)} {Quotes.Normalize(p.Page.Url)} " is var all
+            && (all.Contains($" {maker} ", StringComparison.Ordinal) || (telling.Length > 4 && all.Contains($" {telling} ", StringComparison.Ordinal))))
+            .Select(p => p.Number).ToHashSet();
         var list = new List<SheetPage>();
         foreach (var (number, page) in pages)
         {
@@ -209,6 +221,11 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             var role = known ? Str(r, "role").ToLowerInvariant() switch { "original" => PageRole.Original, "report" => PageRole.Report, _ => PageRole.Discussion } : PageRole.Report;
             // A news outlet's page is a report even when the model calls it the original.
             if (role == PageRole.Original && SiteRecord.IsKnownOutlet(host)) role = PageRole.Report;
+            // Only the maker's own site is the original. A page on another unknown site is at most a report about it.
+            if (role == PageRole.Original && !SiteRecord.IsOfficial(host) && !IsMakersSite(host, maker)) role = PageRole.Report;
+            // A page that never names the maker is about something else, however well it fits the words of the headline.
+            if (named.Count > 0 && (role is PageRole.Original or PageRole.Report) && !named.Contains(number) && !IsMakersSite(host, maker))
+                role = PageRole.Discussion;
             var confirms = role is PageRole.Original or PageRole.Report
                 && ((known && Quotes.Found(Str(r, "quote"), text[number])) || facts.Any(f => f.Page == number && f.Verified));
             list.Add(new SheetPage(number, page.Url, host, Cut(page.Title, 200), role, true, confirms,
@@ -218,7 +235,18 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var limits = Items(root, "limits").Where(e => Int(e, "p") is { } p && text.TryGetValue(p, out var page)
                 && Str(e, "text").Length > 0 && Quotes.Proves(Str(e, "text"), Str(e, "quote"), page))
             .Select(e => Quotes.Covers(Str(e, "text"), Str(e, "quote")) ? Cut(Str(e, "text"), 240) : Cut($"“{Str(e, "quote")}”", 240)).Take(4).ToList();
+        // Facts taken from a page about something else are not facts of this story.
+        var aside = list.Where(p => p.Role == PageRole.Discussion).Select(p => p.Number).ToHashSet();
+        facts.RemoveAll(f => aside.Contains(f.Page));
         return new FactSheet(list, facts, limits, Strings(root, "conflicts", 3), now);
+    }
+
+    /// <summary>"culturedcode.com" belongs to "Cultured Code"; "todoist.com" doesn't.</summary>
+    public static bool IsMakersSite(string host, string maker)
+    {
+        static string Compact(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+        var (site, name) = (Compact(SiteRecord.Publisher(host).Split('.')[0]), Compact(maker));
+        return site.Length >= 3 && name.Length >= 3 && (name.Contains(site, StringComparison.Ordinal) || site.Contains(name, StringComparison.Ordinal));
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement root, string name) =>

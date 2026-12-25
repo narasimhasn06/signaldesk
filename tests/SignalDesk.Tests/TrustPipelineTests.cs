@@ -132,6 +132,17 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_card_that_twists_its_facts_is_corrected()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        gemini.Corrects = true;
+        var topics = await ShiftAsync(await OwnerAsync(app));
+        Assert.Equal("Corrected card", Assert.Single(topics, t => t.Status == "Card").Title);
+        Assert.All(topics.Where(t => t.Status == "NeedsLook"), t => Assert.StartsWith("Card ", t.Title));
+    }
+
+    [Fact]
     public async Task A_higher_limit_leaves_the_day_without_cards_and_keeps_what_came_close()
     {
         var (app, _, _) = WithGemini();
