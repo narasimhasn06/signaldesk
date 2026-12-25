@@ -56,6 +56,8 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         sb.AppendLine("You are a strict fact-checker. Find every factual claim in the DRAFTS and check it against the SOURCES.");
         sb.AppendLine("A claim is a statement of fact: a number, a name, a date, what a product does, who did or said what.");
         sb.AppendLine("A promised benefit is a claim too, also inside advice or a call to action: \"for faster testing\", \"with lower latency\", \"saves money\".");
+        sb.AppendLine("Telling the reader what to do is advice, not a claim, and needs no source: \"start with the cloud option\", \"I'd test it first\". Leave it out");
+        sb.AppendLine("of the list, unless it promises a benefit or states a fact on the way; then list only that part.");
         sb.AppendLine("Other opinions, advice, questions, hooks and calls to action are not claims. Saying which outlets or sources reported");
         sb.AppendLine("the story (\"as reported by ...\", \"Sources: ...\") is not a claim either.");
         sb.AppendLine("supported = true only if a source states it or clearly implies it. Anything else is false, even if you believe it is true.");
