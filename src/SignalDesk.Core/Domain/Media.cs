@@ -76,12 +76,14 @@ public sealed class CostEntry
     public Guid WorkspaceId { get; set; }
     public Guid? PackId { get; set; }
     public Guid? RenderId { get; set; }
-    /// <summary>"elevenlabs".</summary>
+    /// <summary>Day 11: the timesheet line this belongs to (null for costs from before the timesheet).</summary>
+    public Guid? WorkEntryId { get; set; }
+    /// <summary>"elevenlabs" or "gemini".</summary>
     public string Provider { get; set; } = "";
     /// <summary>"tts: hook", "lipsync: close"….</summary>
     public string Item { get; set; } = "";
     public double Units { get; set; }
-    /// <summary>"characters" or "seconds".</summary>
+    /// <summary>"characters", "seconds", "tokens" or "searches".</summary>
     public string Unit { get; set; } = "";
     public long Credits { get; set; }
     public decimal EstimatedUsd { get; set; }

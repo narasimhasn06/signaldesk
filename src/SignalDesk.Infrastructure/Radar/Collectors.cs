@@ -197,6 +197,7 @@ public sealed partial class GroundedSearchCollector(IHttpClientFactory http, IOp
         var raw = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
             throw new HttpRequestException($"Gemini HTTP {(int)res.StatusCode}: {GeminiError(raw)}", null, res.StatusCode);
+        using (var doc = JsonDocument.Parse(raw)) Echo.WorkMeter.Gemini(doc.RootElement, search: true);
         return ReadAnswer(raw);
     }
 

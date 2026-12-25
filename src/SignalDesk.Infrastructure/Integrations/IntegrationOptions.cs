@@ -20,6 +20,19 @@ public sealed class GeminiOptions
     public string Model { get; set; } = "gemini-3.5-flash-lite";
     /// <summary>Day 4: text embeddings for grouping news into topics.</summary>
     public string EmbeddingModel { get; set; } = "gemini-embedding-001";
+
+    // Day 11: what the timesheet counts with (gemini-3.5-flash-lite, paid tier, standard, Dec 2026). Change them with the model.
+    public decimal InputUsdPerMillion { get; set; } = 0.30m;
+    /// <summary>Thinking tokens included.</summary>
+    public decimal OutputUsdPerMillion { get; set; } = 2.50m;
+    public int FreeSearchesPerMonth { get; set; } = 5000;
+    public decimal UsdPerThousandSearches { get; set; } = 14m;
+
+    public decimal Usd(long tokensIn, long tokensOut) => Math.Round((tokensIn * InputUsdPerMillion + tokensOut * OutputUsdPerMillion) / 1_000_000m, 4);
+
+    /// <summary>Searches beyond the month's free ones are billed.</summary>
+    public decimal SearchUsd(int alreadyThisMonth, int count) =>
+        Math.Round(Math.Clamp(alreadyThisMonth + count - FreeSearchesPerMonth, 0, count) * UsdPerThousandSearches / 1000m, 4);
 }
 
 /// <summary>

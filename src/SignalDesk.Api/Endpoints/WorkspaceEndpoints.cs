@@ -99,12 +99,12 @@ public static class WorkspaceEndpoints
             try
             {
                 await email.SendAsync(to, $"SignalDesk test email — {access.Workspace.Name}",
-                    $"Hello from Echo.\n\nThis is a test email from the {access.Workspace.Name} workspace.\nRequest id: {http.TraceIdentifier}");
+                    $"Hello from Echo.\n\nThis is a test email from the {access.Workspace.Name} workspace.\nRequest id: {http.TraceIdentifier}", ct: http.RequestAborted);
             }
             catch (Exception ex)
             {
                 logs.CreateLogger("SignalDesk.Email").LogWarning(ex, "Test email failed");
-                return Results.Problem("The email could not be sent. Is Mailpit running?", statusCode: StatusCodes.Status502BadGateway);
+                return Results.Problem("The email could not be sent. On the laptop: is Mailpit running? On the server: check the Brevo settings.", statusCode: StatusCodes.Status502BadGateway);
             }
             await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.TestEmailSent,
                 new { to }, http.TraceIdentifier);

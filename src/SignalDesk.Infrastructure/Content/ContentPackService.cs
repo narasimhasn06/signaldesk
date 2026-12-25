@@ -41,7 +41,7 @@ public sealed class ContentQueue
 /// </summary>
 public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter writer, FactChecker checker, LinkedInClient linkedIn,
     TokenProtector protector, TelegramClient telegram, IActivityLogger activity, IOptions<ContentOptions> options, TimeProvider clock,
-    TopicResearcher researcher, ILogger<ContentPackService> log)
+    TopicResearcher researcher, ILogger<ContentPackService> log, Echo.WorkLog work)
 {
     public const int MaxBody = 5000;
     /// <summary>How often Echo may correct its own drafts before a person has to look.</summary>
@@ -99,7 +99,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
 
         try
         {
-            await WriteAndCheckAsync(pack, topic, "writer", ct);
+            await work.RunAsync(pack.WorkspaceId, WorkTasks.Write, topic.Title, pack.Id, () => WriteAndCheckAsync(pack, topic, "writer", ct));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -126,7 +126,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         await RefreshTelegramAsync(pack, ct, "Echo is rewriting this draft…");
         try
         {
-            await WriteAndCheckAsync(pack, topic, "regenerate", ct);
+            await work.RunAsync(pack.WorkspaceId, WorkTasks.Rewrite, topic.Title, pack.Id, () => WriteAndCheckAsync(pack, topic, "regenerate", ct));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -163,7 +163,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var workspace = await db.Workspaces.Include(w => w.BrandProfile).SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var settings = await SettingsFor(workspace.Id, ct);
         var sources = await SourcesAsync(topic, ct);
-        var result = await writer.RewriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), channel, current, instruction, ct);
+        var result = await work.RunAsync(pack.WorkspaceId, WorkTasks.Rewrite, topic.Title, pack.Id,
+            () => writer.RewriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), channel, current, instruction, ct));
         if (result.Draft is null) return new(false, string.Join(" ", result.Notes), pack);
         var d = result.Draft;
         var saved = await SaveVersionAsync(pack, channel, new DraftInput(d.Title, d.Body, d.Comment, d.Tags, d.Lines), actor, "rewrite",
@@ -207,7 +208,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         AddVersion(pack, channel, title, body, comment, tags, lines, actor, origin, Now);
         var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
         // Only the edited draft is checked again; the other drafts keep their verdicts.
-        await RecheckAsync(pack, topic, ct, channel);
+        await work.RunAsync(pack.WorkspaceId, WorkTasks.Check, topic.Title, pack.Id, () => RecheckAsync(pack, topic, ct, channel));
         await activity.LogAsync(pack.WorkspaceId, actor, action,
             new { packId = pack.Id, channel = channel.ToString(), version = Current(pack, channel)?.Version, unsupported = Unsupported(pack), extra }, requestId, ct);
         if (channel == ContentChannel.LinkedIn) await RefreshTelegramAsync(pack, ct);
@@ -222,7 +223,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             .SingleOrDefaultAsync(c => c.WorkspaceId == pack.WorkspaceId && c.Channel == LinkedInConnector.Channel, ct);
         var li = Current(pack, ContentChannel.LinkedIn);
         return PublishRules.Check(workspace.Kind, workspace.PermissionLevel, Unsupported(pack, ContentChannel.LinkedIn), ContentRules.BlockingIssues(li?.Body ?? ""),
-            conn is not null, conn is not null && conn.ExpiresAt <= Now);
+            conn is not null, conn is not null && conn.ExpiresAt <= Now, workspace.PausedAt is not null);
     }
 
     /// <summary>The owner approves: the pack publishes, or stops at ready to publish when this workspace can't.</summary>

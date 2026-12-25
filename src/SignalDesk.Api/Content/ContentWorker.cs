@@ -32,6 +32,8 @@ public sealed class ContentWorker(ContentQueue queue, IServiceScopeFactory scope
                     {
                         var settings = await TopicBuilder.SettingsFor(db, pack.WorkspaceId, clock.GetUtcNow().UtcDateTime, stop);
                         if (settings.SendToTelegram) await packs.SendToTelegramAsync(pack, null, stop);
+                        // Day 11: permission L3 may schedule a low-risk LinkedIn post by itself; anything else waits for approval.
+                        await scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Echo.AutoPoster>().TryAsync(pack, stop);
                     }
                 }
                 else if (job.Kind == "rewrite")

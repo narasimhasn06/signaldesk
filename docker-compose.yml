@@ -30,6 +30,9 @@ services:
       Smtp__Host: mailpit
       Smtp__Port: "1025"
       Smtp__From: ${EMAIL_FROM:-Echo <echo@signaldesk.test>}
+      # Day 11: empty = emails go to Mailpit
+      Brevo__ApiKey: ${BREVO_API_KEY:-}
+      Brevo__From: ${BREVO_FROM:-}
       RateLimits__LoginPerMinute: ${LOGIN_LIMIT_PER_MINUTE:-5}
       RateLimits__RequestsPerMinute: ${REQUEST_LIMIT_PER_MINUTE:-120}
       # Day 2: outside services. All optional; GET /api/integrations/status lists what is still missing.

@@ -38,5 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(await api<Me>('/api/me'))
   }, [])
 
-  return <AuthContext.Provider value={{ me, ready, login, logout }}>{children}</AuthContext.Provider>
+  const refresh = useCallback(async () => setMe(await api<Me>('/api/me')), [])
+
+  return <AuthContext.Provider value={{ me, ready, login, logout, refresh }}>{children}</AuthContext.Provider>
 }

@@ -30,6 +30,9 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<CostEntry> CostEntries => Set<CostEntry>();
     public DbSet<Composition> Compositions => Set<Composition>();
+    public DbSet<EchoSettings> EchoSettings => Set<EchoSettings>();
+    public DbSet<WorkEntry> WorkEntries => Set<WorkEntry>();
+    public DbSet<EchoReport> EchoReports => Set<EchoReport>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -354,7 +357,41 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(c => c.EstimatedUsd).HasPrecision(12, 4);
             e.HasIndex(c => new { c.WorkspaceId, c.CreatedAt });
             e.HasIndex(c => c.PackId);
+            // No foreign key: a cost is written while its task is still running, the timesheet line when it ends.
+            e.HasIndex(c => c.WorkEntryId);
             e.HasOne<Workspace>().WithMany().HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 11: the employee layer.
+        b.Entity<EchoSettings>(e =>
+        {
+            e.ToTable("echo_settings");
+            e.HasKey(s => s.WorkspaceId);
+            e.Property(s => s.StandupAt).HasMaxLength(5);
+            e.Property(s => s.ReportEmail).HasMaxLength(200);
+            e.Property(s => s.AutoPostTopics).HasColumnType("text[]");
+            e.HasOne<Workspace>().WithOne().HasForeignKey<EchoSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<WorkEntry>(e =>
+        {
+            e.ToTable("work_entries");
+            e.HasKey(w => w.Id);
+            e.Property(w => w.Id).ValueGeneratedNever();
+            e.Property(w => w.Task).HasMaxLength(60);
+            e.Property(w => w.Title).HasMaxLength(200);
+            e.HasIndex(w => new { w.WorkspaceId, w.StartedAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(w => w.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<EchoReport>(e =>
+        {
+            e.ToTable("echo_reports");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Kind).HasConversion<string>().HasMaxLength(10);
+            e.Property(r => r.Error).HasMaxLength(300);
+            e.HasIndex(r => new { r.WorkspaceId, r.Kind, r.Period }).IsUnique();
+            e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Day 7: finished Shorts.

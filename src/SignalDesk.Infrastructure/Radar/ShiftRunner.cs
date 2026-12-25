@@ -32,7 +32,7 @@ public sealed class ShiftAlreadyRunningException(string workspace) : Exception($
 /// store the rest, and record what happened in the shift row.
 /// </summary>
 public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollector> collectors, IHttpClientFactory http,
-    IOptions<RadarOptions> options, TimeProvider clock, ILogger<ShiftRunner> log)
+    IOptions<RadarOptions> options, TimeProvider clock, ILogger<ShiftRunner> log, Echo.WorkLog work)
 {
     private readonly Dictionary<SourceKind, INewsCollector> _collectors = collectors.ToDictionary(c => c.Kind);
 
@@ -53,7 +53,13 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
         db.Shifts.Add(shift);
         await db.SaveChangesAsync(ct);
         log.LogInformation("Shift {ShiftId} started for {Workspace} ({Trigger})", shift.Id, workspace.Slug, trigger);
+        return await work.RunAsync(workspace.Id, WorkTasks.News, trigger == ShiftTrigger.Schedule ? "Morning shift" : "Shift started by hand", null,
+            () => CollectAsync(workspace, shift, now, cache, ct));
+    }
 
+    private async Task<Shift> CollectAsync(Workspace workspace, Shift shift, DateTime now, FetchCache? cache, CancellationToken ct)
+    {
+        var o = options.Value;
         var profile = await db.BrandProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.WorkspaceId == workspace.Id, ct);
         var sources = await db.Sources.Where(s => s.WorkspaceId == workspace.Id && s.Enabled).OrderBy(s => s.Name).ToListAsync(ct);
         var context = new CollectContext(workspace, profile, now, cache ?? NewCache());

@@ -54,6 +54,10 @@ public static class RadarEndpoints
                 .Where(w => workspace == null || w.Slug == workspace)
                 .OrderBy(w => w.Name).ToListAsync(ct);
             if (targets.Count == 0) return Results.Problem($"No workspace '{workspace}'.", statusCode: StatusCodes.Status404NotFound);
+            // Day 11: a paused workspace has no morning shift. That is not a failure n8n should warn about.
+            var paused = targets.Where(w => w.PausedAt is not null).Select(w => w.Slug).ToList();
+            targets.RemoveAll(w => w.PausedAt is not null);
+            if (targets.Count == 0) return Results.Ok(new { shifts = Array.Empty<ShiftDto>(), errors = Array.Empty<string>(), paused });
 
             var cache = runner.NewCache();
             var shifts = new List<ShiftDto>();
@@ -78,7 +82,7 @@ public static class RadarEndpoints
             await health.RunSafelyAsync(ct);
 
             // n8n's error workflow fires on a non-2xx answer: only when no workspace got any news at all.
-            var body = new { shifts, errors };
+            var body = new { shifts, errors, paused };
             return shifts.Count > 0 && shifts.Any(s => s.Status != nameof(ShiftStatus.Failed))
                 ? Results.Ok(body)
                 : Results.Json(body, statusCode: StatusCodes.Status502BadGateway);

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Radar;
 
@@ -92,7 +93,9 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
             catch (JsonException) { }
             throw new HttpRequestException($"Gemini HTTP {(int)res.StatusCode}: {(message.Length > 200 ? message[..200] : message)}", null, res.StatusCode);
         }
-        return JsonDocument.Parse(raw);
+        var doc = JsonDocument.Parse(raw);
+        WorkMeter.Gemini(doc.RootElement, body.GetType().GetProperty("tools") is not null);
+        return doc;
     }
 
     /// <summary>The JSON array or object inside an answer, ignoring code fences and text around it.</summary>

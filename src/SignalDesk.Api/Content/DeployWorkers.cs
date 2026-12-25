@@ -59,7 +59,7 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
         var pipeline = scope.ServiceProvider.GetRequiredService<MorningPipeline>();
         var activity = scope.ServiceProvider.GetRequiredService<IActivityLogger>();
         var cache = runner.NewCache();
-        foreach (var w in await db.Workspaces.AsNoTracking().OrderBy(w => w.Name).ToListAsync(ct))
+        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.PausedAt == null).OrderBy(w => w.Name).ToListAsync(ct))
         {
             try
             {

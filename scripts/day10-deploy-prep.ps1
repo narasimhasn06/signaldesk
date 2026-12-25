@@ -194,6 +194,8 @@ Step '4. Write .local\render.env' {
         'Instagram__UserId' = $v['INSTAGRAM_USER_ID']
         'Instagram__GraphVersion' = (D 'INSTAGRAM_GRAPH_VERSION' 'v25.0')
         'Scheduler__Enabled' = 'true'
+        'Brevo__ApiKey' = $v['BREVO_API_KEY']
+        'Brevo__From' = $v['BREVO_FROM']
         'R2__AccountId' = $v['R2_ACCOUNT_ID']
         'R2__AccessKeyId' = $v['R2_ACCESS_KEY_ID']
         'R2__SecretAccessKey' = $v['R2_SECRET_ACCESS_KEY']

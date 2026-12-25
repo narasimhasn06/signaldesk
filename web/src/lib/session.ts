@@ -6,6 +6,8 @@ export type AuthState = {
   ready: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => void
+  /** Reads /api/me again, after something in it changed (a workspace's permission level). */
+  refresh: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

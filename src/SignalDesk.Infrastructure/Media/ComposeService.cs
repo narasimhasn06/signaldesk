@@ -24,7 +24,7 @@ public sealed record ComposeResult(bool Ok, string Message, Composition? Composi
 /// </summary>
 public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, ContentPackService packs, ThumbnailService thumbnails,
     TelegramClient telegram, IActivityLogger activity, IOptions<MediaOptions> media, IOptions<ContentOptions> content,
-    TimeProvider clock, ILogger<ComposeService> log)
+    TimeProvider clock, ILogger<ComposeService> log, Echo.WorkLog work)
 {
     public const double IntroSeconds = 1.5;
     public const double EndSeconds = 3.0;
@@ -75,7 +75,8 @@ public sealed class ComposeService(SignalDeskDbContext db, IMediaStorage storage
     {
         var c = await db.Compositions.Where(x => x.Status == RenderStatus.Queued).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(ct);
         if (c is null) return null;
-        await ProcessAsync(c, ct);
+        var title = await db.ContentPacks.Where(p => p.Id == c.PackId).Join(db.Topics, p => p.TopicId, t => t.Id, (p, t) => t.Title).FirstOrDefaultAsync(ct) ?? "";
+        await work.RunAsync(c.WorkspaceId, WorkTasks.Video, title, c.PackId, () => ProcessAsync(c, ct));
         return c;
     }
 

@@ -59,4 +59,11 @@ public static class ActivityActions
     public const string PackScheduled = "pack.scheduled";
     public const string ScheduleCancelled = "pack.schedule_cancelled";
     public const string ScheduleRan = "pack.schedule_ran";
+    public const string EchoPaused = "echo.paused";
+    public const string EchoResumed = "echo.resumed";
+    public const string EchoSettingsSaved = "echo.settings_saved";
+    public const string EchoStandupSent = "echo.standup_sent";
+    public const string EchoReportSent = "echo.report_sent";
+    public const string EchoAutoPost = "echo.auto_post";
+    public const string EchoAutoPostSkipped = "echo.auto_post_skipped";
 }

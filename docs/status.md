@@ -16,7 +16,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
-| 11 | Employee layer (Echo) | ⚪ |
+| 11 | Employee layer (Echo) | 🟡 Built 25 Dec 2026, to be validated |
 | 12 | Metrics loop, hardening, launch pack | ⚪ |
 
 ## Open items carried between days
@@ -30,6 +30,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
+
+### 25 Dec 2026 — Day 11 built
+
+- Echo page (profile, KPIs, stand-up, timesheet, shift log, settings), stand-up at 18:00 on Telegram, weekly report through Brevo, pause and resume, L3 rules (off). Guide: `day-guides/day-11.md`.
+- Every AI call now counts its tokens for the task it belongs to (`work_entries`, `cost_entries.work_entry_id`). Costs from before today show as one line per recording.
+- Differs from the plan: L3 gives 30 minutes' notice and posts at most once a day; views, engagement and followers come with Day 12's metrics; "top post" waits for them too.
+- Migration `20261225150000_Day11Echo` only adds tables and empty columns; tested on a database with rows. 274/274 tests.
 
 ### 25 Dec 2026 — First live run of the trust score, two fixes
 

@@ -56,6 +56,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         if (InFlight.ContainsKey(pack.Id)) return S("Uploading", "Uploading to YouTube…");
         if (workspace.PermissionLevel == PermissionLevel.L1) return S("NotAllowed", "Drafts only (L1): Echo never uploads here.");
         if (workspace.Kind == WorkspaceKind.Fictional) return S("NotAllowed", "Fictional workspace: no real YouTube channel is connected.");
+        if (workspace.PausedAt is not null) return S("NotReady", "Echo is paused: resume it on the Echo page first.");
         if (!youTube.IsConfigured) return S("NotReady", "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to upload to YouTube.");
         if (conn is null) return S("NotReady", "Connect YouTube in Settings first.");
         if (conn.ExpiresAt <= Now) return S("NotReady", "The YouTube connection has expired: reconnect it in Settings.");

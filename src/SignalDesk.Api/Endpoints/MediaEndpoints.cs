@@ -170,7 +170,7 @@ public static partial class MediaEndpoints
         var costs = await db.CostEntries.AsNoTracking().Where(c => c.RenderId != null && ids.Contains(c.RenderId.Value))
             .OrderBy(c => c.CreatedAt).ToListAsync(ct);
         var profile = await db.BrandProfiles.AsNoTracking().SingleOrDefaultAsync(b => b.WorkspaceId == access.Workspace.Id, ct);
-        var all = await db.CostEntries.AsNoTracking().Where(c => c.PackId == packId).ToListAsync(ct);
+        var all = await db.CostEntries.AsNoTracking().Where(c => c.PackId == packId && c.Provider == "elevenlabs").ToListAsync(ct);
         var compositions = await db.Compositions.AsNoTracking().Where(c => c.PackId == packId)
             .OrderByDescending(c => c.CreatedAt).Take(10).ToListAsync(ct);
 

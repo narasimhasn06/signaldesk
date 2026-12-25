@@ -4,7 +4,6 @@ const text: Record<string, string> = {
   Topics: 'Ranked topic cards with sources and score reasons. Pick, skip or combine.',
   Studio: 'Review the content pack: LinkedIn post, script, YouTube and Instagram text, the avatar Short, claims and cost.',
   Calendar: 'Week view of scheduled and published posts per channel.',
-  Echo: "Echo's profile, shift log, daily stand-up, timesheet and KPIs.",
   Metrics: 'Views, engagement and cost per channel, fed back into topic scoring.',
 }
 

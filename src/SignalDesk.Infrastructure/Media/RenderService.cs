@@ -33,7 +33,7 @@ public sealed class RenderTiming
 /// </summary>
 public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleven, IMediaStorage storage, IVideoTools video,
     TelegramClient telegram, IActivityLogger activity, IOptions<MediaOptions> media, IOptions<ElevenLabsOptions> rates,
-    IOptions<ContentOptions> content, RenderTiming timing, TimeProvider clock, ILogger<RenderService> log, ScriptTranslator translator)
+    IOptions<ContentOptions> content, RenderTiming timing, TimeProvider clock, ILogger<RenderService> log, ScriptTranslator translator, Echo.WorkLog work)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -139,9 +139,12 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
         var render = await db.Renders.Include(r => r.Assets).Where(r => r.Status == RenderStatus.Queued)
             .OrderBy(r => r.CreatedAt).FirstOrDefaultAsync(ct);
         if (render is null) return null;
-        await ProcessAsync(render, ct);
+        await work.RunAsync(render.WorkspaceId, WorkTasks.Voice, await TitleAsync(render.PackId, ct), render.PackId, () => ProcessAsync(render, ct));
         return render;
     }
+
+    private async Task<string> TitleAsync(Guid packId, CancellationToken ct) =>
+        await db.ContentPacks.Where(p => p.Id == packId).Join(db.Topics, p => p.TopicId, t => t.Id, (p, t) => t.Title).FirstOrDefaultAsync(ct) ?? "";
 
     private async Task ProcessAsync(Render render, CancellationToken ct)
     {
@@ -291,7 +294,7 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
     private void Cost(Render render, string item, double units, string unit, long credits) =>
         db.CostEntries.Add(new CostEntry
         {
-            WorkspaceId = render.WorkspaceId, PackId = render.PackId, RenderId = render.Id, Provider = "elevenlabs", Item = item,
+            WorkspaceId = render.WorkspaceId, PackId = render.PackId, RenderId = render.Id, WorkEntryId = Echo.WorkMeter.Current?.Id, Provider = "elevenlabs", Item = item,
             Units = units, Unit = unit, Credits = credits, EstimatedUsd = MediaRules.Usd(credits, rates.Value.UsdPerCredit), CreatedAt = Now,
         });
 

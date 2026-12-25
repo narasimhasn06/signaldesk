@@ -9,6 +9,7 @@ using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Media;
+using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
@@ -40,7 +41,17 @@ public static class DependencyInjection
         services.AddScoped<DemoSeeder>();
         services.Configure<SeedOptions>(config.GetSection(SeedOptions.Section));
         services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        // Day 11: Brevo when its key is set, else plain SMTP (Mailpit on the laptop).
+        services.Configure<BrevoOptions>(config.GetSection(BrevoOptions.Section));
+        services.AddHttpClient(BrevoEmailSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton<SmtpEmailSender>();
+        services.AddSingleton<BrevoEmailSender>();
+        services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BrevoOptions>>().Value.ApiKey.Length > 0
+            ? sp.GetRequiredService<BrevoEmailSender>() : sp.GetRequiredService<SmtpEmailSender>());
+        services.AddSingleton<WorkLog>();
+        services.AddScoped<EchoDesk>();
+        services.AddScoped<EchoReporter>();
+        services.AddScoped<AutoPoster>();
         services.AddSignalDeskIntegrations(config);
         services.AddSignalDeskRadar(config);
         services.AddSignalDeskTopics(config);

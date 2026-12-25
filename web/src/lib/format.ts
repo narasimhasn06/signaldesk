@@ -23,3 +23,20 @@ export const shiftTone = (status: string): Tone =>
 
 export const runTone = (status: string | null): Tone =>
   status === 'ok' ? 'ok' : status === 'failed' ? 'bad' : status === 'skipped' ? 'neutral' : 'neutral'
+
+/** "3 min", "2.5 h", "< 1 min". */
+export const duration = (minutes: number): string =>
+  minutes < 1 ? '< 1 min' : minutes < 90 ? `${Math.round(minutes)} min` : `${Math.round(minutes / 6) / 10} h`
+
+/** Small AI costs need more digits than "$0.00". */
+export const usd = (n: number): string => (n === 0 ? '$0' : n < 0.1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`)
+
+/** Adds days to a "2026-12-25" date. */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export const dayName = (date: string, weekday = true): string =>
+  new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(weekday ? { weekday: 'short' } : {}) }).format(new Date(`${date}T00:00:00Z`))

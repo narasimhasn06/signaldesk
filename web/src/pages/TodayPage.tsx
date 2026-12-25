@@ -6,17 +6,13 @@ import { ago, runTone, shiftTone, when } from '../lib/format'
 import { useAuth } from '../lib/session'
 import type { Shift, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
+import { StandupCard } from '../components/Standup'
 
 const levels = {
   L1: 'Echo drafts only and never publishes.',
   L2: 'Echo publishes only after you approve.',
-  L3: 'Echo may auto-post low-risk LinkedIn posts; everything else waits for approval.',
+  L3: 'Echo may post low-risk LinkedIn posts on your allowed topics; everything else waits for approval.',
 } as const
-
-const plan = [
-  { day: 'Day 8', text: 'Studio review: edit, regenerate and approve the finished Short.' },
-  { day: 'Day 9', text: 'YouTube and Instagram publishing from the same approved pack.' },
-]
 
 const filterLabels: Record<string, string> = {
   TooOld: 'older than 48 h', Sponsored: 'sponsored', BannedTopic: 'banned topic', NotAi: 'not about AI',
@@ -35,19 +31,13 @@ export default function TodayPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <ShiftCard key={current.slug} workspace={current} firstName={firstName} />
         <div className="space-y-4">
+          <StandupCard key={current.slug} workspace={current} />
           <Card title="Echo's permission">
             <div className="flex flex-wrap gap-2">
               <Chip tone="echo">Permission {current.permissionLevel}</Chip>
               <Chip>{current.kind === 'Real' ? 'Real workspace' : 'Fictional workspace'}</Chip>
             </div>
             <p className="mt-2 text-sm text-muted">{levels[current.permissionLevel]}</p>
-          </Card>
-          <Card title="Coming next">
-            <ol className="space-y-2 text-sm">
-              {plan.map(p => (
-                <li key={p.day} className="flex gap-3"><span className="w-20 shrink-0 font-medium text-brand">{p.day}</span><span>{p.text}</span></li>
-              ))}
-            </ol>
           </Card>
         </div>
       </div>

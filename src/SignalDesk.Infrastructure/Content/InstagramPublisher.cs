@@ -51,8 +51,9 @@ public sealed class InstagramPublisher(SignalDeskDbContext db, ContentPackServic
         if (workspace.Kind == WorkspaceKind.Fictional) return S("NotAllowed", "Fictional workspace: no real Instagram account is connected.");
         if (next is not null)
             return next.DueAt <= Now
-                ? S("Queued", "Queued: Echo publishes it within a minute.")
+                ? S("Queued", workspace.PausedAt is null ? "Queued: Echo publishes it within a minute." : "Held: Echo is paused. It goes out after you resume.")
                 : S("Scheduled", $"Scheduled for {TopicCards.WhenText(next.DueAt, workspace.Timezone)}.");
+        if (workspace.PausedAt is not null) return S("NotReady", "Echo is paused: resume it on the Echo page first.");
         if (!instagram.IsConfigured) return S("NotReady", "Set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_USER_ID in .env to publish to Instagram.");
         if (conn is null) return S("NotReady", "Connect Instagram in Settings first.");
         var (check, latest) = await packs.VideoCheckAsync(pack, ct);

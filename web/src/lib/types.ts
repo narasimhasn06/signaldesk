@@ -405,3 +405,42 @@ export type DraftVersion = {
   createdAt: string; createdByName: string; origin: string
 }
 export type RenderEstimate = { characters: number; faceSeconds: number; credits: number; usd: number; engine: string; scriptVersion: number }
+
+// Day 11: the employee layer
+
+export type EchoKpis = { days: number; published: Record<string, number>; packs: number; readyUntouched: number; medianApprovalMinutes: number | null; usdPerStory: number | null }
+
+export type EchoSettings = { standupEnabled: boolean; standupAt: string; reportEnabled: boolean; reportEmail: string; autoPostTopics: string[] }
+
+export type EchoProfile = {
+  permissionLevel: 'L1' | 'L2' | 'L3'
+  kind: 'Fictional' | 'Real'
+  reportsTo: string
+  timezone: string
+  pausedAt: string | null
+  heldPosts: number
+  workingSince: string | null
+  channels: { channel: string; account: string }[]
+  settings: EchoSettings | null
+  canManage: boolean
+  telegramReady: boolean
+  emailReady: boolean
+  kpis: EchoKpis
+}
+
+export type EchoMessage = { message: string; echo: EchoProfile }
+
+export type Standup = { day: string; yesterday: string; today: string; next: string[]; waiting: { text: string; link: string }[]; paused: string | null }
+
+export type ShiftLog = { date: string; entries: { at: string; who: string; text: string; packId: string | null; problem: boolean }[] }
+
+export type Timesheet = {
+  week: string
+  lines: { task: string; title: string; packId: string | null; startedAt: string; finishedAt: string; minutes: number; succeeded: boolean; aiCalls: number; credits: number; usd: number }[]
+  totals: { task: string; count: number; minutes: number; credits: number; usd: number }[]
+  minutes: number
+  credits: number
+  usd: number
+  publishedStories: number
+  usdPerStory: number | null
+}

@@ -143,6 +143,7 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
     public async Task<string?> WarningAsync(ScheduledPost s, ContentPack pack, CancellationToken ct)
     {
         if (s.Status != ScheduleStatus.Scheduled) return null;
+        if (await db.Workspaces.AnyAsync(w => w.Id == s.WorkspaceId && w.PausedAt != null, ct)) return "Held: Echo is paused. It goes out after you resume.";
         if (s.Channel == ContentChannel.LinkedIn)
             return pack.ApprovedAt is null ? "The post was edited after scheduling: approve and schedule it again, or it will not go out." : null;
         var (_, latest) = await packs.VideoCheckAsync(pack, ct);
@@ -171,11 +172,11 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
         while (!ct.IsCancellationRequested)
         {
             var now = Now;
-            var next = await db.ScheduledPosts.AsNoTracking().Where(s => s.Status == ScheduleStatus.Scheduled && s.DueAt <= now)
+            var next = await db.ScheduledPosts.AsNoTracking().Where(s => s.Status == ScheduleStatus.Scheduled && s.DueAt <= now && !db.Workspaces.Any(w => w.Id == s.WorkspaceId && w.PausedAt != null))
                 .OrderBy(s => s.DueAt).Select(s => s.Id).FirstOrDefaultAsync(ct);
             if (next == Guid.Empty) break;
             // Claim it: only one scheduler (or instance) runs a post.
-            var claimed = await db.ScheduledPosts.Where(s => s.Id == next && s.Status == ScheduleStatus.Scheduled)
+            var claimed = await db.ScheduledPosts.Where(s => s.Id == next && s.Status == ScheduleStatus.Scheduled && !db.Workspaces.Any(w => w.Id == s.WorkspaceId && w.PausedAt != null))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, ScheduleStatus.Publishing).SetProperty(s => s.StartedAt, now), ct);
             if (claimed == 0) continue;
             await RunOneAsync(next, ct);

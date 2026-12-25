@@ -18,8 +18,9 @@ public sealed record PublishCheck(PublishDecision Decision, string Reason);
 public static class PublishRules
 {
     public static PublishCheck Check(WorkspaceKind kind, PermissionLevel level, int unsupportedClaims, IReadOnlyList<string> blocking,
-        bool connected, bool tokenExpired)
+        bool connected, bool tokenExpired, bool paused = false)
     {
+        if (paused) return new(PublishDecision.Blocked, "Echo is paused in this workspace: resume it on the Echo page first.");
         if (unsupportedClaims > 0)
             return new(PublishDecision.Blocked, $"{unsupportedClaims} claim{(unsupportedClaims == 1 ? " has" : "s have")} no source: edit or remove {(unsupportedClaims == 1 ? "it" : "them")} first.");
         if (blocking.Count > 0) return new(PublishDecision.Blocked, string.Join(" ", blocking));

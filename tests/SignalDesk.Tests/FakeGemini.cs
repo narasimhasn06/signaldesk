@@ -93,7 +93,8 @@ public sealed partial class FakeGemini : HttpMessageHandler
         });
     }
 
-    private static HttpResponseMessage Answer(string text) => Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text } } } } } }));
+    private static HttpResponseMessage Answer(string text) => Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text } } } } },
+        usageMetadata = new { promptTokenCount = 1000, candidatesTokenCount = 200, thoughtsTokenCount = 100, totalTokenCount = 1300 } }));
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     [GeneratedRegex(@"^(?<i>\d+)\. (?<s>.+?)( — .*)?$", RegexOptions.Multiline)] private static partial Regex Story();

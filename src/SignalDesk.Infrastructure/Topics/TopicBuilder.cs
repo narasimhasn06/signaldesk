@@ -23,7 +23,7 @@ public sealed record TopicBuildResult(Guid ShiftId, int NewsItems, int Topics, I
 /// only topics that pass both the interest and the trust limit are cards; those just below are kept as "Needs a look".
 /// </summary>
 public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient gemini, IOptions<TopicsOptions> options,
-    TopicResearcher researcher, TimeProvider clock, ILogger<TopicBuilder> log)
+    TopicResearcher researcher, TimeProvider clock, ILogger<TopicBuilder> log, Echo.WorkLog work)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -44,7 +44,10 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         public string Text => string.Join(" ", Items.Select(i => $"{i.Title}. {i.Summary}"));
     }
 
-    public async Task<TopicBuildResult> BuildAsync(Workspace workspace, Guid shiftId, CancellationToken ct = default)
+    public Task<TopicBuildResult> BuildAsync(Workspace workspace, Guid shiftId, CancellationToken ct = default) =>
+        work.RunAsync(workspace.Id, WorkTasks.Topics, "Topics of the day", null, () => BuildTopicsAsync(workspace, shiftId, ct));
+
+    private async Task<TopicBuildResult> BuildTopicsAsync(Workspace workspace, Guid shiftId, CancellationToken ct)
     {
         var o = options.Value;
         var now = clock.GetUtcNow().UtcDateTime;

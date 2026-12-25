@@ -12,6 +12,7 @@ import NewsPage from './pages/NewsPage'
 import TopicsPage from './pages/TopicsPage'
 import StudioPage from './pages/StudioPage'
 import CalendarPage from './pages/CalendarPage'
+import EchoPage from './pages/EchoPage'
 import { PrivacyPage, TermsPage } from './pages/LegalPages'
 import './index.css'
 
@@ -28,7 +29,7 @@ const router = createBrowserRouter([
       { path: '/topics', element: <TopicsPage /> },
       { path: '/studio', element: <StudioPage /> },
       { path: '/calendar', element: <CalendarPage /> },
-      { path: '/echo', element: <ComingSoonPage title="Echo" day={11} /> },
+      { path: '/echo', element: <EchoPage /> },
       { path: '/metrics', element: <ComingSoonPage title="Metrics" day={12} /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
