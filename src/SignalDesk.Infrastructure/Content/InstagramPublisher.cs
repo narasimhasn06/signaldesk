@@ -52,7 +52,7 @@ public sealed class InstagramPublisher(SignalDeskDbContext db, ContentPackServic
         if (next is not null)
             return next.DueAt <= Now
                 ? S("Queued", "Queued: Echo publishes it within a minute.")
-                : S("Scheduled", $"Scheduled for {next.DueAt:yyyy-MM-dd HH:mm} UTC.");
+                : S("Scheduled", $"Scheduled for {TopicCards.WhenText(next.DueAt, workspace.Timezone)}.");
         if (!instagram.IsConfigured) return S("NotReady", "Set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_USER_ID in .env to publish to Instagram.");
         if (conn is null) return S("NotReady", "Connect Instagram in Settings first.");
         var (check, latest) = await packs.VideoCheckAsync(pack, ct);

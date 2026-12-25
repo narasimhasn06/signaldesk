@@ -73,7 +73,25 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
     }
 
     /// <summary>Estimated credits: voice for every character, plus lip sync for the hook and close (spoken at about 2.6 words a second).</summary>
-    public RenderEstimate Estimate(ContentPack pack, BrandProfile? profile)
+    public async Task<RenderEstimate> EstimateAsync(ContentPack pack, BrandProfile? profile, CancellationToken ct) =>
+        Estimate(pack, profile, await LipsyncRateAsync(ct));
+
+    /// <summary>
+    /// Lip sync credits per second as the ElevenLabs account really charged them: the average of the last five measured renders,
+    /// never below the configured rate. The first renders use the configured rate.
+    /// </summary>
+    public async Task<double> LipsyncRateAsync(CancellationToken ct)
+    {
+        var renders = await db.Renders.AsNoTracking().Where(r => r.Status == RenderStatus.Ready && r.Engine == AvatarEngine.Lipsync && r.MeasuredCredits != null)
+            .OrderByDescending(r => r.FinishedAt).Take(5).Select(r => new { r.Id, Measured = r.MeasuredCredits!.Value }).ToListAsync(ct);
+        var ids = renders.Select(r => r.Id).ToList();
+        var costs = await db.CostEntries.AsNoTracking().Where(c => c.RenderId != null && ids.Contains(c.RenderId.Value)).ToListAsync(ct);
+        return MediaRules.MeasuredRate(renders.Select(r => (r.Measured,
+            costs.Where(c => c.RenderId == r.Id && c.Unit == "characters").Sum(c => c.Credits),
+            costs.Where(c => c.RenderId == r.Id && c.Unit == "seconds").Sum(c => c.Units))), rates.Value.LipsyncCreditsPerSecond);
+    }
+
+    private RenderEstimate Estimate(ContentPack pack, BrandProfile? profile, double lipsyncPerSecond)
     {
         var script = ContentPackService.Current(pack, ContentChannel.Script);
         var text = script?.Body ?? "";
@@ -82,7 +100,7 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
         var face = engine == AvatarEngine.Lipsync
             ? Math.Round((Words(parts.Hook) + Words(parts.Close)) / 2.6 + 2 * MediaRules.FacePadding, 1)
             : 0;
-        var credits = MediaRules.TtsCredits(text.Length, rates.Value.TtsCreditsPerCharacter) + MediaRules.LipsyncCredits(face, rates.Value.LipsyncCreditsPerSecond);
+        var credits = MediaRules.TtsCredits(text.Length, rates.Value.TtsCreditsPerCharacter) + MediaRules.LipsyncCredits(face, lipsyncPerSecond);
         return new(text.Length, face, credits, MediaRules.Usd(credits, rates.Value.UsdPerCredit), engine.ToString(), script?.Version ?? 0);
     }
 

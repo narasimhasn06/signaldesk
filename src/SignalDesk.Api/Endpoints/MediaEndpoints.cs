@@ -75,7 +75,7 @@ public static partial class MediaEndpoints
             if (pack is null || pack.WorkspaceId != access.Workspace.Id)
                 return Results.Problem("Content pack not found.", statusCode: StatusCodes.Status404NotFound);
             var profile = await db.BrandProfiles.AsNoTracking().SingleOrDefaultAsync(b => b.WorkspaceId == access.Workspace.Id, ct);
-            return Results.Ok(renders.Estimate(pack, profile));
+            return Results.Ok(await renders.EstimateAsync(pack, profile, ct));
         });
 
         // Day 7: puts the finished Short together again from the latest ready render (new cards, no new ElevenLabs charge).

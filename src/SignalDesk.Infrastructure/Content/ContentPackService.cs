@@ -1,16 +1,23 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
+using SignalDesk.Core.Trust;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Research;
 using SignalDesk.Infrastructure.Telegram;
+using SignalDesk.Infrastructure.Topics;
 
 namespace SignalDesk.Infrastructure.Content;
+
+/// <summary>Ready, or what to check first.</summary>
+public sealed record PackSignal(bool Ready, int? Trust, IReadOnlyList<string> Reasons);
 
 public sealed record PackResult(bool Ok, string Message, ContentPack? Pack = null);
 
@@ -34,9 +41,11 @@ public sealed class ContentQueue
 /// </summary>
 public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter writer, FactChecker checker, LinkedInClient linkedIn,
     TokenProtector protector, TelegramClient telegram, IActivityLogger activity, IOptions<ContentOptions> options, TimeProvider clock,
-    ILogger<ContentPackService> log)
+    TopicResearcher researcher, ILogger<ContentPackService> log)
 {
     public const int MaxBody = 5000;
+    /// <summary>How often Echo may correct its own drafts before a person has to look.</summary>
+    public const int FixRounds = 2;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     public bool TelegramReady => telegram.IsConfigured;
 
@@ -198,7 +207,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         AddVersion(pack, channel, title, body, comment, tags, lines, actor, origin, Now);
         var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
         // Only the edited draft is checked again; the other drafts keep their verdicts.
-        await RecheckAsync(pack, await SourcesAsync(topic, ct), ct, channel);
+        await RecheckAsync(pack, topic, ct, channel);
         await activity.LogAsync(pack.WorkspaceId, actor, action,
             new { packId = pack.Id, channel = channel.ToString(), version = Current(pack, channel)?.Version, unsupported = Unsupported(pack), extra }, requestId, ct);
         if (channel == ContentChannel.LinkedIn) await RefreshTelegramAsync(pack, ct);
@@ -272,7 +281,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         pack.ApprovedBy ??= actor;
         pack.ApprovedVia ??= via;
         pack.Status = PackStatus.ReadyToPublish;
-        pack.StatusReason = $"{ScheduledPrefix} posts on LinkedIn at {at:yyyy-MM-dd HH:mm} UTC.";
+        pack.StatusReason = $"{ScheduledPrefix} posts on LinkedIn at {TopicCards.WhenText(at, workspace.Timezone)}.";
         pack.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
         if (first)
@@ -424,8 +433,39 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         await db.ContentSettings.SingleOrDefaultAsync(s => s.WorkspaceId == workspaceId, ct)
         ?? new ContentSettings { WorkspaceId = workspaceId, UpdatedAt = Now };
 
-    /// <summary>The topic's news items as numbered sources (the writer and checker see the same numbers).</summary>
+    /// <summary>
+    /// The topic's numbered sources as the writer sees them. When the pages were read in full, that is only the proven facts of
+    /// each page, with their limits; otherwise the news items' summaries.
+    /// </summary>
     public async Task<List<PackSource>> SourcesAsync(Topic topic, CancellationToken ct)
+    {
+        if (SheetOf(topic) is { } sheet && ReadPages(sheet) is { Count: > 0 } pages)
+        {
+            var limits = sheet.Limits.Count > 0 ? " Conditions to respect: " + string.Join("; ", sheet.Limits) + "." : "";
+            return pages.Select((p, i) => Source(p, i + 1, string.Join(" ", sheet.Verified.Where(f => f.Page == p.Number).Select(f =>
+                $"FACT: {f.Text.TrimEnd('.')}{(f.SelfReported ? $" (figure reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured: say so)" : "")}."))
+                + (i == 0 ? limits : ""))).ToList();
+        }
+        return await NewsSourcesAsync(topic, ct);
+    }
+
+    /// <summary>The same numbered sources with the page's full text, for the fact-check.</summary>
+    public async Task<List<PackSource>> EvidenceAsync(Topic topic, CancellationToken ct)
+    {
+        if (SheetOf(topic) is not { } sheet || ReadPages(sheet) is not { Count: > 0 } pages) return await NewsSourcesAsync(topic, ct);
+        var texts = await db.TopicPages.AsNoTracking().Where(p => p.TopicId == topic.Id).ToDictionaryAsync(p => p.Number, p => p.Text, ct);
+        return pages.Select((p, i) => Source(p, i + 1, texts.GetValueOrDefault(p.Number)
+            ?? string.Join(" ", sheet.Verified.Where(f => f.Page == p.Number).Select(f => f.Quote)))).ToList();
+    }
+
+    /// <summary>Pages that count as evidence: read, stating the main news, with at least one proven fact on the sheet. The original comes first.</summary>
+    private static List<SheetPage> ReadPages(FactSheet sheet) => !sheet.Verified.Any() ? []
+        : sheet.Pages.Where(p => p.Read && p.Confirms).OrderBy(p => p.Role == PageRole.Original ? 0 : 1).ThenBy(p => p.Number).ToList();
+
+    private static PackSource Source(SheetPage p, int number, string summary) => new(number, p.Url, SiteRecord.Name(p.Site),
+        p.Title.Length > 0 ? p.Title : p.Site, summary, p.Role == PageRole.Original ? 5 : SiteRecord.IsKnownOutlet(p.Site) ? 4 : 2, false);
+
+    private async Task<List<PackSource>> NewsSourcesAsync(Topic topic, CancellationToken ct)
     {
         var items = await db.TopicSources.AsNoTracking().Where(s => s.TopicId == topic.Id).Select(s => s.NewsItem!).ToListAsync(ct);
         var list = new List<PackSource>();
@@ -508,6 +548,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     {
         var workspace = await db.Workspaces.Include(w => w.BrandProfile).SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var settings = await SettingsFor(workspace.Id, ct);
+        await EnsureResearchAsync(topic, ct);
         var sources = await SourcesAsync(topic, ct);
         var written = await writer.WriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), ct);
         var now = Now;
@@ -515,14 +556,76 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             AddVersion(pack, d.Channel, d.Title, d.Body, d.Comment, d.Tags, d.Lines, "echo", origin, now);
         pack.WrittenBy = written.WrittenBy;
         pack.Notes = written.Notes;
-        await RecheckAsync(pack, sources, ct);
+        await RecheckAsync(pack, topic, ct, ownWork: true);
+        if (written.WrittenBy.StartsWith("gemini", StringComparison.Ordinal))
+            await FixAsync(pack, topic, new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), ct);
     }
 
-    private async Task RecheckAsync(ContentPack pack, IReadOnlyList<PackSource> sources, CancellationToken ct, ContentChannel? only = null)
+    /// <summary>
+    /// The strict review found lines without backing: Echo rewrites only those drafts and has them checked again, at most twice.
+    /// What is still open after that is shown to the owner as "Check this".
+    /// </summary>
+    private async Task FixAsync(ContentPack pack, Topic topic, WriterInput input, CancellationToken ct)
+    {
+        var corrected = 0;
+        for (var round = 1; round <= FixRounds; round++)
+        {
+            var open = pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).GroupBy(c => c.Channel).ToList();
+            if (open.Count == 0) break;
+            pack.Status = PackStatus.Writing;   // nobody can approve a draft that is being corrected
+            await db.SaveChangesAsync(ct);
+            foreach (var g in open)
+            {
+                if (Current(pack, g.Key) is not { } draft) continue;
+                var before = g.Count();
+                var result = await writer.RewriteAsync(input, g.Key, draft, ContentWriter.FixInstruction(g.ToList()), ct);
+                if (result.Draft is not { } d || (d.Body == draft.Body && d.Title == draft.Title && d.Lines.SequenceEqual(draft.Lines))) continue;
+                AddVersion(pack, g.Key, d.Title, d.Body, d.Comment, d.Tags, d.Lines, "echo", "self-fix", Now);
+                await RecheckAsync(pack, topic, ct, g.Key, ownWork: true);
+                corrected += Math.Max(0, before - Unsupported(pack, g.Key));
+            }
+        }
+        pack.Status = Unsupported(pack, ContentChannel.LinkedIn) > 0 ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
+        if (corrected > 0) pack.Notes = [.. pack.Notes, $"Echo corrected {corrected} line{(corrected == 1 ? "" : "s")} itself after the review (see History)."];
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Reads the topic's sources in full if that hasn't happened yet (an older topic, one picked from the candidates, or merged cards).
+    /// </summary>
+    private async Task EnsureResearchAsync(Topic topic, CancellationToken ct)
+    {
+        if (topic.FactSheet is not null || !researcher.IsConfigured) return;
+        var items = await db.TopicSources.AsNoTracking().Where(s => s.TopicId == topic.Id).Select(s => s.NewsItem!).ToListAsync(ct);
+        var urls = items.OrderByDescending(i => i.MaxSourceWeight).SelectMany(i => new[] { i.Url }.Concat(i.AlsoUrls)).Concat(topic.Links).ToList();
+        var result = await researcher.ResearchAsync(topic.Title, urls, ct);
+        if (TopicResearcher.WorthSearching(result, TrustScoring.DefaultMinTrust)
+            && (await researcher.FindReportsAsync([topic.Title], ct)).TryGetValue(0, out var more) && more.Count > 0)
+        {
+            var again = await researcher.ResearchAsync(topic.Title, [.. urls, .. more], ct);
+            if (again.Trust.Score > result.Trust.Score || again.Sheet.Conflicts.Count > 0) result = again;
+        }
+        db.TopicPages.RemoveRange(await db.TopicPages.Where(p => p.TopicId == topic.Id).ToListAsync(ct));
+        TopicBuilder.Attach(topic, result, Now);
+        db.TopicPages.AddRange(topic.Pages);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public static FactSheet? SheetOf(Topic topic)
+    {
+        if (string.IsNullOrEmpty(topic.FactSheet)) return null;
+        try { return JsonSerializer.Deserialize<FactSheet>(topic.FactSheet, TopicResearcher.Json); }
+        catch (JsonException) { return null; }
+    }
+
+    private async Task RecheckAsync(ContentPack pack, Topic topic, CancellationToken ct, ContentChannel? only = null, bool ownWork = false)
     {
         var now = Now;
+        var sources = await EvidenceAsync(topic, ct);
+        var ownFigures = SheetOf(topic)?.Verified.Where(f => f.SelfReported)
+            .Select(f => $"{f.Text}{(f.SaidBy.Length > 0 ? $" (reported by {f.SaidBy})" : "")}").ToList() ?? [];
         var drafts = Current(pack).Where(d => only is null || d.Channel == only).ToList();
-        var result = await checker.CheckAsync(pack.Id, drafts, sources, now, ct);
+        var result = await checker.CheckAsync(pack.Id, drafts, sources, now, ct, ownFigures, checkLinks: ownWork);
         var replaced = pack.Claims.Where(c => only is null || c.Channel == only).ToList();
         db.Claims.RemoveRange(replaced);
         foreach (var c in replaced) pack.Claims.Remove(c);
@@ -576,7 +679,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     private async Task<(string Text, IReadOnlyList<IReadOnlyList<InlineButton>>? Buttons)> TelegramViewAsync(ContentPack pack, string? warning, CancellationToken ct)
     {
         var workspace = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == pack.WorkspaceId, ct);
-        var topicTitle = await db.Topics.Where(t => t.Id == pack.TopicId).Select(t => t.Title).SingleAsync(ct);
+        var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
+        var topicTitle = topic.Title;
         var check = await CheckAsync(pack, workspace, ct);
         string? footer = null;
         IReadOnlyList<IReadOnlyList<InlineButton>>? buttons = PackCards.Buttons(pack.Id);
@@ -599,9 +703,43 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
                 break;
         }
         var text = PackCards.Message(workspace.Name, topicTitle, Current(pack, ContentChannel.LinkedIn),
-            pack.Claims.Where(c => c.Channel == ContentChannel.LinkedIn).ToList(), check, pack.Status, footer, warning, WebLink(pack));
+            pack.Claims.Where(c => c.Channel == ContentChannel.LinkedIn).ToList(), check, pack.Status, footer, warning, WebLink(pack),
+            footer is null ? await SignalAsync(pack, topic, ct) : null);
         return (text, buttons);
     }
+
+    /// <summary>
+    /// The one thing a busy owner has to look at: ready when every claim in all four drafts is backed and the topic's trust score
+    /// reaches the workspace's limit; otherwise the exact lines and reasons.
+    /// </summary>
+    public async Task<PackSignal> SignalAsync(ContentPack pack, Topic topic, CancellationToken ct)
+    {
+        var min = await db.TopicSettings.AsNoTracking().Where(s => s.WorkspaceId == pack.WorkspaceId).Select(s => (int?)s.MinTrust).SingleOrDefaultAsync(ct)
+            ?? TrustScoring.DefaultMinTrust;
+        var reasons = new List<string>();
+        if (topic.Trust is null) reasons.Add("The sources were not read in full, so only their summaries were checked.");
+        else if (topic.Trust < min) reasons.Add($"Trust {topic.Trust} is below your limit of {min}: {WeakestPart(topic)}");
+        if (SheetOf(topic) is { Conflicts.Count: > 0 } sheet) reasons.Add($"The sources disagree: {sheet.Conflicts[0]}");
+        if (pack.CheckedBy == "numbers") reasons.Add("Only the numbers were checked, because Gemini did not answer.");
+        foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).OrderBy(c => c.Channel))
+            reasons.Add($"{ChannelName(c.Channel)}: \"{(c.Text.Length > 110 ? c.Text[..109] + "…" : c.Text)}\" — {c.Reason}");
+        return new PackSignal(reasons.Count == 0, topic.Trust, reasons);
+    }
+
+    private static string WeakestPart(Topic topic)
+    {
+        try
+        {
+            var parts = JsonSerializer.Deserialize<List<Core.Topics.ScorePart>>(topic.TrustBreakdown, TopicBuilder.Json) ?? [];
+            return parts.OrderByDescending(p => p.Max - p.Points).FirstOrDefault()?.Reason ?? "see the topic card";
+        }
+        catch (JsonException) { return "see the topic card"; }
+    }
+
+    private static string ChannelName(ContentChannel c) => c switch
+    {
+        ContentChannel.LinkedIn => "LinkedIn", ContentChannel.Script => "Short script", ContentChannel.YouTube => "YouTube", _ => "Instagram",
+    };
 
     private static string Locked(PackStatus s) => s switch
     {

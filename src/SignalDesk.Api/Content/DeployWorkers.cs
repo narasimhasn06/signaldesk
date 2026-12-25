@@ -72,6 +72,7 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
             catch (ShiftAlreadyRunningException ex) { log.LogWarning("{Message}", ex.Message); }
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Morning shift failed for {Workspace}", w.Slug); }
         }
+        await scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Channels.ChannelHealth>().RunSafelyAsync(ct);
     }
 }
 

@@ -6,7 +6,9 @@ using Microsoft.Extensions.Options;
 using SignalDesk.Api.Auth;
 using SignalDesk.Core.Domain;
 using SignalDesk.Core.Topics;
+using SignalDesk.Core.Trust;
 using SignalDesk.Infrastructure.Activity;
+using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Telegram;
@@ -18,16 +20,22 @@ public sealed record TopicDto(
     Guid Id, Guid ShiftId, int Rank, string Status, string Title, string WhatHappened, string WhyItMatters, string Angle,
     int Score, IReadOnlyList<ScorePart> Breakdown, IReadOnlyList<string> Links, IReadOnlyList<string> SourceNames, int ItemCount,
     DateTime NewestAt, DateTime BuiltAt, DateTime? SentAt, DateTime? DecidedAt, string? DecidedVia, string? DecidedByName,
-    Guid? CombinedIntoId);
+    Guid? CombinedIntoId, int? Trust, IReadOnlyList<ScorePart> TrustBreakdown, FactSheetDto? FactSheet);
+
+public sealed record FactDto(string Text, string Quote, string Site, string Url, bool OwnFigure);
+
+/// <summary>What Echo proved from the sources: only facts whose quote was found in the page.</summary>
+public sealed record FactSheetDto(IReadOnlyList<FactDto> Facts, int Unproven, IReadOnlyList<string> Limits, IReadOnlyList<string> Conflicts,
+    IReadOnlyList<string> NotRead);
 
 public sealed record TopicsDto(string? Date, IReadOnlyList<string> Dates, IReadOnlyList<TopicDto> Topics, bool CanDecide, bool CanBuild,
     bool TelegramReady);
 
 public sealed record TopicSettingsDto(int WeightRecency, int WeightSources, int WeightDepth, int WeightFit, int WeightNovelty,
-    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string> FocusKeywords, bool CanEdit);
+    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string> FocusKeywords, bool CanEdit, int MinTrust, int MinInterest);
 
 public sealed record TopicSettingsInput(int WeightRecency, int WeightSources, int WeightDepth, int WeightFit, int WeightNovelty,
-    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string>? FocusKeywords);
+    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string>? FocusKeywords, int? MinTrust = null, int? MinInterest = null);
 
 public sealed record CombineInput(Guid IntoId);
 
@@ -150,6 +158,8 @@ public static class TopicEndpoints
             if (weights.Any(w => w is < 0 or > 100)) errors["weights"] = ["Each weight must be from 0 to 100."];
             else if (weights.Sum() != 100) errors["weights"] = [$"The five weights must add up to 100 (now {weights.Sum()})."];
             if (input.CardsPerBuild is < 1 or > 10) errors["cardsPerBuild"] = ["Use 1 to 10 cards."];
+            if (input.MinTrust is < 50 or > 100) errors["minTrust"] = ["Use 50 to 100 for trust."];
+            if (input.MinInterest is < 0 or > 100) errors["minInterest"] = ["Use 0 to 100 for interest."];
             if (keywords.Count > 30) errors["focusKeywords"] = ["Use at most 30 keywords."];
             if (keywords.Any(k => k.Length > 40)) errors["focusKeywords"] = ["Each keyword must be under 40 characters."];
             if (errors.Count > 0) return Results.ValidationProblem(errors, "Please fix the items below.");
@@ -163,10 +173,12 @@ public static class TopicEndpoints
             s.CardsPerBuild = input.CardsPerBuild;
             s.SendToTelegram = input.SendToTelegram;
             s.FocusKeywords = keywords;
+            s.MinTrust = input.MinTrust ?? s.MinTrust;
+            s.MinInterest = input.MinInterest ?? s.MinInterest;
             s.UpdatedAt = clock.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
             await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.TopicSettingsSaved,
-                new { weights, s.CardsPerBuild, s.SendToTelegram, keywords = keywords.Count }, http.TraceIdentifier, ct);
+                new { weights, s.CardsPerBuild, s.SendToTelegram, s.MinTrust, s.MinInterest, keywords = keywords.Count }, http.TraceIdentifier, ct);
             return Results.Ok(ToDto(s, canEdit: true));
         });
 
@@ -224,16 +236,27 @@ public static class TopicEndpoints
 
     private static TopicDto ToDto(Topic t, Dictionary<string, string> names)
     {
-        List<ScorePart> parts;
-        try { parts = JsonSerializer.Deserialize<List<ScorePart>>(t.Breakdown, Json) ?? []; }
-        catch (JsonException) { parts = []; }
+        static List<ScorePart> Parts(string json)
+        {
+            try { return JsonSerializer.Deserialize<List<ScorePart>>(json, Json) ?? []; }
+            catch (JsonException) { return []; }
+        }
         var by = t.DecidedBy is null ? null
             : t.DecidedBy.StartsWith("telegram:", StringComparison.Ordinal) ? "Owner (Telegram)"
             : names.GetValueOrDefault(t.DecidedBy) ?? "someone";
-        return new TopicDto(t.Id, t.ShiftId, t.Rank, t.Status.ToString(), t.Title, t.WhatHappened, t.WhyItMatters, t.Angle, t.Score, parts,
-            t.Links, t.SourceNames, t.ItemCount, t.NewestAt, t.BuiltAt, t.SentAt, t.DecidedAt, t.DecidedVia, by, t.CombinedIntoId);
+        return new TopicDto(t.Id, t.ShiftId, t.Rank, t.Status.ToString(), t.Title, t.WhatHappened, t.WhyItMatters, t.Angle, t.Score, Parts(t.Breakdown),
+            t.Links, t.SourceNames, t.ItemCount, t.NewestAt, t.BuiltAt, t.SentAt, t.DecidedAt, t.DecidedVia, by, t.CombinedIntoId,
+            t.Trust, Parts(t.TrustBreakdown), Sheet(t));
+    }
+
+    private static FactSheetDto? Sheet(Topic t)
+    {
+        if (ContentPackService.SheetOf(t) is not { } s) return null;
+        var pages = s.Pages.ToDictionary(p => p.Number);
+        return new FactSheetDto(s.Verified.Where(f => pages.ContainsKey(f.Page)).Select(f => new FactDto(f.Text, f.Quote, SiteRecord.Name(pages[f.Page].Site), pages[f.Page].Url, f.SelfReported)).ToList(),
+            s.Facts.Count(f => !f.Verified), s.Limits, s.Conflicts, s.Pages.Where(p => !p.Read).Select(p => $"{p.Site}: {p.Note}").ToList());
     }
 
     private static TopicSettingsDto ToDto(TopicSettings s, bool canEdit) => new(s.WeightRecency, s.WeightSources, s.WeightDepth,
-        s.WeightFit, s.WeightNovelty, s.CardsPerBuild, s.SendToTelegram, s.FocusKeywords, canEdit);
+        s.WeightFit, s.WeightNovelty, s.CardsPerBuild, s.SendToTelegram, s.FocusKeywords, canEdit, s.MinTrust, s.MinInterest);
 }

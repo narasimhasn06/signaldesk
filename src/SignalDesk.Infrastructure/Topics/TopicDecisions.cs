@@ -62,6 +62,10 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
         into.ItemCount = into.Sources.Count;
         if (from.NewestAt > into.NewestAt) into.NewestAt = from.NewestAt;
         into.CombinePendingAt = null;
+        // The merged topic has more sources, so its fact sheet is made again when the pack is written.
+        await db.Entry(into).Collection(t => t.Pages).LoadAsync(ct);
+        db.TopicPages.RemoveRange(into.Pages);
+        into.FactSheet = null;
 
         var now = clock.GetUtcNow().UtcDateTime;
         from.Status = TopicStatus.Combined;
@@ -91,7 +95,7 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
         var waitSince = now.AddMinutes(-options.Value.CombineWaitMinutes);
         var first = await db.Topics.Where(t => t.WorkspaceId == tapped.WorkspaceId && t.Id != tapped.Id &&
                                                t.CombinePendingAt != null && t.CombinePendingAt > waitSince &&
-                                               (t.Status == TopicStatus.Card || t.Status == TopicStatus.Candidate))
+                                               (t.Status == TopicStatus.Card || t.Status == TopicStatus.Candidate || t.Status == TopicStatus.NeedsLook))
             .OrderByDescending(t => t.CombinePendingAt).FirstOrDefaultAsync(ct);
         if (first is not null) return await CombineAsync(first, tapped, actor, "telegram", requestId, ct);
 
@@ -131,6 +135,14 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
         return sent;
     }
 
+    /// <summary>Tells the owner that no topic passed today, so an empty morning isn't mistaken for a broken one.</summary>
+    public async Task SendNoneAsync(Workspace workspace, int needsLook, int read, int minTrust, CancellationToken ct = default)
+    {
+        if (!telegram.IsConfigured) return;
+        try { await telegram.SendMessageAsync(telegram.OwnerChatId, TopicCards.None(workspace.Name, needsLook, read, minTrust), null, ct); }
+        catch (HttpRequestException ex) { log.LogWarning(ex, "Telegram \"no topics\" note not sent"); }
+    }
+
     /// <summary>Brings the Telegram card in line with the topic: buttons while it waits, the decision once made.</summary>
     public async Task RefreshCardAsync(Topic t, CancellationToken ct = default)
     {
@@ -139,7 +151,7 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
         {
             var tz = await db.Workspaces.Where(w => w.Id == t.WorkspaceId).Select(w => w.Timezone).SingleAsync(ct);
             var position = await db.Topics.CountAsync(x => x.ShiftId == t.ShiftId && x.SentAt != null && x.Rank < t.Rank, ct) + 1;
-            var waiting = t.Status is TopicStatus.Card or TopicStatus.Candidate;
+            var waiting = t.Status is TopicStatus.Card or TopicStatus.Candidate or TopicStatus.NeedsLook;
             var text = TopicCards.Card(t, position, waiting ? null : TopicCards.DecidedLine(t, tz));
             await telegram.EditMessageAsync(telegram.OwnerChatId, t.TelegramMessageId.Value, text, waiting ? TopicCards.Buttons(t.Id) : null, ct);
         }

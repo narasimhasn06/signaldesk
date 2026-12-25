@@ -110,11 +110,12 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
         await db.SaveChangesAsync(ct);
         await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackScheduled,
             new { packId = pack.Id, channel = Name(channel.Value), at, privacy, shareToFeed = row.ShareToFeed }, requestId, ct);
+        var zone = await db.Workspaces.Where(w => w.Id == pack.WorkspaceId).Select(w => w.Timezone).SingleAsync(ct);
         var soon = at <= now.AddSeconds(5);
         if (soon) signal.Kick();
         return new(true, soon
             ? $"Queued: Echo publishes it to {Name(channel.Value)} within a minute."
-            : $"Scheduled: {Name(channel.Value)} at {at:yyyy-MM-dd HH:mm} UTC.", pack);
+            : $"Scheduled: {Name(channel.Value)} at {TopicCards.WhenText(at, zone)}.", pack);
     }
 
     public async Task<PackResult> CancelAsync(ContentPack pack, Guid scheduleId, string actor, string? requestId, CancellationToken ct)

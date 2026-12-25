@@ -30,12 +30,21 @@ public static class PackCards
 
     /// <summary>The draft, what the fact-check found, and what Approve will do. <paramref name="footer"/> replaces the buttons once decided.</summary>
     public static string Message(string workspace, string topicTitle, Draft? linkedIn, IReadOnlyList<ContentClaim> claims, PublishCheck check,
-        PackStatus status, string? footer, string? warning = null, string? studioLink = null)
+        PackStatus status, string? footer, string? warning = null, string? studioLink = null,
+        Content.PackSignal? signal = null)
     {
         var sb = new System.Text.StringBuilder();
+        if (signal is { Ready: true }) sb.Append($"✅ <b>Ready</b> — every claim is backed{(signal.Trust is { } t ? $", trust {t}" : "")}.\n\n");
+        else if (signal is not null)
+        {
+            sb.Append("⚠️ <b>Check this</b> before you approve:\n");
+            foreach (var r in signal.Reasons.Take(5)) sb.Append("• ").Append(E(Cut(r, 260))).Append('\n');
+            if (signal.Reasons.Count > 5) sb.Append($"…and {signal.Reasons.Count - 5} more in the Studio.\n");
+            sb.Append('\n');
+        }
         sb.Append($"✍️ <b>{E(workspace)}</b> — LinkedIn draft\n<i>{E(topicTitle)}</i>\n\n");
         var body = linkedIn?.Body ?? "(no draft)";
-        sb.Append(E(body.Length > 2800 ? body[..2790] + "…" : body)).Append("\n\n");
+        sb.Append(E(body.Length > 2200 ? body[..2190] + "…" : body)).Append("\n\n");
         if (linkedIn is not null && linkedIn.Comment.Length > 0) sb.Append("<b>First comment:</b> ").Append(E(linkedIn.Comment)).Append("\n\n");
 
         var unsupported = claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).ToList();

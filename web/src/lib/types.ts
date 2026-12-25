@@ -101,8 +101,17 @@ export type SourceList = { sources: NewsSource[]; canEdit: boolean }
 
 // Day 4: topics
 
-export type TopicStatus = 'Candidate' | 'Card' | 'Picked' | 'Skipped' | 'Combined'
+export type TopicStatus = 'Candidate' | 'Card' | 'Picked' | 'Skipped' | 'Combined' | 'NeedsLook'
 export type ScorePart = { factor: string; points: number; max: number; reason: string }
+
+/** Day 11: what Echo proved from the source pages, word for word. */
+export type TopicFacts = {
+  facts: { text: string; quote: string; site: string; url: string; ownFigure: boolean }[]
+  unproven: number
+  limits: string[]
+  conflicts: string[]
+  notRead: string[]
+}
 
 export type Topic = {
   id: string
@@ -125,6 +134,9 @@ export type Topic = {
   decidedVia: string | null
   decidedByName: string | null
   combinedIntoId: string | null
+  trust: number | null
+  trustBreakdown: ScorePart[]
+  factSheet: TopicFacts | null
 }
 
 export type TopicList = { date: string | null; dates: string[]; topics: Topic[]; canDecide: boolean; canBuild: boolean; telegramReady: boolean }
@@ -139,6 +151,8 @@ export type TopicSettings = {
   sendToTelegram: boolean
   focusKeywords: string[]
   canEdit: boolean
+  minTrust: number
+  minInterest: number
 }
 
 // Day 5: content packs, claims and channels
@@ -204,6 +218,7 @@ export type Pack = {
   youTube: YouTubeState
   instagram: InstagramState
   schedules: ScheduledPost[]
+  signal: { ready: boolean; trust: number | null; reasons: string[] }
 }
 
 // Day 10: the Short on Instagram, scheduled posts and the calendar

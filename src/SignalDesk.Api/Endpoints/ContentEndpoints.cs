@@ -59,7 +59,7 @@ public sealed record PackDto(Guid Id, Guid TopicId, string TopicTitle, string St
     string WrittenBy, string CheckedBy, DateTime? CheckedAt, IReadOnlyList<string> Notes, IReadOnlyList<DraftDto> Drafts,
     IReadOnlyList<ClaimDto> Claims, IReadOnlyList<PackSourceDto> Sources, IReadOnlyList<PublicationDto> Publications, ApprovalDto Approval,
     bool CanEdit, bool CanApprove, bool TelegramReady, DateTime? SentAt, DateTime? ApprovedAt, string? ApprovedVia, string? ApprovedByName,
-    VideoApprovalDto Video, bool CanRequestApproval, YouTubeDto YouTube, InstagramDto Instagram, IReadOnlyList<ScheduleDto> Schedules);
+    VideoApprovalDto Video, bool CanRequestApproval, YouTubeDto YouTube, InstagramDto Instagram, IReadOnlyList<ScheduleDto> Schedules, PackSignal Signal);
 
 public sealed record PackSummaryDto(Guid Id, Guid TopicId, string TopicTitle, string Status, DateTime CreatedAt, DateTime UpdatedAt,
     int Claims, int Unsupported, string WrittenBy, string? PublishedUrl);
@@ -539,7 +539,7 @@ public static class ContentEndpoints
             pack.ApprovedBy is null ? null : Name(pack.ApprovedBy), video,
             RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published),
             await YouTubeAsync(pack, access, db, youTube, ct), await InstagramAsync(pack, access, db, youTube, ct),
-            await SchedulesAsync(pack, access, youTube, ct));
+            await SchedulesAsync(pack, access, youTube, ct), await packs.SignalAsync(pack, topic, ct));
     }
 
     private static async Task<InstagramDto> InstagramAsync(ContentPack pack, WorkspaceMembership access, SignalDeskDbContext db, ChannelPublishers pubs,

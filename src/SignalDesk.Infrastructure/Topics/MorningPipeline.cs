@@ -20,7 +20,11 @@ public sealed class MorningPipeline(SignalDeskDbContext db, TopicBuilder builder
             if (sendToTelegram)
             {
                 var settings = await TopicBuilder.SettingsFor(db, workspace.Id, clock.GetUtcNow().UtcDateTime, ct);
-                if (settings.SendToTelegram) sent = await decisions.SendCardsAsync(workspace, result.Cards, requestId, ct);
+                if (settings.SendToTelegram)
+                {
+                    sent = await decisions.SendCardsAsync(workspace, result.Cards, requestId, ct);
+                    if (result.Cards.Count == 0) await decisions.SendNoneAsync(workspace, result.NeedsLook, result.Checked, settings.MinTrust, ct);
+                }
             }
             return new PipelineTopics(result.Topics, result.Cards.Count, sent, result.Notes);
         }

@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton, type Tone } from '../components/ui'
 import { api, apiPost } from '../lib/api'
 import { ago, when } from '../lib/format'
-import type { PipelineTopics, Topic, TopicList, Workspace } from '../lib/types'
+import type { PipelineTopics, ScorePart, Topic, TopicList, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
-const statusTone: Record<Topic['status'], Tone> = { Candidate: 'neutral', Card: 'info', Picked: 'ok', Skipped: 'neutral', Combined: 'echo' }
+const statusTone: Record<Topic['status'], Tone> = { Candidate: 'neutral', Card: 'info', Picked: 'ok', Skipped: 'neutral', Combined: 'echo', NeedsLook: 'warn' }
+const statusText: Partial<Record<Topic['status'], string>> = { Card: 'Waiting', NeedsLook: 'Needs a look' }
 
 const site = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return 'link' } }
 
@@ -34,6 +35,13 @@ function Topics({ workspace }: { workspace: Workspace }) {
   const send = useMutation({ mutationFn: () => apiPost<{ sent: number }>(`${base}/topics/send`), onSuccess: refresh })
 
   const data = q.data
+  const topics = data?.topics ?? []
+  const look = topics.filter(t => t.status === 'NeedsLook')
+  const main = topics.filter(t => t.status !== 'NeedsLook')
+  const card = (t: Topic, i: number) => (
+    <TopicCard key={t.id} topic={t} position={i + 1} workspace={workspace} canDecide={data?.canDecide ?? false}
+      others={topics.filter(o => o.id !== t.id && isOpen(o))} onChanged={refresh} />
+  )
   const actions = data?.canBuild && (
     <div className="flex flex-wrap gap-2">
       <Button variant="quiet" onClick={() => build.mutate()} disabled={build.isPending}>{build.isPending ? 'Rebuilding…' : 'Rebuild from latest shift'}</Button>
@@ -65,13 +73,54 @@ function Topics({ workspace }: { workspace: Workspace }) {
       {data && data.topics.length === 0 && (
         <Card><p className="text-sm text-muted">No topics yet. Topics are built after every shift; the owner can run one from the Today page.</p></Card>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
-        {data?.topics.map((t, i) => (
-          <TopicCard key={t.id} topic={t} position={i + 1} workspace={workspace} canDecide={data.canDecide}
-            others={data.topics.filter(o => o.id !== t.id && (o.status === 'Card' || o.status === 'Candidate'))} onChanged={refresh} />
-        ))}
-      </div>
+      {data && topics.length > 0 && !topics.some(t => t.status !== 'Candidate' && t.status !== 'NeedsLook') && (
+        <Card className="mb-4"><p className="text-sm">No topic was backed up well enough to become a card on this day. That is the trust limit working, not an error.</p></Card>
+      )}
+      <div className="grid gap-4 xl:grid-cols-2">{main.map(card)}</div>
+      {look.length > 0 && (
+        <section aria-labelledby="needs-a-look" className="mt-8">
+          <h2 id="needs-a-look" className="text-lg font-semibold">Needs a look</h2>
+          <p className="mb-3 text-sm text-muted">Interesting, but the sources don't back these up well enough, so they weren't sent to Telegram. Open the links before you pick one.</p>
+          <div className="grid gap-4 xl:grid-cols-2">{look.map(card)}</div>
+        </section>
+      )}
     </>
+  )
+}
+
+const isOpen = (t: Topic) => t.status === 'Card' || t.status === 'Candidate' || t.status === 'NeedsLook'
+
+function ScoreParts({ parts }: { parts: ScorePart[] }) {
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {parts.map(p => (
+        <li key={p.factor} className="text-sm">
+          <div className="flex justify-between text-label"><span className="font-medium">{p.factor}</span><span>{p.points} / {p.max}</span></div>
+          <div className="h-1.5 rounded bg-sunken"><div className="h-1.5 rounded bg-brand" style={{ width: `${p.max ? (100 * p.points) / p.max : 0}%` }} /></div>
+          <p className="text-label text-muted">{p.reason}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Facts({ sheet }: { sheet: NonNullable<Topic['factSheet']> }) {
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-sm font-medium text-muted">Facts from the sources ({sheet.facts.length})</summary>
+      <ul className="mt-2 space-y-2">
+        {sheet.facts.map(f => (
+          <li key={`${f.url}|${f.quote}|${f.text}`} className="text-sm">
+            <p>{f.text}{f.ownFigure && <span className="text-label text-muted"> · {f.site}'s own figure</span>}</p>
+            <p className="text-label text-muted">“{f.quote}” <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">{f.site} ↗</a></p>
+          </li>
+        ))}
+      </ul>
+      {sheet.conflicts.map(c => <p key={c} className="mt-2 text-sm text-bad">The sources disagree: {c}</p>)}
+      {sheet.limits.length > 0 && <p className="mt-2 text-label text-muted">Limits: {sheet.limits.join(' · ')}</p>}
+      {sheet.unproven > 0 && <p className="mt-2 text-label text-muted">{sheet.unproven} more {sheet.unproven === 1 ? 'statement was' : 'statements were'} left out: not found word for word in a source.</p>}
+      {sheet.notRead.length > 0 && <p className="mt-2 text-label text-muted">Not read: {sheet.notRead.join(' · ')}</p>}
+    </details>
   )
 }
 
@@ -84,14 +133,15 @@ function TopicCard({ topic: t, position, workspace, canDecide, others, onChanged
     mutationFn: (a: 'pick' | 'skip' | 'combine') => apiPost<Topic>(`${base}/${a}`, a === 'combine' ? { intoId: into } : undefined),
     onSuccess: onChanged,
   })
-  const waiting = t.status === 'Card' || t.status === 'Candidate'
+  const waiting = isOpen(t)
 
   return (
     <Card className={t.status === 'Skipped' || t.status === 'Combined' ? 'opacity-60' : ''}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-label font-semibold text-muted">#{position}</span>
-        <span className="rounded-lg bg-brand px-2 py-0.5 text-sm font-semibold text-on-brand" title="Score out of 100">{t.score}</span>
-        <Chip tone={statusTone[t.status]}>{t.status === 'Card' ? 'Waiting' : t.status}</Chip>
+        <span className="rounded-lg bg-brand px-2 py-0.5 text-sm font-semibold text-on-brand" title="How interesting it is for your audience, out of 100">Interest {t.score}</span>
+        {t.trust !== null && <span className="rounded-lg bg-sunken px-2 py-0.5 text-sm font-semibold" title="How well the sources back it up, out of 100. It is not the chance that the news is true.">Trust {t.trust}</span>}
+        <Chip tone={statusTone[t.status]}>{statusText[t.status] ?? t.status}</Chip>
         {t.sentAt && <Chip tone="echo">On Telegram</Chip>}
         <span className="text-label text-muted">newest report {ago(t.newestAt)} · {t.itemCount} {t.itemCount === 1 ? 'story' : 'stories'}</span>
       </div>
@@ -108,17 +158,16 @@ function TopicCard({ topic: t, position, workspace, canDecide, others, onChanged
       </div>
 
       <details className="mt-3">
-        <summary className="cursor-pointer text-sm font-medium text-muted">Why this score</summary>
-        <ul className="mt-2 space-y-1.5">
-          {t.breakdown.map(p => (
-            <li key={p.factor} className="text-sm">
-              <div className="flex justify-between text-label"><span className="font-medium">{p.factor}</span><span>{p.points} / {p.max}</span></div>
-              <div className="h-1.5 rounded bg-sunken"><div className="h-1.5 rounded bg-brand" style={{ width: `${p.max ? (100 * p.points) / p.max : 0}%` }} /></div>
-              <p className="text-label text-muted">{p.reason}</p>
-            </li>
-          ))}
-        </ul>
+        <summary className="cursor-pointer text-sm font-medium text-muted">Why this interest score</summary>
+        <ScoreParts parts={t.breakdown} />
       </details>
+      {t.trust !== null && (
+        <details className="mt-2" open={t.status === 'NeedsLook'}>
+          <summary className="cursor-pointer text-sm font-medium text-muted">Why this trust score</summary>
+          <ScoreParts parts={t.trustBreakdown} />
+        </details>
+      )}
+      {t.factSheet && <Facts sheet={t.factSheet} />}
 
       {!waiting && t.decidedAt && (
         <p className="mt-3 text-sm text-muted">

@@ -33,6 +33,18 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
         return text.ToString();
     }
 
+    /// <summary>Asks with Google Search switched on and returns the answer's text (JSON mode can't be combined with search).</summary>
+    public async Task<string> SearchAsync(string prompt, CancellationToken ct)
+    {
+        var body = new
+        {
+            contents = new[] { new { parts = new[] { new { text = prompt } } } },
+            tools = new[] { new { google_search = new { } } },
+        };
+        using var doc = await PostAsync($"{Uri.EscapeDataString(Model)}:generateContent", body, ct);
+        return GroundedSearchCollector.ReadAnswer(doc.RootElement.GetRawText()).Text;
+    }
+
     /// <summary>One embedding per text (batches of 100), in the same order.</summary>
     public async Task<List<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct)
     {

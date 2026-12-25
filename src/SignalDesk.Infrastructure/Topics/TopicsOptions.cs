@@ -16,6 +16,10 @@ public sealed class TopicsOptions
     public int MaxItems { get; set; } = 300;
     /// <summary>How many of the best pre-scored topics the Gemini judge rates for technical depth.</summary>
     public int JudgeCandidates { get; set; } = 15;
+    /// <summary>How many of the most interesting topics Echo reads in full before choosing the cards.</summary>
+    public int ResearchCandidates { get; set; } = 10;
+    /// <summary>The longest that reading may take per workspace (n8n waits five minutes for all of them).</summary>
+    public int ResearchSeconds { get; set; } = 70;
     /// <summary>Topics kept per build besides the cards, for the "all candidates" view.</summary>
     public int KeepCandidates { get; set; } = 30;
     /// <summary>Telegram Combine: how long the first tap waits for the second.</summary>

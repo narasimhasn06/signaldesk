@@ -6,20 +6,24 @@ using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
 using SignalDesk.Core.Radar;
 using SignalDesk.Core.Topics;
+using SignalDesk.Core.Trust;
 using SignalDesk.Infrastructure.Ai;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Research;
 
 namespace SignalDesk.Infrastructure.Topics;
 
-public sealed record TopicBuildResult(Guid ShiftId, int NewsItems, int Topics, IReadOnlyList<Topic> Cards, IReadOnlyList<string> Notes);
+public sealed record TopicBuildResult(Guid ShiftId, int NewsItems, int Topics, IReadOnlyList<Topic> Cards, IReadOnlyList<string> Notes, int NeedsLook = 0, int Checked = 0);
 
 /// <summary>
 /// After a shift: embed the news of the last 48 hours, group it into topics, score every topic, let Gemini rate the
 /// technical depth of the best ones, write cards for the top few, and store it all. Without Gemini every step still works
 /// in a simpler way (titles instead of embeddings, depth counted as 3/5, the best headline as the card), and Notes says so.
+/// Before a topic becomes a card, Echo reads its sources in full and scores how well it is backed up (TrustScoring):
+/// only topics that pass both the interest and the trust limit are cards; those just below are kept as "Needs a look".
 /// </summary>
 public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient gemini, IOptions<TopicsOptions> options,
-    TimeProvider clock, ILogger<TopicBuilder> log)
+    TopicResearcher researcher, TimeProvider clock, ILogger<TopicBuilder> log)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -36,6 +40,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         public int? Depth { get; set; }
         public string? DepthReason { get; set; }
         public TopicScore Score { get; set; } = new(0, []);
+        public ResearchResult? Research { get; set; }
         public string Text => string.Join(" ", Items.Select(i => $"{i.Title}. {i.Summary}"));
     }
 
@@ -91,31 +96,52 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         ScoreAll();
         var ranked = candidates.OrderByDescending(c => c.Score.Score).ThenByDescending(c => c.Items.Max(i => i.PublishedAt)).ToList();
 
-        // 5. Cards: the best topics with at least two links first, then the best of the rest if there aren't enough.
+        // 5. Cards.
         var cardCount = Math.Clamp(settings.CardsPerBuild, 1, 10);
-        var cards = ranked.Where(c => c.Links.Count >= 2).Take(cardCount).ToList();
-        if (cards.Count < cardCount) cards.AddRange(ranked.Where(c => c.Links.Count < 2).Take(cardCount - cards.Count));
-        cards = [.. cards.OrderBy(c => ranked.IndexOf(c))];
-        if (cards.Any(c => c.Links.Count < 2)) notes.Add("some cards have only one source link (a quiet news day)");
-        var texts = await WriteCardsAsync(cards, profile, notes, ct);
+        List<Candidate> cards;
+        List<Candidate> look = [];
+        var researched = 0;
+        if (researcher.IsConfigured)
+        {
+            // Read the sources of the most interesting topics; only well-backed ones become cards, so a day may have few or none.
+            var finalists = ranked.Where(c => c.Score.Score >= settings.MinInterest).Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
+            await ResearchAsync(finalists, settings.MinTrust, notes, ct);
+            researched = finalists.Count(c => c.Research is not null);
+            int Trust(Candidate c) => c.Research?.Trust.Score ?? 0;
+            var passed = finalists.Where(c => Trust(c) >= settings.MinTrust).ToList();
+            cards = passed.Take(cardCount).ToList();
+            look = [.. passed.Skip(cardCount), .. finalists.Where(c => c.Research is not null && Trust(c) < settings.MinTrust
+                && Trust(c) >= settings.MinTrust - TrustScoring.LookBand)];
+            if (cards.Count == 0) notes.Add($"no topic reached interest {settings.MinInterest} and trust {settings.MinTrust}");
+        }
+        else
+        {
+            // Without Gemini nothing can be checked: the best topics with at least two links first, as before.
+            notes.Add("trust not checked (no GEMINI_API_KEY)");
+            cards = ranked.Where(c => c.Links.Count >= 2).Take(cardCount).ToList();
+            if (cards.Count < cardCount) cards.AddRange(ranked.Where(c => c.Links.Count < 2).Take(cardCount - cards.Count));
+            cards = [.. cards.OrderBy(c => ranked.IndexOf(c))];
+            if (cards.Any(c => c.Links.Count < 2)) notes.Add("some cards have only one source link (a quiet news day)");
+        }
+        List<Candidate> shown = [.. cards, .. look];
+        var texts = await WriteCardsAsync(shown, profile, notes, ct);
 
         // 6. Replace this shift's undecided topics, then store.
         var old = await db.Topics.Where(t => t.ShiftId == shiftId && t.DecidedAt == null).ToListAsync(ct);
         db.Topics.RemoveRange(old);
 
-        var keep = ranked.Take(cardCount + Math.Max(0, o.KeepCandidates)).Union(cards).ToList();
+        var keep = ranked.Take(cardCount + Math.Max(0, o.KeepCandidates)).Union(shown).ToList();
         var stored = new List<Topic>();
         foreach (var c in keep)
         {
-            var isCard = cards.Contains(c);
-            var card = isCard ? texts[cards.IndexOf(c)] : null;
+            var card = shown.IndexOf(c) is >= 0 and var at ? texts[at] : null;
             var topic = new Topic
             {
                 WorkspaceId = workspace.Id,
                 ShiftId = shiftId,
                 BuiltAt = now,
                 Rank = ranked.IndexOf(c) + 1,
-                Status = isCard ? TopicStatus.Card : TopicStatus.Candidate,
+                Status = cards.Contains(c) ? TopicStatus.Card : look.Contains(c) ? TopicStatus.NeedsLook : TopicStatus.Candidate,
                 Title = Trim(card?.Title ?? c.Lead.Title, 200),
                 WhatHappened = Trim(card?.WhatHappened ?? c.Lead.Summary, 600),
                 WhyItMatters = Trim(card?.WhyItMatters ?? "", 400),
@@ -129,15 +155,60 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 Embedding = c.Vector,
                 Sources = c.Items.Select(i => new TopicSource { NewsItemId = i.Id }).ToList(),
             };
+            if (c.Research is { } r) Attach(topic, r, now);
             stored.Add(topic);
         }
         db.Topics.AddRange(stored);
         await db.SaveChangesAsync(CancellationToken.None);
 
-        log.LogInformation("Topics for {Workspace}: {Items} items → {Topics} topics, {Cards} cards. {Notes}",
-            workspace.Slug, items.Count, candidates.Count, cards.Count, string.Join("; ", notes));
+        log.LogInformation("Topics for {Workspace}: {Items} items → {Topics} topics, {Checked} read in full, {Cards} cards, {Look} need a look. {Notes}",
+            workspace.Slug, items.Count, candidates.Count, researched, cards.Count, look.Count, string.Join("; ", notes));
         return new TopicBuildResult(shiftId, items.Count, candidates.Count,
-            stored.Where(t => t.Status == TopicStatus.Card).OrderBy(t => t.Rank).ToList(), notes);
+            stored.Where(t => t.Status == TopicStatus.Card).OrderBy(t => t.Rank).ToList(), notes, look.Count, researched);
+    }
+
+    /// <summary>Puts the fact sheet, the trust score and the page texts on a topic (replacing earlier ones).</summary>
+    public static void Attach(Topic topic, ResearchResult r, DateTime now)
+    {
+        topic.Trust = r.Trust.Score;
+        topic.TrustBreakdown = JsonSerializer.Serialize(r.Trust.Parts, Json);
+        topic.FactSheet = JsonSerializer.Serialize(r.Sheet, TopicResearcher.Json);
+        topic.Pages = r.Texts.Select(t => new TopicPage { TopicId = topic.Id, Number = t.Number, Url = t.Url, Text = Clean(t.Text), ReadAt = now }).ToList();
+        // The card links to what Echo read, not to a forum thread about it.
+        var read = r.Sheet.Pages.Where(p => p.Read && p.Confirms).Select(p => p.Url).ToList();
+        if (read.Count > 0) topic.Links = [.. read.Concat(topic.Links).Distinct(StringComparer.OrdinalIgnoreCase).Take(3)];
+    }
+
+    /// <summary>Postgres text can't hold a zero character.</summary>
+    private static string Clean(string s) => s.Replace("\0", "", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Reads the finalists' sources, a few topics at a time. Topics that lack only an independent report then share one search for
+    /// other reports, and are read again with those. A time limit keeps the morning call short; a topic not finished by then simply isn't a card.
+    /// </summary>
+    private async Task ResearchAsync(List<Candidate> finalists, int minTrust, List<string> notes, CancellationToken ct)
+    {
+        if (finalists.Count == 0) return;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(options.Value.ResearchSeconds));
+        static List<string> Urls(Candidate c) => c.Items.OrderByDescending(i => i.MaxSourceWeight).SelectMany(i => new[] { i.Url }.Concat(i.AlsoUrls)).ToList();
+        try
+        {
+            var pace = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = limit.Token };
+            await Parallel.ForEachAsync(finalists, pace, async (c, token) => c.Research = await researcher.ResearchAsync(c.Lead.Title, Urls(c), token));
+
+            var alone = finalists.Where(c => c.Research is { } r && TopicResearcher.WorthSearching(r, minTrust)).ToList();
+            var reports = await researcher.FindReportsAsync(alone.Select(c => c.Lead.Title).ToList(), limit.Token);
+            await Parallel.ForEachAsync(alone.Select((c, i) => (c, i)).Where(x => reports.TryGetValue(x.i, out var urls) && urls.Count > 0), pace, async (x, token) =>
+            {
+                var again = await researcher.ResearchAsync(x.c.Lead.Title, [.. Urls(x.c), .. reports[x.i]], token);
+                if (again.Trust.Score > x.c.Research!.Trust.Score || again.Sheet.Conflicts.Count > 0) x.c.Research = again;
+            });
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            notes.Add($"reading the sources stopped after {options.Value.ResearchSeconds} s: {finalists.Count(c => c.Research is null)} topics not checked");
+        }
     }
 
     public static async Task<TopicSettings> SettingsFor(SignalDeskDbContext db, Guid workspaceId, DateTime now, CancellationToken ct)
@@ -189,8 +260,8 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) { notes.Add("depth judge answered without a list"); return; }
             foreach (var e in doc.RootElement.EnumerateArray())
             {
-                if (!e.TryGetProperty("i", out var iv) || !iv.TryGetInt32(out var i) || i < 0 || i >= best.Count) continue;
-                if (e.TryGetProperty("depth", out var dv) && dv.TryGetInt32(out var d)) best[i].Depth = Math.Clamp(d, 1, 5);
+                if (e.ValueKind != JsonValueKind.Object || TopicResearcher.Int(e, "i") is not { } i || i < 0 || i >= best.Count) continue;
+                if (TopicResearcher.Int(e, "depth") is { } d) best[i].Depth = Math.Clamp(d, 1, 5);
                 if (e.TryGetProperty("why", out var wv) && wv.ValueKind == JsonValueKind.String) best[i].DepthReason = Trim(wv.GetString() ?? "", 120);
             }
         }
@@ -203,44 +274,60 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
 
     private sealed record CardText(string Title, string WhatHappened, string WhyItMatters, string Angle);
 
-    /// <summary>One Gemini call writes the card text for every card; without Gemini the lead story's headline is used.</summary>
+    /// <summary>
+    /// One Gemini call writes the card text for every card. Gemini sometimes answers for only some of them, so the missing
+    /// ones are asked for once more; a card still without text shows the lead story's headline, and the notes say so.
+    /// </summary>
     private async Task<List<CardText>> WriteCardsAsync(List<Candidate> cards, BrandProfile? profile, List<string> notes, CancellationToken ct)
     {
         var fallback = cards.Select(c => new CardText(c.Lead.Title, c.Lead.Summary, "", "")).ToList();
         if (cards.Count == 0 || !gemini.IsConfigured) return fallback;
 
+        var written = new CardText?[cards.Count];
+        for (var attempt = 1; attempt <= 2 && written.Any(w => w is null); attempt++)
+        {
+            var missing = Enumerable.Range(0, cards.Count).Where(i => written[i] is null).ToList();
+            try
+            {
+                using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(CardPrompt(cards, missing, profile), ct));
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) continue;
+                foreach (var e in doc.RootElement.EnumerateArray())
+                {
+                    if (e.ValueKind != JsonValueKind.Object || TopicResearcher.Int(e, "i") is not { } i || !missing.Contains(i)) continue;
+                    string S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+                    var text = new CardText(S("title"), S("whatHappened"), S("whyItMatters"), S("angle"));
+                    if (text.Title.Length > 0 && text.WhatHappened.Length > 0 && text.WhyItMatters.Length > 0 && text.Angle.Length > 0) written[i] = text;
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning(ex, "Card writer failed (try {Attempt})", attempt);
+            }
+        }
+        var plain = written.Count(w => w is null);
+        if (plain > 0) notes.Add($"no card text for {plain} of {cards.Count} topics: they show the lead headline");
+        return written.Select((w, i) => w ?? fallback[i]).ToList();
+    }
+
+    private static string CardPrompt(List<Candidate> cards, List<int> which, BrandProfile? profile)
+    {
         var audience = string.IsNullOrWhiteSpace(profile?.Audience) ? "developers and founders" : profile!.Audience;
         var voice = profile?.Voice ?? "";
         var banned = profile?.BannedWords.Count > 0 ? $" Never use these words: {string.Join(", ", profile.BannedWords)}." : "";
-        var blocks = string.Join("\n\n", cards.Select((c, i) =>
-            $"Topic {i}:\n" + string.Join("\n", c.Items.OrderByDescending(x => x.MaxSourceWeight).Take(4)
-                .Select(x => $"- {x.Title} ({string.Join(", ", x.SourceNames)}): {Trim(x.Summary, 300)}"))));
-        var prompt =
-            $"You prepare topic cards for a content creator. Audience: {audience}. Voice: {voice}.{banned}\n" +
+        // A topic whose sources were read is described from its proven facts; otherwise from the reports' summaries.
+        string Block(Candidate c)
+        {
+            var facts = c.Research?.Sheet.Verified.ToList() ?? [];
+            return facts.Count > 0
+                ? $"- {c.Lead.Title}\n" + string.Join("\n", facts.Select(f => $"- {f.Text}{(f.SelfReported ? $" (reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured)" : "")}"))
+                : string.Join("\n", c.Items.OrderByDescending(x => x.MaxSourceWeight).Take(4).Select(x => $"- {x.Title} ({string.Join(", ", x.SourceNames)}): {Trim(x.Summary, 300)}"));
+        }
+        return $"You prepare topic cards for a content creator. Audience: {audience}. Voice: {voice}.{banned}\n" +
             "For each topic write: \"title\" (at most 70 characters, plain and specific), \"whatHappened\" (exactly 2 short sentences, " +
-            "facts only from the reports given), \"whyItMatters\" (1 sentence for this audience), \"angle\" (1 sentence: the post or " +
-            "Short this creator could make). No hype, no emoji. Do not add facts that are not in the reports.\n" +
-            "Reply with a JSON array of objects {\"i\": number, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}.\n\n" + blocks;
-        try
-        {
-            using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(prompt, ct));
-            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) { notes.Add("card writer answered without a list"); return fallback; }
-            var result = new List<CardText>(fallback);
-            foreach (var e in doc.RootElement.EnumerateArray())
-            {
-                if (!e.TryGetProperty("i", out var iv) || !iv.TryGetInt32(out var i) || i < 0 || i >= cards.Count) continue;
-                string S(string k, string d) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? v.GetString()!.Trim() : d;
-                result[i] = new CardText(S("title", fallback[i].Title), S("whatHappened", fallback[i].WhatHappened),
-                    S("whyItMatters", ""), S("angle", ""));
-            }
-            return result;
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            log.LogWarning(ex, "Card writer failed");
-            notes.Add($"card writer failed ({Short(ex.Message)}): cards show the lead headline");
-            return fallback;
-        }
+            "facts only from the reports given; say who reports a figure that nobody independent measured), \"whyItMatters\" (1 sentence for this audience), " +
+            "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. Do not add facts that are not in the reports.\n" +
+            $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
+            "All five keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}:\n{Block(cards[i])}"));
     }
 
     /// <summary>

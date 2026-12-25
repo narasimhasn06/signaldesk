@@ -130,6 +130,12 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {p.sentAt && <Chip tone="echo">On Telegram</Chip>}
         </div>
         <h2 className="mt-2 text-lg font-semibold leading-snug">{p.topicTitle}</h2>
+        {['NeedsFixes', 'AwaitingApproval'].includes(p.status) && (
+          <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${p.signal.ready ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>
+            <p className="font-medium">{p.signal.ready ? '✅ Ready: every claim is backed by a source' : '⚠️ Check this before you approve'}{p.signal.trust !== null && ` · Trust ${p.signal.trust}`}</p>
+            {!p.signal.ready && <ul className="mt-1 list-disc pl-5">{p.signal.reasons.map(r => <li key={r}>{r}</li>)}</ul>}
+          </div>
+        )}
         <p className="mt-3 text-sm font-medium">LinkedIn post</p>
 
         {published?.url && (
@@ -190,13 +196,13 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         <div className="space-y-4">
       {p.status !== 'Writing' && p.status !== 'Failed' && <VideoCard workspace={workspace} pack={p} />}
 
-      <Card title={`Fact-check · ${p.claims.length} claim${p.claims.length === 1 ? '' : 's'}${unsupported.length ? ` · ${unsupported.length} without a source` : ''}`}>
+      <Card title={`Fact-check · ${p.claims.length} claim${p.claims.length === 1 ? '' : 's'}${unsupported.length ? ` · ${unsupported.length} not backed up` : ''}`}>
         {p.claims.length === 0 && <p className="text-sm text-muted">No factual claims found.</p>}
         <ul className="space-y-2">
           {p.claims.map(c => (
             <li key={c.id} className={`rounded-lg border px-3 py-2 text-sm ${c.verdict === 'Unsupported' ? 'border-bad/40 bg-bad-soft' : 'border-line'}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <Chip tone={c.verdict === 'Unsupported' ? 'bad' : 'ok'}>{c.verdict === 'Unsupported' ? 'No source' : 'Supported'}</Chip>
+                <Chip tone={c.verdict === 'Unsupported' ? 'bad' : 'ok'}>{c.verdict === 'Unsupported' ? 'Not backed up' : 'Backed up'}</Chip>
                 <span className="text-label text-muted">{channelLabel[c.channel]} · {c.checkedBy}</span>
                 {c.sourceUrl && <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">{c.sourceName ?? 'source'} ↗</a>}
               </div>

@@ -16,6 +16,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<TopicSource> TopicSources => Set<TopicSource>();
+    public DbSet<TopicPage> TopicPages => Set<TopicPage>();
     public DbSet<TopicSettings> TopicSettings => Set<TopicSettings>();
     public DbSet<ContentPack> ContentPacks => Set<ContentPack>();
     public DbSet<Draft> Drafts => Set<Draft>();
@@ -158,6 +159,8 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(t => t.Angle).HasMaxLength(300);
             e.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(t => t.Breakdown).HasColumnType("jsonb");
+            e.Property(t => t.TrustBreakdown).HasColumnType("jsonb");
+            e.Property(t => t.FactSheet).HasColumnType("jsonb");
             e.Property(t => t.Links).HasColumnType("text[]");
             e.Property(t => t.SourceNames).HasColumnType("text[]");
             e.Property(t => t.Embedding).HasColumnType("real[]");
@@ -176,6 +179,16 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasOne<Topic>().WithMany(t => t.Sources).HasForeignKey(s => s.TopicId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(s => s.NewsItem).WithMany().HasForeignKey(s => s.NewsItemId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(s => s.NewsItemId);
+        });
+
+        b.Entity<TopicPage>(e =>
+        {
+            e.ToTable("topic_pages");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Id).ValueGeneratedNever();
+            e.Property(p => p.Url).HasMaxLength(2000);
+            e.HasIndex(p => p.TopicId);
+            e.HasOne<Topic>().WithMany(t => t.Pages).HasForeignKey(p => p.TopicId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<TopicSettings>(e =>

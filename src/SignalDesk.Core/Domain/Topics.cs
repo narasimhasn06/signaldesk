@@ -14,6 +14,8 @@ public enum TopicStatus
     Skipped = 3,
     /// <summary>Merged into another topic (CombinedIntoId).</summary>
     Combined = 4,
+    /// <summary>Interesting, but its trust score is just below the limit: shown on the web page, never sent to Telegram.</summary>
+    NeedsLook = 5,
 }
 
 public sealed class Topic
@@ -36,6 +38,12 @@ public sealed class Topic
     public int Score { get; set; }
     /// <summary>JSON array of ScorePart: factor, points, max points and the reason in words.</summary>
     public string Breakdown { get; set; } = "[]";
+    /// <summary>0–100, or null when the topic was not researched (<see cref="Trust.TrustScoring"/>).</summary>
+    public int? Trust { get; set; }
+    /// <summary>JSON array of ScorePart for the trust score.</summary>
+    public string TrustBreakdown { get; set; } = "[]";
+    /// <summary>JSON FactSheet: the pages read, the facts with their quotes, limits and contradictions.</summary>
+    public string? FactSheet { get; set; }
     /// <summary>The 2–3 source links shown on the card.</summary>
     public List<string> Links { get; set; } = [];
     public List<string> SourceNames { get; set; } = [];
@@ -56,6 +64,19 @@ public sealed class Topic
     public DateTime? CombinePendingAt { get; set; }
 
     public List<TopicSource> Sources { get; set; } = [];
+    public List<TopicPage> Pages { get; set; } = [];
+}
+
+/// <summary>The text Echo read from one source page, kept so the fact-check can compare drafts with the full source.</summary>
+public sealed class TopicPage
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TopicId { get; set; }
+    /// <summary>The page's number on the fact sheet.</summary>
+    public int Number { get; set; }
+    public string Url { get; set; } = "";
+    public string Text { get; set; } = "";
+    public DateTime ReadAt { get; set; }
 }
 
 /// <summary>Which news items a topic is made of.</summary>
@@ -77,6 +98,10 @@ public sealed class TopicSettings
     public int WeightNovelty { get; set; } = 15;
     /// <summary>How many top topics become cards (1–10).</summary>
     public int CardsPerBuild { get; set; } = 6;
+    /// <summary>A topic needs at least this trust score to become a daily card.</summary>
+    public int MinTrust { get; set; } = 80;
+    /// <summary>...and at least this interest score.</summary>
+    public int MinInterest { get; set; } = 50;
     /// <summary>Send the cards to the owner's Telegram after each build.</summary>
     public bool SendToTelegram { get; set; }
     /// <summary>Words this audience cares about; a topic that mentions them fits better.</summary>

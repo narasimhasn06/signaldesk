@@ -204,6 +204,6 @@ public class TopicRulesTests
         Assert.Contains("href=\"https://www.openai.com/x?a=1&amp;b=2\"", html);
         Assert.Contains(">openai.com<", html);
         Assert.Contains("Recency 18.5/20", html);
-        Assert.Contains("#1 · Score 81", html);
+        Assert.Contains("#1 · Interest 81", html);
     }
 }

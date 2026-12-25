@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SignalDesk.Api.Auth;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
+using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Topics;
@@ -41,7 +42,7 @@ public static class RadarEndpoints
     {
         // n8n's scheduled start: no user, a shared key in the X-Echo-Key header. Runs every workspace, or ?workspace=slug.
         app.MapPost("/api/shifts/start", async (HttpContext http, string? workspace, SignalDeskDbContext db, ShiftRunner runner,
-            MorningPipeline pipeline, IActivityLogger activity, IOptions<RadarOptions> options, CancellationToken ct) =>
+            MorningPipeline pipeline, ChannelHealth health, IActivityLogger activity, IOptions<RadarOptions> options, CancellationToken ct) =>
         {
             var key = options.Value.ShiftKey;
             if (string.IsNullOrWhiteSpace(key))
@@ -73,6 +74,8 @@ public static class RadarEndpoints
                     errors.Add(ex.Message);
                 }
             }
+
+            await health.RunSafelyAsync(ct);
 
             // n8n's error workflow fires on a non-2xx answer: only when no workspace got any news at all.
             var body = new { shifts, errors };

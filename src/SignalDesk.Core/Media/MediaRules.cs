@@ -104,6 +104,17 @@ public static partial class MediaRules
     /// <summary>Eleven Lipsync bills the video's length, not the audio's.</summary>
     public static long LipsyncCredits(double videoSeconds, double creditsPerSecond) => (long)Math.Ceiling(videoSeconds * creditsPerSecond);
 
+    /// <summary>
+    /// Credits per second of lip sync from earlier renders: what the account was charged, less the voice, over the seconds sent.
+    /// A result under the configured rate, or over four times it (something else ran on the account), is brought back to that range.
+    /// </summary>
+    public static double MeasuredRate(IEnumerable<(long Measured, long VoiceCredits, double Seconds)> renders, double configured)
+    {
+        var rates = renders.Where(r => r.Seconds > 0.5 && r.Measured > r.VoiceCredits).Select(r => (r.Measured - r.VoiceCredits) / r.Seconds)
+            .Select(r => Math.Clamp(r, configured, configured * 4)).ToList();
+        return rates.Count == 0 ? configured : Math.Round(rates.Average(), 1);
+    }
+
     public static decimal Usd(long credits, decimal usdPerCredit) => Math.Round(credits * usdPerCredit, 4);
 
     /// <summary>The same pack always gets the same base clip; different packs spread over the list.</summary>

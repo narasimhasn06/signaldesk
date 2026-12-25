@@ -1454,6 +1454,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("real[]")
                         .HasColumnName("embedding");
 
+                    b.Property<string>("FactSheet")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fact_sheet");
+
                     b.Property<int>("ItemCount")
                         .HasColumnType("integer")
                         .HasColumnName("item_count");
@@ -1504,6 +1508,15 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
 
+                    b.Property<int?>("Trust")
+                        .HasColumnType("integer")
+                        .HasColumnName("trust");
+
+                    b.Property<string>("TrustBreakdown")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("trust_breakdown");
+
                     b.Property<string>("WhatHappened")
                         .IsRequired()
                         .HasMaxLength(600)
@@ -1532,6 +1545,44 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("topics", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicPage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topic_pages");
+
+                    b.HasIndex("TopicId")
+                        .HasDatabaseName("ix_topic_pages_topic_id");
+
+                    b.ToTable("topic_pages", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.TopicSettings", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
@@ -1546,6 +1597,14 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("focus_keywords");
+
+                    b.Property<int>("MinInterest")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_interest");
+
+                    b.Property<int>("MinTrust")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_trust");
 
                     b.Property<bool>("SendToTelegram")
                         .HasColumnType("boolean")
@@ -1870,6 +1929,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_topics_workspaces_workspace_id");
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.TopicPage", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Topic", null)
+                        .WithMany("Pages")
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_pages_topics_topic_id");
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.TopicSettings", b =>
                 {
                     b.HasOne("SignalDesk.Core.Domain.Workspace", null)
@@ -1939,6 +2008,8 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Topic", b =>
                 {
+                    b.Navigation("Pages");
+
                     b.Navigation("Sources");
                 });
 

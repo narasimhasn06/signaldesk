@@ -31,6 +31,15 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 25 Dec 2026 — Trust score and self-checking built (not deployed yet)
+
+- Echo opens the source pages in full (respects robots.txt, public addresses only) and keeps only facts whose quote is in the page word for word.
+- Trust score 0-100: original source 35, confirmed elsewhere 25, facts match 25, outlet record 10, no contradictions 5. It says how well a story is backed up, not the chance that it is true. An official page alone reaches 75 at most, so a card needs an independent report too.
+- Cards need trust 80 and interest 50 (Settings, Topic scoring). Up to 20 points below the trust limit goes under "Needs a look" on Topics; lower is hidden. A day can have no cards.
+- Drafts are written from proven facts, checked against the full pages (benefits, advice, links, whose figure it is) and corrected by Echo in up to 2 rounds. Studio and Telegram say Ready or Check this.
+- Also: times in IST, credit estimate learns from measured renders, missing card text is asked for again, daily channel check with a Telegram warning.
+- Migration `20261225100000_Day11TrustScore` tested on a database with existing rows. 237/237 tests. Gemini was simulated in the tests: check the first real run.
+
 ### 23 Dec 2026 (22:50 IST) — Day 10 Part B paused after Step 2
 
 - Done: Neon project `signaldesk` (Postgres 17, Singapore, direct connection); `day10-deploy-prep.ps1` added the generated values to `.env`, copied the laptop database to Neon (3 workspaces, 4 packs, 3 channel connections, 12 migrations), pushed base-01..03 and 3 music tracks (282 MB) to R2, and wrote `.local/render.env` (48 variables; delete after pasting into Render).

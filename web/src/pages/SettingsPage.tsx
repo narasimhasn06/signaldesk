@@ -345,6 +345,19 @@ function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: Top
           {fields.focusKeywords?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
         </div>
         <div className="space-y-3 text-sm">
+          <label className="block">
+            <span className="flex justify-between"><span className="font-medium">Minimum trust</span><span>{form.minTrust}</span></span>
+            <input type="range" min={50} max={100} step={5} value={form.minTrust} disabled={readOnly} aria-label="Minimum trust"
+              onChange={e => set('minTrust', Number(e.target.value))} className="w-full" />
+            <span className="text-label text-muted">How well the sources must back a topic up before it becomes a card. Up to 20 points below goes under “Needs a look”. Above 90 many days will have no cards.</span>
+          </label>
+          {fields.minTrust?.map(m => <p key={m} className="text-label text-bad">{m}</p>)}
+          <label className="block">
+            <span className="flex justify-between"><span className="font-medium">Minimum interest</span><span>{form.minInterest}</span></span>
+            <input type="range" min={0} max={100} step={5} value={form.minInterest} disabled={readOnly} aria-label="Minimum interest"
+              onChange={e => set('minInterest', Number(e.target.value))} className="w-full" />
+          </label>
+          {fields.minInterest?.map(m => <p key={m} className="text-label text-bad">{m}</p>)}
           <label className="flex items-center gap-2">Cards per shift
             <select value={form.cardsPerBuild} disabled={readOnly} onChange={e => set('cardsPerBuild', Number(e.target.value))}
               className="rounded border border-line bg-surface px-2 py-1">

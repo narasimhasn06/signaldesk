@@ -52,7 +52,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
 
         YouTubeState S(string state, string reason) => new(state, reason, connected, remaining, o.MaxUploadsPerDay, o.Audited, done, failed);
 
-        if (done is not null) return S("Uploaded", UploadedReason(done));
+        if (done is not null) return S("Uploaded", UploadedReason(done, workspace.Timezone));
         if (InFlight.ContainsKey(pack.Id)) return S("Uploading", "Uploading to YouTube…");
         if (workspace.PermissionLevel == PermissionLevel.L1) return S("NotAllowed", "Drafts only (L1): Echo never uploads here.");
         if (workspace.Kind == WorkspaceKind.Fictional) return S("NotAllowed", "Fictional workspace: no real YouTube channel is connected.");
@@ -68,12 +68,12 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         return S(failed is not null ? "Failed" : "Ready", reason);
     }
 
-    private string UploadedReason(Publication p)
+    private string UploadedReason(Publication p, string timeZone)
     {
         var privacy = p.Privacy ?? "private";
         var how = p.CompositionId is null ? "Uploaded by hand in YouTube Studio" : "Uploaded by SignalDesk";
         if (p.ScheduledAt is { } at && privacy == "private" && at > Now && youTube.Options.Audited)
-            return $"{how}; YouTube makes it public at {at:yyyy-MM-dd HH:mm} UTC.";
+            return $"{how}; YouTube makes it public at {TopicCards.WhenText(at, timeZone)}.";
         return privacy switch
         {
             "public" => $"{how}, public.",

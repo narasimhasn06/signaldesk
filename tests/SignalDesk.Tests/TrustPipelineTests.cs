@@ -1,0 +1,201 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SignalDesk.Core.Domain;
+using SignalDesk.Infrastructure.Channels;
+using SignalDesk.Infrastructure.Content;
+using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Radar;
+using SignalDesk.Infrastructure.Research;
+using SignalDesk.Infrastructure.Seed;
+using SignalDesk.Infrastructure.Telegram;
+
+namespace SignalDesk.Tests;
+
+/// <summary>Day 11: the whole path with a fake Gemini and fake source pages: read, score, gate, write, review, fix, signal.</summary>
+[Collection(ApiCollection.Name)]
+public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
+{
+    private const string Ws = DemoSeeder.KoduLabs;
+
+    // The tests share one database: every test here starts without news in this workspace, and leaves none for the others.
+    public Task InitializeAsync() => ClearAsync();
+    public Task DisposeAsync() => ClearAsync();
+
+    private async Task ClearAsync()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+        var id = await db.Workspaces.Where(w => w.Slug == Ws).Select(w => w.Id).SingleAsync();
+        await db.ContentPacks.Where(p => p.WorkspaceId == id).ExecuteDeleteAsync();
+        await db.Topics.Where(t => t.WorkspaceId == id).ExecuteDeleteAsync();
+        await db.NewsItems.Where(n => n.WorkspaceId == id).ExecuteDeleteAsync();
+        await db.Shifts.Where(x => x.WorkspaceId == id).ExecuteDeleteAsync();
+        await db.Sources.Where(x => x.WorkspaceId == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ConsecutiveFailures, 0).SetProperty(x => x.LastStatus, (string?)null));
+    }
+
+    private sealed record FactLite(string Text, string Quote, string Site, string Url, bool OwnFigure);
+    private sealed record SheetLite(List<FactLite> Facts, int Unproven, List<string> Limits, List<string> Conflicts, List<string> NotRead);
+    private sealed record TopicLite(Guid Id, string Status, string Title, string WhyItMatters, int Score, List<string> Links, int? Trust, SheetLite? FactSheet);
+    private sealed record TopicsLite(List<TopicLite> Topics);
+    private sealed record SignalLite(bool Ready, int? Trust, List<string> Reasons);
+    private sealed record DraftLite(string Channel, int Version, string Body);
+    private sealed record PackLite(Guid Id, string Status, List<string> Notes, List<DraftLite> Drafts, SignalLite Signal);
+    private sealed record PackActionLite(string Message, PackLite Pack);
+    private sealed record SettingsLite(int MinTrust, int MinInterest, List<string> FocusKeywords);
+
+    private sealed class Keep(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override void Dispose(bool disposing) { }
+    }
+
+    private (WebApplicationFactory<Program> App, FakeGemini Gemini, FakePages Pages) WithGemini()
+    {
+        var gemini = new FakeGemini();
+        var pages = new FakePages();
+        var app = factory.WithWebHostBuilder(b =>
+        {
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Gemini:ApiKey"] = "test-gemini" }));
+            b.ConfigureTestServices(s =>
+            {
+                s.AddHttpClient(RadarOptions.GeminiClient).ConfigurePrimaryHttpMessageHandler(() => new Keep(gemini));
+                s.AddHttpClient(PageReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(pages));
+                s.AddHttpClient(PageReader.RobotsClientName).ConfigurePrimaryHttpMessageHandler(() => new Keep(pages));
+            });
+        });
+        return (app, gemini, pages);
+    }
+
+    private static async Task<HttpClient> OwnerAsync(WebApplicationFactory<Program> app)
+    {
+        var client = app.CreateClient();
+        var res = await client.PostAsJsonAsync("/api/auth/login", new { email = DemoSeeder.OwnerEmail, password = ApiFactory.Password });
+        res.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await res.Content.ReadFromJsonAsync<ApiFactory.LoginBody>())!.AccessToken);
+        return client;
+    }
+
+    private static async Task<List<TopicLite>> ShiftAsync(HttpClient owner, bool all = false)
+    {
+        var res = await owner.PostAsync($"/api/workspaces/{Ws}/shifts", null);
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        return (await owner.GetFromJsonAsync<TopicsLite>($"/api/workspaces/{Ws}/topics?all={(all ? "true" : "false")}"))!.Topics;
+    }
+
+    [Fact]
+    public async Task Only_topics_whose_sources_check_out_become_cards()
+    {
+        var (app, gemini, pages) = WithGemini();
+        using var _ = app;
+        var owner = await OwnerAsync(app);
+        var topics = await ShiftAsync(owner);
+
+        // Nova: OpenAI's own page was read, TechCrunch refused, and the search found Reuters, which reports it too.
+        var card = Assert.Single(topics, t => t.Status == "Card");
+        Assert.Contains(card.Links, l => l.Contains("openai.com", StringComparison.Ordinal));
+        Assert.Contains(card.Links, l => l.Contains("reuters.com", StringComparison.Ordinal));
+        Assert.DoesNotContain(card.Links, l => l.Contains("ycombinator", StringComparison.Ordinal) && card.Links.IndexOf(l) == 0);
+        Assert.InRange(card.Trust!.Value, 80, 99);                 // one invented fact costs points
+        Assert.True(card.FactSheet!.Unproven > 0);
+        Assert.DoesNotContain(card.FactSheet.Facts, f => f.Text.Contains("40%", StringComparison.Ordinal));
+        Assert.Contains(card.FactSheet.NotRead, n => n.Contains("techcrunch.com", StringComparison.Ordinal));
+
+        // Everything shown but not a card is under "Needs a look", within 20 points of the limit.
+        Assert.All(topics.Where(t => t.Status == "NeedsLook"), t => Assert.InRange(t.Trust!.Value, 60, 79));
+        // The first answer had text for one card only: the rest were asked for again.
+        Assert.All(topics.Where(t => t.Status is "Card" or "NeedsLook"), t => Assert.Equal("It matters.", t.WhyItMatters));
+        // Nothing on this server's own network was opened, and no forum page.
+        Assert.DoesNotContain(pages.Opened, u => u.Contains("localhost", StringComparison.Ordinal) || u.Contains("ycombinator", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_higher_limit_leaves_the_day_without_cards_and_keeps_what_came_close()
+    {
+        var (app, _, _) = WithGemini();
+        using var __ = app;
+        var owner = await OwnerAsync(app);
+        var url = $"/api/workspaces/{Ws}/topic-settings";
+        var before = (await owner.GetFromJsonAsync<SettingsLite>(url))!;
+        Assert.Equal((80, 50), (before.MinTrust, before.MinInterest));
+        object Input(int trust) => new { weightRecency = 20, weightSources = 25, weightDepth = 20, weightFit = 20, weightNovelty = 15, cardsPerBuild = 6, sendToTelegram = false, focusKeywords = before.FocusKeywords, minTrust = trust, minInterest = 50 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync(url, Input(20))).StatusCode);
+        (await owner.PutAsJsonAsync(url, Input(98))).EnsureSuccessStatusCode();
+        try
+        {
+            var topics = await ShiftAsync(owner);
+            Assert.DoesNotContain(topics, t => t.Status == "Card");
+            Assert.Contains(topics, t => t.Status == "NeedsLook" && t.Trust >= 80);
+        }
+        finally { (await owner.PutAsJsonAsync(url, Input(80))).EnsureSuccessStatusCode(); }
+    }
+
+    private static async Task<PackLite> PackAsync(WebApplicationFactory<Program> app, HttpClient owner)
+    {
+        var card = (await ShiftAsync(owner)).First(t => t.Status == "Card");
+        (await owner.PostAsync($"/api/workspaces/{Ws}/topics/{card.Id}/pick", null)).EnsureSuccessStatusCode();
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+            var result = await scope.ServiceProvider.GetRequiredService<ContentPackService>().BuildAsync(await db.Topics.SingleAsync(t => t.Id == card.Id), "test", null, CancellationToken.None);
+            Assert.True(result.Ok, result.Message);
+            return (await owner.GetFromJsonAsync<PackLite>($"/api/workspaces/{Ws}/packs/{result.Pack!.Id}"))!;
+        }
+    }
+
+    [Fact]
+    public async Task Echo_removes_a_benefit_nobody_stated_and_the_pack_is_ready()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        var pack = await PackAsync(app, await OwnerAsync(app));
+
+        var post = pack.Drafts.Single(d => d.Channel == "linkedin");
+        Assert.DoesNotContain("faster testing", post.Body);
+        Assert.Contains("https://openai.com/index/gpt-9-nova", post.Body);
+        Assert.Equal(2, post.Version);
+        Assert.Equal(1, gemini.FixCalls);
+        Assert.Contains(pack.Notes, n => n.Contains("corrected 1 line itself", StringComparison.Ordinal));
+        Assert.True(pack.Signal.Ready, string.Join("; ", pack.Signal.Reasons));
+        Assert.Equal("AwaitingApproval", pack.Status);
+
+        // The writer saw proven facts only; the checker compared with the full page and knows whose figure "24 hours" is.
+        var writer = gemini.Prompts.First(p => p.StartsWith("You write social media posts", StringComparison.Ordinal));
+        Assert.Contains("FACT: ", writer);
+        Assert.DoesNotContain("40%", writer);
+        var checker = gemini.Prompts.First(p => p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal));
+        Assert.Contains("without a restart", checker);
+        Assert.Contains("OWN FIGURES", checker);
+    }
+
+    [Fact]
+    public async Task What_Echo_cannot_fix_in_two_rounds_is_shown_to_the_owner()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        gemini.StubbornWriter = true;
+        var pack = await PackAsync(app, await OwnerAsync(app));
+        Assert.Equal(ContentPackService.FixRounds, gemini.FixCalls);
+        Assert.Equal("NeedsFixes", pack.Status);
+        Assert.False(pack.Signal.Ready);
+        Assert.Contains(pack.Signal.Reasons, r => r.StartsWith("LinkedIn:", StringComparison.Ordinal) && r.Contains("faster testing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_morning_check_reports_an_instagram_account_that_stopped_answering()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        (await owner.PostAsync($"/api/workspaces/{DemoSeeder.NarasimhaSn}/channels/instagram/connect", null)).EnsureSuccessStatusCode();
+        using var scope = factory.Services.CreateScope();
+        var health = scope.ServiceProvider.GetRequiredService<ChannelHealth>();
+        Assert.DoesNotContain(await health.CheckAsync(CancellationToken.None), p => p.StartsWith("Instagram", StringComparison.Ordinal));
+        factory.Instagram.AccountGone = true;
+        try { Assert.Contains(await health.CheckAsync(CancellationToken.None), p => p.StartsWith("Instagram", StringComparison.Ordinal) && p.Contains("100/33", StringComparison.Ordinal)); }
+        finally { factory.Instagram.AccountGone = false; }
+    }
+}

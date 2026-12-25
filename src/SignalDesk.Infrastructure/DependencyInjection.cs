@@ -13,6 +13,7 @@ using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
+using SignalDesk.Infrastructure.Research;
 using SignalDesk.Infrastructure.Ai;
 using SignalDesk.Infrastructure.Telegram;
 using SignalDesk.Infrastructure.Topics;
@@ -91,6 +92,7 @@ public static class DependencyInjection
         services.AddScoped<InstagramClient>();
         services.AddScoped<InstagramConnector>();
         services.AddScoped<InstagramPublisher>();
+        services.AddScoped<ChannelHealth>();
         services.AddScoped<ScheduleService>();
         services.AddScoped<ChannelPublishers>();
         services.AddSingleton<SchedulerSignal>();
@@ -107,6 +109,20 @@ public static class DependencyInjection
         services.AddHttpClient(TelegramClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<GeminiClient>();
         services.AddScoped<TelegramClient>();
+        // Reading the source pages in full, for the fact sheet and the trust score.
+        services.AddHttpClient(PageReader.HttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(15);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd($"{PageReader.Agent}/1.0 (+https://github.com/narasimhasn06/signaldesk)");
+            c.DefaultRequestHeaders.Accept.ParseAdd("text/html, text/plain;q=0.9, */*;q=0.1");
+        }).ConfigurePrimaryHttpMessageHandler(PageReader.SafeHandler);
+        services.AddHttpClient(PageReader.RobotsClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(6);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd($"{PageReader.Agent}/1.0 (+https://github.com/narasimhasn06/signaldesk)");
+        }).ConfigurePrimaryHttpMessageHandler(PageReader.SafeHandler);
+        services.AddSingleton<PageReader>();
+        services.AddScoped<TopicResearcher>();
         services.AddScoped<TopicBuilder>();
         services.AddScoped<TopicDecisions>();
         services.AddScoped<MorningPipeline>();

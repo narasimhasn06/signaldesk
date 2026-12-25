@@ -169,6 +169,13 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         return new(null, "gemini", [$"Gemini's answer was not usable ({string.Join("; ", problems.Take(3))}). Try again or edit by hand."]);
     }
 
+    /// <summary>What the review found, as an instruction for the rewrite.</summary>
+    public static string FixInstruction(IReadOnlyList<ContentClaim> open) =>
+        "A strict fact-check refused the lines below. Fix each one: remove it, or reword it so a FACT in the sources fully supports it. "
+        + "When a figure is the maker's own, say who reports it. Don't replace a removed line with a new claim, keep the length about the same with advice "
+        + "or a question if needed, and leave every other line as it is.\n"
+        + string.Join("\n", open.Select(c => $"- \"{c.Text}\": {c.Reason}"));
+
     public static string RewritePrompt(WriterInput input, ContentChannel channel, Draft current, string instruction, IReadOnlyList<string> previousProblems)
     {
         var sb = new StringBuilder();
@@ -228,7 +235,9 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         sb.AppendLine(input.Settings.AllowEmoji ? "A few emoji are fine." : "Do not use any emoji.");
         sb.AppendLine();
         sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
-        sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine.");
+        sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine, but advice must not");
+        sb.AppendLine("promise a benefit (faster, cheaper, more accurate, lower latency) that no source states. When a source says a figure is the");
+        sb.AppendLine("maker's own, each draft that uses it says who reports it (\"the project says\"). Never tell readers to adopt something new without a caveat.");
         sb.AppendLine();
         sb.AppendLine($"TOPIC: {t.Title}");
         if (t.WhatHappened.Length > 0) sb.AppendLine($"What happened: {t.WhatHappened}");

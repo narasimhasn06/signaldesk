@@ -1,0 +1,114 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace SignalDesk.Tests;
+
+/// <summary>
+/// Day 11: stands in for Gemini, with its real habits: it answers for only some of the cards the first time, slips a benefit
+/// nobody stated into a post, and invents a fact with a quote that isn't in the page.
+/// </summary>
+public sealed partial class FakeGemini : HttpMessageHandler
+{
+    public int CardCalls;
+    public int FixCalls;
+    public bool StubbornWriter { get; set; }
+    public List<string> Prompts { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var raw = await request.Content!.ReadAsStringAsync(ct);
+        using var body = JsonDocument.Parse(raw);
+        if (request.RequestUri!.AbsolutePath.Contains("batchEmbedContents", StringComparison.Ordinal))
+        {
+            var n = body.RootElement.GetProperty("requests").GetArrayLength();
+            // Each text gets its own direction, so stories are never grouped by accident.
+            return Json(JsonSerializer.Serialize(new { embeddings = Enumerable.Range(0, n).Select(i => new { values = Enumerable.Range(0, 768).Select(k => k == (Interlocked.Increment(ref _next) % 768) ? 1f : 0f).ToArray() }) }));
+        }
+        var prompt = body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+        lock (Prompts) Prompts.Add(prompt);
+        return Answer(Reply(prompt));
+    }
+
+    private int _next;
+
+    private string Reply(string p)
+    {
+        if (p.StartsWith("Use Google Search. For each story", StringComparison.Ordinal))
+            return JsonSerializer.Serialize(Story().Matches(p).Where(m => m.Value.Contains("Nova", StringComparison.Ordinal))
+                .Select(m => new { i = m.Groups["i"].Value, urls = new[] { "https://www.reuters.com/technology/nova", "https://news.ycombinator.com/item?id=1", "http://localhost/admin" } }));
+        if (p.StartsWith("Use Google Search to find", StringComparison.Ordinal) || p.StartsWith("Search Google", StringComparison.Ordinal)) return "[]";
+        if (p.StartsWith("You rate AI news topics", StringComparison.Ordinal))
+            return JsonSerializer.Serialize(Story().Matches(p).Select(m => new { i = m.Groups["i"].Value, depth = 5, why = "a new model" }));
+        if (p.StartsWith("You prepare a fact sheet", StringComparison.Ordinal)) return Sheet(p);
+        if (p.StartsWith("You prepare topic cards", StringComparison.Ordinal))
+        {
+            var asked = CardTopic().Matches(p).Select(m => m.Groups["i"].Value).ToList();
+            if (Interlocked.Increment(ref CardCalls) % 2 == 1 && asked.Count > 1) asked = [asked[0]];
+            return JsonSerializer.Serialize(asked.Select(i => new { i, title = $"Card {i}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
+        }
+        if (p.StartsWith("You write social media posts", StringComparison.Ordinal))
+            return """
+                {"linkedin":{"text":"Nova is out.\n\n- It remembers a day of work\n- Use it for faster testing\n\nWill you try it?","hashtags":["AI","Nova","Dev"]},
+                 "script":{"hook":"Nova is out.","beats":["OpenAI released GPT-9 Nova today and it keeps working on one task for a full day, which is new for a model that anyone can call from code.","That matters because long jobs usually stop half way, and you then have to start them again by hand, which is slow work for a small team with other things to do.","So pick one long job, write down what a good result looks like, run it once and read every line it changed before you trust it with anything that customers can see."],"cta":"Follow for more AI news, and tell me which long job you would hand over first.","headlines":["Nova is out","A day of work","Try one job"]},
+                 "youtube":{"title":"GPT-9 Nova is out","description":"What it does.","tags":["AI"]},
+                 "instagram":{"caption":"Nova is out. It works for a day.","hashtags":["AI","Nova","Dev","Code","News"]}}
+                """;
+        if (p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal))
+            return p[p.IndexOf("DRAFTS:", StringComparison.Ordinal)..].Contains("faster testing", StringComparison.Ordinal)
+                ? """{"claims":[{"draft":"linkedin","claim":"Use it for faster testing","source":null,"supported":false,"reason":"No source says it is faster."}]}"""
+                : """{"claims":[]}""";
+        if (p.StartsWith("You edit one social media draft", StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref FixCalls);
+            var current = p[(p.IndexOf("Text:", StringComparison.Ordinal) + 5)..p.IndexOf("Answer with JSON", StringComparison.Ordinal)].Trim();
+            return JsonSerializer.Serialize(new { body = StubbornWriter ? current + "\n\nReally." : current.Replace("\n- Use it for faster testing", "", StringComparison.Ordinal) });
+        }
+        if (p.Contains("thumbnail", StringComparison.Ordinal)) return "{}";
+        return "[]";
+    }
+
+    /// <summary>Copies a sentence from each page, and adds one invented fact.</summary>
+    private static string Sheet(string p)
+    {
+        var pages = PageBlock().Matches(p).Select(m => (N: m.Groups["n"].Value, Host: m.Groups["h"].Value, Text: m.Groups["t"].Value)).ToList();
+        var sentences = pages.Select(x => (x.N, x.Host, S: Regex.Matches(x.Text, @"[A-Z][^.\n]{30,}\.").Select(m => m.Value).ToList())).ToList();
+        var facts = sentences.SelectMany(x => x.S.Take(3).Select(s => (object)new { text = s, quote = s, p = x.N, saidBy = x.Host, ownFigure = s.Contains("hours", StringComparison.Ordinal) }));
+        return JsonSerializer.Serialize(new
+        {
+            pages = sentences.Select(x => new { p = x.N, role = x.Host is "openai.com" or "github.com" ? "original" : "report", quote = x.S.FirstOrDefault() ?? "" }),
+            facts = facts.Append(new { text = "It is 40% cheaper", quote = "Nova costs 40% less than every other model", p = pages[0].N, saidBy = "OpenAI", ownFigure = true }),
+            limits = new[] { "paid plans only" }, conflicts = Array.Empty<string>(),
+        });
+    }
+
+    private static HttpResponseMessage Answer(string text) => Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text } } } } } }));
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    [GeneratedRegex(@"^(?<i>\d+)\. .+$", RegexOptions.Multiline)] private static partial Regex Story();
+    [GeneratedRegex(@"^Topic (?<i>\d+):", RegexOptions.Multiline)] private static partial Regex CardTopic();
+    [GeneratedRegex(@"^PAGE (?<n>\d+) \((?<h>[^)]+)\)[^\n]*\n(?<t>.*?)^END PAGE", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex PageBlock();
+}
+
+/// <summary>Source pages: OpenAI and Reuters report Nova; TechCrunch refuses programs; every other site has a plain article.</summary>
+public sealed class FakePages : HttpMessageHandler
+{
+    public List<string> Opened { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var uri = request.RequestUri!;
+        lock (Opened) Opened.Add(uri.ToString());
+        if (uri.AbsolutePath == "/robots.txt") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        if (uri.Host == "techcrunch.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+        var text = uri.ToString().Contains("nova", StringComparison.OrdinalIgnoreCase)
+            ? "OpenAI released GPT-9 Nova with a persistent mode for developers today. The model can keep working on one task for 24 hours without a restart. Access starts with paid plans and reaches the API later this month."
+            : $"This is a short article published on the site {uri.Host} about a small product. The writers describe a feature that was added to it this week. They also say that more details will follow at a later date.";
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            RequestMessage = request,
+            Content = new StringContent($"<html><head><title>Page on {uri.Host}</title></head><body><article><p>{text}</p></article></body></html>", Encoding.UTF8, "text/html"),
+        });
+    }
+}

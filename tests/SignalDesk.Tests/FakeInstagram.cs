@@ -23,6 +23,8 @@ public sealed class FakeInstagram : HttpMessageHandler
     public ConcurrentQueue<Call> Calls { get; } = new();
     /// <summary>Posts already published in the last 24 hours (set to 100 to play "limit reached").</summary>
     public int QuotaUsed { get; set; }
+    /// <summary>Plays a suspended account: the token works, but the account is gone (what happened on 25 Dec 2026).</summary>
+    public bool AccountGone { get; set; }
     private readonly ConcurrentDictionary<string, int> reads = new();
     private readonly ConcurrentDictionary<string, bool> failing = new();
     private int containers;
@@ -45,6 +47,8 @@ public sealed class FakeInstagram : HttpMessageHandler
             return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}""");
 
         var path = uri.AbsolutePath;
+        if (AccountGone && path.StartsWith($"/v25.0/{UserId}", StringComparison.Ordinal))
+            return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Unsupported get request. Object does not exist","code":100,"error_subcode":33}}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{UserId}")
             return Json(HttpStatusCode.OK, $$"""{"id":"{{UserId}}","username":"{{Username}}","name":"Narasimha Test","media_count":2}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{UserId}/content_publishing_limit")
