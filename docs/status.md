@@ -40,6 +40,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - README badges, pictures and link addresses no longer count as facts; at most 3 of the 10 topics read are plain GitHub repositories.
 - Only the maker's own site counts as the original source, and a page that never names the maker counts for nothing (a rival's page had lifted one topic to 90).
 - A second check corrects card wording that twists a proven fact; topics without a depth rating are asked for again.
+- First pack from the new pipeline (Things and MCP): Ready at once, facts correct, but written like release notes and without the privacy caveat. Echo now has style rules, puts what happens to the user's data first among the conditions, and checks who does what.
 - 254/254 tests.
 
 ### 25 Dec 2026 — Trust score and self-checking live (`632610a`)

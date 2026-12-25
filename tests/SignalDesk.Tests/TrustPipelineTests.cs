@@ -195,6 +195,8 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         // The writer saw proven facts only; the checker compared with the full page and knows whose figure "24 hours" is.
         var writer = gemini.Prompts.First(p => p.StartsWith("You write social media posts", StringComparison.Ordinal));
         Assert.Contains("FACT: ", writer);
+        Assert.Contains("STYLE RULE", writer);
+        Assert.Contains("Conditions to respect: Access starts with paid plans", writer);
         Assert.DoesNotContain("40%", writer);
         var checker = gemini.Prompts.First(p => p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal));
         Assert.Contains("without a restart", checker);

@@ -182,7 +182,8 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             character, 6 to 40 words, including every number in the fact. Pick a sentence that says it all rather than a heading.
             saidBy = the company or person who states it. ownFigure = true only for a measured result (benchmark, speed, memory, accuracy)
             that the maker reports about its own product and nobody independent measured; never for a plain feature, version or address.
-            limits: up to 4 short conditions a fair writer would mention (hardware needed, beta, who can use it, licence), with a quote as for facts.
+            limits: up to 4 short conditions a fair writer would mention, the most important for the user first: what happens to their data (who can
+            read it, where it is stored), then what it can't do, who can use it, beta, hardware needed, licence. Each with a quote as for facts.
             conflicts: only where two pages state different things about the same point; otherwise an empty list.
             """);
         return sb.ToString();

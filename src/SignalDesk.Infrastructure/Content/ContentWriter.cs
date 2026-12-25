@@ -237,7 +237,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
         sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine, but advice must not");
         sb.AppendLine("promise a benefit (faster, cheaper, more accurate, lower latency) that no source states. When a source says a figure is the");
-        sb.AppendLine("maker's own, each draft that uses it says who reports it (\"the project says\"). Never tell readers to adopt something new without a caveat.");
+        sb.AppendLine("maker's own, each draft that uses it says who reports it, by name (\"Cultured Code says\"). Never tell readers to adopt something new without a caveat.");
         sb.AppendLine();
         sb.AppendLine($"TOPIC: {t.Title}");
         if (t.WhatHappened.Length > 0) sb.AppendLine($"What happened: {t.WhatHappened}");
@@ -248,6 +248,18 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         foreach (var s in input.Sources)
             sb.AppendLine($"[{s.Number}] {s.SourceName}: {s.Title}. {s.Summary}");
         sb.AppendLine();
+        // The first live draft (25 Dec 2026) was correct but read like release notes: these rules are about that.
+        sb.AppendLine("""
+            STYLE RULE: write the way a practical builder talks to a colleague, not like release notes.
+            - Lead with what the reader can now do, or the catch they should know. Not "X released a public beta adding Y".
+            - Short sentences, everyday words. Explain a term once in plain words (Model Context Protocol, or MCP: the standard that connects
+              AI apps to other tools), then use its short name. No stiff phrases such as "wire LLMs into workflows", "allows connecting",
+              "protocol servers" or "adopting this beta".
+            - Say each fact once per draft, and keep clear who does what (the AI opens the app, not the reader).
+            - Correct grammar and apostrophes ("users' Macs"). Call a company by its name, never "the project".
+            - When the sources say what the AI or a company can see, store or change, tell the reader: that is the caveat that matters most.
+            - Advice is one concrete step the reader can take today.
+            """);
         sb.AppendLine("Write four drafts and answer with JSON only, in exactly this shape:");
         sb.AppendLine("""
             {"linkedin":{"text":"...","hashtags":["...","...","..."]},
@@ -261,7 +273,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             source links and the 3 hashtags you list).
             Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta (each beat 30-40 words,
             count them). The hook is under 10 words
-            and makes people stay. Three beats: what happened, why it matters, what to do about it. The cta asks people to follow
+            and makes people stay: a question the viewer has, or a surprising true fact. Three beats: what happened, why it matters, what to do about it. The cta asks people to follow
             for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
             YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.
             Instagram: caption of 2-4 short sentences that names the sources; 5-8 hashtags.
