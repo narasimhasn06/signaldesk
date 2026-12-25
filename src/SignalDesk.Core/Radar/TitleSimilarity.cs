@@ -39,6 +39,23 @@ public static class TitleSimilarity
         return (double)shared / (a.Count + b.Count - shared);
     }
 
+    /// <summary>The headline that a repeated headline belongs to: at least 60% of its key words, and the best of the list. Null when none fits.</summary>
+    public static int? BestMatch(string? repeated, IEnumerable<(int Index, string Title)> titles)
+    {
+        var said = Words(Normalize(repeated));
+        if (said.Count == 0) return null;
+        int? best = null;
+        var top = 0.0;
+        foreach (var (index, title) in titles)
+        {
+            var words = Words(Normalize(title));
+            if (words.Count == 0) continue;
+            var share = (double)words.Count(said.Contains) / Math.Max(words.Count, Math.Min(said.Count, words.Count * 2));
+            if (share >= 0.6 && share > top) (best, top) = (index, share);
+        }
+        return best;
+    }
+
     /// <summary>
     /// True when two normalized titles describe the same story. Very short titles (fewer than 3 key words)
     /// only match when they are identical, so "OpenAI news" never swallows another story.

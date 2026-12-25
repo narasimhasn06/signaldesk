@@ -13,6 +13,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
 {
     public int CardCalls;
     public int FixCalls;
+    public bool Renumbers { get; set; }
     public bool StubbornWriter { get; set; }
     public List<string> Prompts { get; } = [];
 
@@ -40,13 +41,18 @@ public sealed partial class FakeGemini : HttpMessageHandler
                 .Select(m => new { i = m.Groups["i"].Value, urls = new[] { "https://www.reuters.com/technology/nova", "https://news.ycombinator.com/item?id=1", "http://localhost/admin" } }));
         if (p.StartsWith("Use Google Search to find", StringComparison.Ordinal) || p.StartsWith("Search Google", StringComparison.Ordinal)) return "[]";
         if (p.StartsWith("You rate AI news topics", StringComparison.Ordinal))
-            return JsonSerializer.Serialize(Story().Matches(p).Select(m => new { i = m.Groups["i"].Value, depth = 5, why = "a new model" }));
+            return JsonSerializer.Serialize(Story().Matches(p).Select(m => new { i = m.Groups["i"].Value, story = m.Groups["s"].Value, depth = 5, why = "a new model" }));
         if (p.StartsWith("You prepare a fact sheet", StringComparison.Ordinal)) return Sheet(p);
         if (p.StartsWith("You prepare topic cards", StringComparison.Ordinal))
         {
             var asked = CardTopic().Matches(p).Select(m => m.Groups["i"].Value).ToList();
             if (Interlocked.Increment(ref CardCalls) % 2 == 1 && asked.Count > 1) asked = [asked[0]];
-            return JsonSerializer.Serialize(asked.Select(i => new { i, title = $"Card {i}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
+            var stories = CardTopic().Matches(p).ToDictionary(m => m.Groups["i"].Value, m => m.Groups["s"].Value);
+            // Its worst habit: it drops the first topic and gives the others the numbers before theirs.
+            if (Renumbers && stories.Count > 1 && CardCalls % 2 == 1)
+                return JsonSerializer.Serialize(stories.Skip(1).Select((s, n) => new { i = n, story = s.Value, title = $"About {s.Value}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
+            if (Renumbers) return JsonSerializer.Serialize(stories.Select(s => new { i = 0, story = s.Value, title = $"About {s.Value}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
+            return JsonSerializer.Serialize(asked.Select(i => new { i, story = stories[i], title = $"Card {i}", whatHappened = "It is out.", whyItMatters = "It matters.", angle = "Show it." }));
         }
         if (p.StartsWith("You write social media posts", StringComparison.Ordinal))
             return """
@@ -79,15 +85,15 @@ public sealed partial class FakeGemini : HttpMessageHandler
         {
             pages = sentences.Select(x => new { p = x.N, role = x.Host is "openai.com" or "github.com" ? "original" : "report", quote = x.S.FirstOrDefault() ?? "" }),
             facts = facts.Append(new { text = "It is 40% cheaper", quote = "Nova costs 40% less than every other model", p = pages[0].N, saidBy = "OpenAI", ownFigure = true }),
-            limits = new[] { "paid plans only" }, conflicts = Array.Empty<string>(),
+            limits = new[] { new { text = "Access starts with paid plans", quote = "Access starts with paid plans", p = pages[0].N }, new { text = "Needs 64 GB of memory", quote = "It needs 64 GB of memory to run", p = pages[0].N } }, conflicts = Array.Empty<string>(),
         });
     }
 
     private static HttpResponseMessage Answer(string text) => Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text } } } } } }));
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    [GeneratedRegex(@"^(?<i>\d+)\. .+$", RegexOptions.Multiline)] private static partial Regex Story();
-    [GeneratedRegex(@"^Topic (?<i>\d+):", RegexOptions.Multiline)] private static partial Regex CardTopic();
+    [GeneratedRegex(@"^(?<i>\d+)\. (?<s>.+?)( — .*)?$", RegexOptions.Multiline)] private static partial Regex Story();
+    [GeneratedRegex(@"^Topic (?<i>\d+): (?<s>.+)$", RegexOptions.Multiline)] private static partial Regex CardTopic();
     [GeneratedRegex(@"^PAGE (?<n>\d+) \((?<h>[^)]+)\)[^\n]*\n(?<t>.*?)^END PAGE", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex PageBlock();
 }
 

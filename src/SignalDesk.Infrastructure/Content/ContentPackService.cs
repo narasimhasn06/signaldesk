@@ -443,7 +443,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         {
             var limits = sheet.Limits.Count > 0 ? " Conditions to respect: " + string.Join("; ", sheet.Limits) + "." : "";
             return pages.Select((p, i) => Source(p, i + 1, string.Join(" ", sheet.Verified.Where(f => f.Page == p.Number).Select(f =>
-                $"FACT: {f.Text.TrimEnd('.')}{(f.SelfReported ? $" (figure reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured: say so)" : "")}."))
+                $"FACT{(f.Text.StartsWith('“') ? " (the source's own words: put them in your words, add nothing)" : "")}: {f.Text.TrimEnd('.')}{(f.SelfReported ? $" (figure reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured: say so)" : "")}."))
                 + (i == 0 ? limits : ""))).ToList();
         }
         return await NewsSourcesAsync(topic, ct);

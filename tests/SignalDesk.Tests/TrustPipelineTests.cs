@@ -104,6 +104,7 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         Assert.InRange(card.Trust!.Value, 80, 99);                 // one invented fact costs points
         Assert.True(card.FactSheet!.Unproven > 0);
         Assert.DoesNotContain(card.FactSheet.Facts, f => f.Text.Contains("40%", StringComparison.Ordinal));
+        Assert.Equal(["Access starts with paid plans"], card.FactSheet.Limits);   // the invented condition is gone
         Assert.Contains(card.FactSheet.NotRead, n => n.Contains("techcrunch.com", StringComparison.Ordinal));
 
         // Everything shown but not a card is under "Needs a look", within 20 points of the limit.
@@ -112,6 +113,22 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         Assert.All(topics.Where(t => t.Status is "Card" or "NeedsLook"), t => Assert.Equal("It matters.", t.WhyItMatters));
         // Nothing on this server's own network was opened, and no forum page.
         Assert.DoesNotContain(pages.Opened, u => u.Contains("localhost", StringComparison.Ordinal) || u.Contains("ycombinator", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Card_text_never_lands_on_another_story_when_Gemini_renumbers()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        gemini.Renumbers = true;
+        var topics = await ShiftAsync(await OwnerAsync(app));
+        var shown = topics.Where(t => t.Status is "Card" or "NeedsLook").ToList();
+        Assert.True(shown.Count > 1);
+        Assert.Contains(shown, t => t.Title.Contains("Nova", StringComparison.Ordinal) && t.Links.Any(l => l.Contains("nova", StringComparison.Ordinal)));
+        // Every invented headline ends with the words of its own link: "About AI vopo menu vebu" and ".../vopo-menu-vebu".
+        Assert.All(shown.Where(t => t.Links[0].Contains("/story/", StringComparison.Ordinal)), t =>
+            Assert.Contains(string.Join("-", t.Title.Split(' ').TakeLast(3)), t.Links[0]));
+        Assert.All(shown, t => Assert.StartsWith("About ", t.Title));
     }
 
     [Fact]

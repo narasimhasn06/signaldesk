@@ -141,7 +141,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         sb.AppendLine("""
             {"pages":[{"p":1,"role":"original|report|other","quote":"..."}],
              "facts":[{"text":"...","quote":"...","p":1,"saidBy":"...","ownFigure":true}],
-             "limits":["..."],
+             "limits":[{"text":"...","quote":"...","p":1}],
              "conflicts":["..."]}
             """);
         sb.AppendLine("""
@@ -149,10 +149,12 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             "report" = someone else writing about it; "other" = about something else. quote = one sentence copied from that page that
             states the main news of this story, or "" when the page doesn't state it.
             facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions.
-            text = the fact in plain words, nothing added. quote = the exact words from page p that prove it, copied character for character,
-            6 to 40 words, including every number in the fact. saidBy = who states it. ownFigure = true when the maker reports its own result
-            (a benchmark, speed, memory or accuracy figure) and nobody independent measured it.
-            limits: up to 4 short conditions a fair writer would mention (hardware needed, beta, few users, self-reported, licence).
+            text = the fact in plain words. It says nothing that its own quote doesn't say: no detail from elsewhere on the page, no name or
+            word like "new", "beta" or "all" that the quote lacks. quote = the exact words from page p that prove it, copied character for
+            character, 6 to 40 words, including every number in the fact. Pick a sentence that says it all rather than a heading.
+            saidBy = the company or person who states it. ownFigure = true only for a measured result (benchmark, speed, memory, accuracy)
+            that the maker reports about its own product and nobody independent measured; never for a plain feature, version or address.
+            limits: up to 4 short conditions a fair writer would mention (hardware needed, beta, who can use it, licence), with a quote as for facts.
             conflicts: only where two pages state different things about the same point; otherwise an empty list.
             """);
         return sb.ToString();
@@ -168,7 +170,10 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             var fact = Str(e, "text");
             var quote = Str(e, "quote");
             if (fact.Length == 0 || Int(e, "p") is not { } p || !text.TryGetValue(p, out var page)) continue;
-            facts.Add(new SheetFact(Cut(fact, 300), Cut(quote, 400), p, Cut(Str(e, "saidBy"), 80), Bool(e, "ownFigure"), Quotes.Proves(fact, quote, page)));
+            var proven = Quotes.Proves(fact, quote, page);
+            // The quote is real but the wording goes further than it: keep the source's own words instead.
+            if (proven && !Quotes.Covers(fact, quote)) fact = $"“{quote}”";
+            facts.Add(new SheetFact(Cut(fact, 402), Cut(quote, 400), p, Cut(Str(e, "saidBy"), 80), Bool(e, "ownFigure") && Quotes.IsMeasured(quote), proven));
         }
 
         var roles = Items(root, "pages").Where(e => Int(e, "p") is not null).GroupBy(e => Int(e, "p")!.Value).ToDictionary(g => g.Key, g => g.First());
@@ -186,7 +191,11 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             list.Add(new SheetPage(number, page.Url, host, Cut(page.Title, 200), role, true, confirms,
                 role == PageRole.Discussion ? "about something else" : confirms ? "states the main news" : "the main news was not found in its text"));
         }
-        return new FactSheet(list, facts, Strings(root, "limits", 4), Strings(root, "conflicts", 3), now);
+        // A condition counts under the same rule as a fact.
+        var limits = Items(root, "limits").Where(e => Int(e, "p") is { } p && text.TryGetValue(p, out var page)
+                && Str(e, "text").Length > 0 && Quotes.Proves(Str(e, "text"), Str(e, "quote"), page))
+            .Select(e => Quotes.Covers(Str(e, "text"), Str(e, "quote")) ? Cut(Str(e, "text"), 240) : Cut($"“{Str(e, "quote")}”", 240)).Take(4).ToList();
+        return new FactSheet(list, facts, limits, Strings(root, "conflicts", 3), now);
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement root, string name) =>

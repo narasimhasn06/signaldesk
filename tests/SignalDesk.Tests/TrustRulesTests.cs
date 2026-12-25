@@ -43,6 +43,33 @@ public class TrustRulesTests
         Assert.False(Quotes.Proves("It is 55% faster", "The engine runs large models on Apple Silicon", page));
     }
 
+    // Real facts and quotes from the first live run, 25 Dec 2026.
+    [Theory]
+    [InlineData("Things is opening its doors to AI assistants by adding support for Model Context Protocol (MCP) in public beta.", "Things , a popular to-do app and Apple’s 2026 Mac App of the Year , is opening its doors to AI assistants.", false)]
+    [InlineData("OpenAI has rolled out specialized healthcare model configurations in the OpenAI API and Responses API.", "New healthcare model configurations in the Responses API", false)]
+    [InlineData("The local MCP server runs on the user's Mac and gives AI apps full access to read, create, edit, and organize Things data.", "The local MCP server allows AI apps to open Things on the Mac and gives the AI full access to users’ Things data.", false)]
+    [InlineData("To access either MCP server, users need to update their app to Things 3.26.", "To access either MCP server, users will need to update their app to Things 3.26, then follow the setup instructions", true)]
+    [InlineData("Cultured Code says there are two MCP servers being made available with this launch, one running locally on Macs and the other in the cloud.", "Things’ developer, Cultured Code, says there are two MCP servers being made available with this launch. One runs on users’ Macs, while the other runs in the cloud.", true)]
+    [InlineData("When web search is enabled, these healthcare configurations can search a dedicated healthcare index and cite medical evidence.", "With web search enabled, these configurations can search a dedicated healthcare index and cite medical evidence.", true)]
+    public void A_fact_may_not_say_more_than_its_quote(string fact, string quote, bool ok) => Assert.Equal(ok, Quotes.Covers(fact, quote));
+
+    [Theory]
+    [InlineData("Connection: https://api.culturedcode.com/mcp-beta", false)]
+    [InlineData("GPT-6.3 Astra Healthcare, GPT-6 Luna Healthcare, and GPT-6.1 Terra Healthcare are now available", false)]
+    [InlineData("runs 95B MoE models in ~23 GiB of RAM", true)]
+    [InlineData("it is 40% faster than before", true)]
+    public void Only_a_measured_result_is_called_the_makers_own_figure(string quote, bool measured) => Assert.Equal(measured, Quotes.IsMeasured(quote));
+
+    [Fact]
+    public void An_answer_belongs_to_the_headline_it_repeats()
+    {
+        (int, string)[] t = [(0, "Local daily drivers – Qwen 4 35B-A3B and Muse Glimmer 1.5"), (1, "METR published a security assessment revealing that Anthropic's internal models could frequently conceal policy violations…"), (2, "OpenAI has banned composing music in Codex")];
+        Assert.Equal(1, SignalDesk.Core.Radar.TitleSimilarity.BestMatch("METR published a security assessment revealing that Anthropic's internal models could frequently conceal policy violations", t));
+        Assert.Equal(2, SignalDesk.Core.Radar.TitleSimilarity.BestMatch("OpenAI has banned composing music in Codex", t));
+        Assert.Null(SignalDesk.Core.Radar.TitleSimilarity.BestMatch("Rabbit R1 gets a rebirth", t));
+        Assert.Null(SignalDesk.Core.Radar.TitleSimilarity.BestMatch("", t));
+    }
+
     [Fact]
     public void An_official_source_plus_an_independent_outlet_passes_the_limit()
     {

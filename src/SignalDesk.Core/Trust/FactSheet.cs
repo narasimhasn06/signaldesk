@@ -63,4 +63,34 @@ public static class Quotes
     /// <summary>The quote is in the page, and every number the fact states is in that quote.</summary>
     public static bool Proves(string fact, string quote, string normalizedPage) =>
         Found(quote, normalizedPage) && FactNumbers.Unsupported(fact, quote).Count == 0;
+
+    /// <summary>Share of a fact's key words that its quote must have.</summary>
+    public const double MinCover = 0.7;
+
+    /// <summary>
+    /// True when the fact stays inside its quote: at least 70% of its key words are there too (word endings don't matter).
+    /// It catches a true quote put under a sentence that claims more, such as "in public beta" when the quote never says beta.
+    /// </summary>
+    public static bool Covers(string fact, string quote)
+    {
+        static IEnumerable<string> Stems(string s) => Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length > 2 && !Filler.Contains(w)).Select(w => w.Length > 5 ? w[..5] : w.Length > 3 ? w.TrimEnd('s') : w).Distinct();
+        var said = Stems(quote).ToHashSet(StringComparer.Ordinal);
+        var fc = Stems(fact).ToList();
+        return fc.Count == 0 || fc.Count(said.Contains) >= MinCover * fc.Count;
+    }
+
+    private static readonly HashSet<string> Filler = new(StringComparer.Ordinal)
+    {
+        "the", "and", "for", "with", "that", "this", "these", "those", "their", "its", "are", "was", "were", "has", "have", "had", "been", "being",
+        "says", "said", "can", "will", "from", "into", "which", "who", "they", "them", "you", "your", "also", "when", "while", "than", "then",
+        "there", "it", "one", "other", "more", "through", "using", "use", "uses", "include", "includes", "including",
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex Measured = new(
+        @"\d\s*(%|percent|x\b|×|times\b|[kmg]i?b\b|ms\b|s\b|sec|min|hour|day|token|tok\b|point|fps\b|param)|benchmark|accura|faster|slower|cheaper|outperform|scor(e|ed|es)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>The quote gives a result somebody measured, not just a name, a version or an address.</summary>
+    public static bool IsMeasured(string quote) => Measured.IsMatch(quote);
 }

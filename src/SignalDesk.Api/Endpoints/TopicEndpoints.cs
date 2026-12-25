@@ -22,7 +22,7 @@ public sealed record TopicDto(
     DateTime NewestAt, DateTime BuiltAt, DateTime? SentAt, DateTime? DecidedAt, string? DecidedVia, string? DecidedByName,
     Guid? CombinedIntoId, int? Trust, IReadOnlyList<ScorePart> TrustBreakdown, FactSheetDto? FactSheet);
 
-public sealed record FactDto(string Text, string Quote, string Site, string Url, bool OwnFigure);
+public sealed record FactDto(string Text, string Quote, string Site, string Url, bool OwnFigure, string SaidBy);
 
 /// <summary>What Echo proved from the sources: only facts whose quote was found in the page.</summary>
 public sealed record FactSheetDto(IReadOnlyList<FactDto> Facts, int Unproven, IReadOnlyList<string> Limits, IReadOnlyList<string> Conflicts,
@@ -253,7 +253,7 @@ public static class TopicEndpoints
     {
         if (ContentPackService.SheetOf(t) is not { } s) return null;
         var pages = s.Pages.ToDictionary(p => p.Number);
-        return new FactSheetDto(s.Verified.Where(f => pages.ContainsKey(f.Page)).Select(f => new FactDto(f.Text, f.Quote, SiteRecord.Name(pages[f.Page].Site), pages[f.Page].Url, f.SelfReported)).ToList(),
+        return new FactSheetDto(s.Verified.Where(f => pages.ContainsKey(f.Page)).Select(f => new FactDto(f.Text, f.Quote, SiteRecord.Name(pages[f.Page].Site), pages[f.Page].Url, f.SelfReported, f.SaidBy)).ToList(),
             s.Facts.Count(f => !f.Verified), s.Limits, s.Conflicts, s.Pages.Where(p => !p.Read).Select(p => $"{p.Site}: {p.Note}").ToList());
     }
 

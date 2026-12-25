@@ -253,14 +253,14 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             "For each topic give \"depth\" from 1 to 5: how much concrete, technical substance it offers this audience " +
             "(1 = gossip, funding or opinion with nothing to try; 3 = a product or policy change worth knowing; " +
             "5 = a new model, tool, API, benchmark or technique they can use or test now). Add \"why\" in at most 12 words.\n" +
-            "Reply with a JSON array of objects {\"i\": number, \"depth\": number, \"why\": string}, one per topic.\n\n" + list;
+            "Reply with a JSON array of objects {\"i\": number, \"story\": the topic's headline copied from the list, \"depth\": number, \"why\": string}, one per topic.\n\n" + list;
         try
         {
             using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(prompt, ct));
             if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) { notes.Add("depth judge answered without a list"); return; }
             foreach (var e in doc.RootElement.EnumerateArray())
             {
-                if (e.ValueKind != JsonValueKind.Object || TopicResearcher.Int(e, "i") is not { } i || i < 0 || i >= best.Count) continue;
+                if (e.ValueKind != JsonValueKind.Object || StoryOf(e, best, Enumerable.Range(0, best.Count)) is not { } i) continue;
                 if (TopicResearcher.Int(e, "depth") is { } d) best[i].Depth = Math.Clamp(d, 1, 5);
                 if (e.TryGetProperty("why", out var wv) && wv.ValueKind == JsonValueKind.String) best[i].DepthReason = Trim(wv.GetString() ?? "", 120);
             }
@@ -270,6 +270,17 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             log.LogWarning(ex, "Depth judge failed");
             notes.Add($"depth judge failed ({Short(ex.Message)})");
         }
+    }
+
+    /// <summary>
+    /// Which topic an answer is about, by the headline it repeats and never by its number alone: when Gemini leaves a topic out it
+    /// may renumber the rest, and every later text would land on the wrong story (this happened on 25 Dec 2026). Null when unsure.
+    /// </summary>
+    private static int? StoryOf(JsonElement e, List<Candidate> topics, IEnumerable<int> open)
+    {
+        if (!e.TryGetProperty("story", out var v) || v.ValueKind != JsonValueKind.String) return null;
+        var number = TopicResearcher.Int(e, "i");
+        return TitleSimilarity.BestMatch(v.GetString(), open.Select(i => (i, topics[i].Lead.Title)).OrderByDescending(x => x.i == number));
     }
 
     private sealed record CardText(string Title, string WhatHappened, string WhyItMatters, string Angle);
@@ -293,7 +304,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) continue;
                 foreach (var e in doc.RootElement.EnumerateArray())
                 {
-                    if (e.ValueKind != JsonValueKind.Object || TopicResearcher.Int(e, "i") is not { } i || !missing.Contains(i)) continue;
+                    if (e.ValueKind != JsonValueKind.Object || StoryOf(e, cards, missing) is not { } i) continue;
                     string S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
                     var text = new CardText(S("title"), S("whatHappened"), S("whyItMatters"), S("angle"));
                     if (text.Title.Length > 0 && text.WhatHappened.Length > 0 && text.WhyItMatters.Length > 0 && text.Angle.Length > 0) written[i] = text;
@@ -319,15 +330,15 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         {
             var facts = c.Research?.Sheet.Verified.ToList() ?? [];
             return facts.Count > 0
-                ? $"- {c.Lead.Title}\n" + string.Join("\n", facts.Select(f => $"- {f.Text}{(f.SelfReported ? $" (reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured)" : "")}"))
+                ? string.Join("\n", facts.Select(f => $"- {f.Text}{(f.SelfReported ? $" (reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured)" : "")}"))
                 : string.Join("\n", c.Items.OrderByDescending(x => x.MaxSourceWeight).Take(4).Select(x => $"- {x.Title} ({string.Join(", ", x.SourceNames)}): {Trim(x.Summary, 300)}"));
         }
         return $"You prepare topic cards for a content creator. Audience: {audience}. Voice: {voice}.{banned}\n" +
             "For each topic write: \"title\" (at most 70 characters, plain and specific), \"whatHappened\" (exactly 2 short sentences, " +
             "facts only from the reports given; say who reports a figure that nobody independent measured), \"whyItMatters\" (1 sentence for this audience), " +
             "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. Do not add facts that are not in the reports.\n" +
-            $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
-            "All five keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}:\n{Block(cards[i])}"));
+            $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"story\": its headline copied exactly from the Topic line, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
+            "All six keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}: {cards[i].Lead.Title}\n{Block(cards[i])}"));
     }
 
     /// <summary>

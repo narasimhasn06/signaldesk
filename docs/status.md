@@ -31,7 +31,14 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
-### 25 Dec 2026 — Trust score and self-checking built (not deployed yet)
+### 25 Dec 2026 — First live run of the trust score, two fixes
+
+- First real run: 61 topics, 1 card (trust 85), 1 under "Needs a look" (75).
+- Card text could land on the wrong story when Gemini left a topic out and renumbered the rest (seen in the 06:30 cards). Answers are now matched by the headline they repeat, never by number alone.
+- A fact that says more than its quote is replaced by the source's own words; conditions need a quote too; "own figure" is only for measured results.
+- 249/249 tests.
+
+### 25 Dec 2026 — Trust score and self-checking live (`632610a`)
 
 - Echo opens the source pages in full (respects robots.txt, public addresses only) and keeps only facts whose quote is in the page word for word.
 - Trust score 0-100: original source 35, confirmed elsewhere 25, facts match 25, outlet record 10, no contradictions 5. It says how well a story is backed up, not the chance that it is true. An official page alone reaches 75 at most, so a card needs an independent report too.

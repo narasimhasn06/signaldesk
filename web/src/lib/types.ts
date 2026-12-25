@@ -106,7 +106,7 @@ export type ScorePart = { factor: string; points: number; max: number; reason: s
 
 /** Day 11: what Echo proved from the source pages, word for word. */
 export type TopicFacts = {
-  facts: { text: string; quote: string; site: string; url: string; ownFigure: boolean }[]
+  facts: { text: string; quote: string; site: string; url: string; ownFigure: boolean; saidBy: string }[]
   unproven: number
   limits: string[]
   conflicts: string[]
