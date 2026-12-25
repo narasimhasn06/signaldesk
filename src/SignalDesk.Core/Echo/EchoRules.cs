@@ -5,10 +5,10 @@ using SignalDesk.Core.Domain;
 namespace SignalDesk.Core.Echo;
 
 /// <summary>What Echo got done in one day.</summary>
-public sealed record DayWork(int Stories, int Shortlisted, int Picked, int Drafted, int Shorts, IReadOnlyList<string> Published, IReadOnlyList<string> Failed)
+public sealed record DayWork(int Stories, int Shortlisted, int Picked, int Drafted, int Shorts, IReadOnlyList<string> Published, IReadOnlyList<string> Failed, int Uploaded = 0)
 {
     public static readonly DayWork None = new(0, 0, 0, 0, 0, [], []);
-    public bool Any => Stories + Shortlisted + Picked + Drafted + Shorts + Published.Count + Failed.Count > 0;
+    public bool Any => Stories + Shortlisted + Picked + Drafted + Shorts + Published.Count + Failed.Count + Uploaded > 0;
 }
 
 /// <summary>Something only the owner can do. Link is a path in the web app.</summary>
@@ -31,6 +31,7 @@ public static class StandupRules
         if (d.Drafted > 0) parts.Add($"drafted {d.Drafted}");
         if (d.Shorts > 0) parts.Add($"made {d.Shorts} Short{(d.Shorts == 1 ? "" : "s")}");
         if (d.Published.Count > 0) parts.Add($"published {d.Published.Count} ({string.Join(", ", d.Published.GroupBy(c => c).Select(g => g.Count() > 1 ? $"{g.Key} ×{g.Count()}" : g.Key))})");
+        if (d.Uploaded > 0) parts.Add($"uploaded {d.Uploaded} Short{(d.Uploaded == 1 ? "" : "s")} to YouTube (not public yet)");
         if (d.Failed.Count > 0) parts.Add($"{d.Failed.Count} failed to publish ({string.Join(", ", d.Failed.Distinct())})");
         var text = string.Join(", ", parts);
         return parts.Count == 0 ? "Nothing to report." : char.ToUpperInvariant(text[0]) + text[1..] + ".";

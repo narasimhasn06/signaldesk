@@ -28,6 +28,10 @@ public sealed class FakeYouTube : HttpMessageHandler
     public ConcurrentQueue<Call> Calls { get; } = new();
     /// <summary>What videos.list reports as the privacy (switch it to "public" to play "made public in YouTube Studio").</summary>
     public string PrivacyNow { get; set; } = "private";
+    /// <summary>Day 12: the time YouTube Studio was told to make the video public, and its numbers.</summary>
+    public string? PublishAt { get; set; }
+    public string PublishedAt { get; set; } = "2026-12-20T10:00:00Z";
+    public int Views { get; set; } = 120;
     /// <summary>Videos "deleted in YouTube Studio": videos.list no longer finds them.</summary>
     public ConcurrentDictionary<string, bool> Deleted { get; } = new();
 
@@ -68,7 +72,7 @@ public sealed class FakeYouTube : HttpMessageHandler
                 return Json(HttpStatusCode.OK, "{}");
             case "/youtube/v3/channels":
                 return authorized
-                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{ChannelId}}}","snippet":{"title":"Narasimha Test Channel","customUrl":"@narasimha-test"}}]}""")
+                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{ChannelId}}}","snippet":{"title":"Narasimha Test Channel","customUrl":"@narasimha-test"},"statistics":{"subscriberCount":"41","hiddenSubscriberCount":false}}]}""")
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials","errors":[{"reason":"authError"}]}}""");
             case "/upload/youtube/v3/videos":
                 if (!authorized) return Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
@@ -91,7 +95,7 @@ public sealed class FakeYouTube : HttpMessageHandler
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
             case "/youtube/v3/videos":
                 return uri.Query.Contains(VideoId, StringComparison.Ordinal) && !Deleted.ContainsKey(VideoId)
-                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","status":{"uploadStatus":"processed","privacyStatus":"{{{PrivacyNow}}}"}}]}""")
+                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","status":{"uploadStatus":"processed","privacyStatus":"{{{PrivacyNow}}}"{{{(PublishAt is null ? "" : $",\"publishAt\":\"{PublishAt}\"")}}}},"snippet":{"publishedAt":"{{{PublishedAt}}}"},"statistics":{"viewCount":"{{{Views}}}","likeCount":"6"}}]}""")
                     : Json(HttpStatusCode.OK, """{"items":[]}""");
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);

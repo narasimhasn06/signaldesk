@@ -18,6 +18,9 @@ public sealed record InstagramReel(string VideoUrl, string Caption, string? Cove
 /// <summary>Meta refused the token (code 190: expired, revoked, or the system user lost the account).</summary>
 public sealed class InstagramAuthException(string message) : HttpRequestException(message);
 
+/// <summary>Day 12: the token works, but it wasn't given the permission this call needs.</summary>
+public sealed class InstagramPermissionException(string message) : HttpRequestException(message, null, HttpStatusCode.Forbidden);
+
 /// <summary>
 /// Day 10: the Instagram Graph API calls Echo makes, on graph.facebook.com with the system-user token of the "API setup
 /// with Unified login" app: the account, the 24-hour publishing limit, a REELS container (video_url, caption, cover_url,
@@ -98,6 +101,37 @@ public sealed class InstagramClient(IHttpClientFactory http, IOptions<InstagramO
             ?? (Str(doc.RootElement, "shortcode") is { Length: > 0 } code ? $"https://www.instagram.com/reel/{code}/" : null);
     }
 
+    /// <summary>Day 12: likes and comments; these need no extra permission. A hidden like count comes back as null.</summary>
+    public async Task<(long? Likes, long? Comments)> CountsAsync(string token, string mediaId, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, Url(mediaId, "like_count,comments_count"), token, null, ct);
+        return (Long(doc.RootElement, "like_count"), Long(doc.RootElement, "comments_count"));
+    }
+
+    /// <summary>
+    /// Day 12: views, reach, shares and saves. The token needs instagram_manage_insights; without it Meta refuses with code 10 or 200.
+    /// The numbers can be up to 48 hours behind; one that isn't there yet is left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, long>> InsightsAsync(string token, string mediaId, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, $"{Url($"{mediaId}/insights")}?metric=views,reach,shares,saved", token, null, ct);
+        var result = new Dictionary<string, long>();
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return result;
+        foreach (var m in data.EnumerateArray())
+            if (Str(m, "name") is { } name && m.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array && values.GetArrayLength() > 0
+                && Long(values[0], "value") is { } n) result[name] = n;
+        return result;
+    }
+
+    public async Task<long?> FollowersAsync(string token, string igUserId, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, Url(igUserId, "followers_count"), token, null, ct);
+        return Long(doc.RootElement, "followers_count");
+    }
+
+    private static long? Long(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
+
     private async Task<JsonDocument> SendAsync(HttpMethod method, string url, string token, Dictionary<string, string>? form, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(method, url);
@@ -114,6 +148,8 @@ public sealed class InstagramClient(IHttpClientFactory http, IOptions<InstagramO
         doc?.Dispose();
         if (code == 190 || res.StatusCode == HttpStatusCode.Unauthorized)
             throw new InstagramAuthException($"Instagram refused the access token ({message}). Make a new system-user token in Meta Business settings, put it in .env, then reconnect Instagram.");
+        // 10 and 200-299: the token lacks a permission for this call.
+        if (code is 10 or (>= 200 and < 300)) throw new InstagramPermissionException($"Instagram said: {message}");
         throw new HttpRequestException($"Instagram said: {message}", null, res.StatusCode);
     }
 

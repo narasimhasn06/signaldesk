@@ -34,7 +34,7 @@ public static class ActivityText
             ActivityActions.ScheduleCancelled => $"Cancelled the {Channel()} schedule",
             ActivityActions.PackPublished => "Published on LinkedIn",
             ActivityActions.PackPublishFailed => "LinkedIn refused the post",
-            ActivityActions.PackYouTubeUploaded => "Uploaded the Short to YouTube",
+            ActivityActions.PackYouTubeUploaded => S("extras").Length > 0 ? "Set the Short's thumbnail and playlist on YouTube" : S("byHand").Length > 0 ? "Recorded the Short's YouTube link" : "Uploaded the Short to YouTube",
             ActivityActions.PackYouTubeFailed => "The YouTube upload failed",
             ActivityActions.PackInstagramPublished => "Published the Reel on Instagram",
             ActivityActions.PackInstagramFailed => "The Instagram Reel failed",
@@ -48,6 +48,11 @@ public static class ActivityText
             ActivityActions.EchoStandupSent => "Sent the daily stand-up",
             ActivityActions.EchoReportSent => "Sent the weekly report",
             ActivityActions.EchoAutoPost => "Planned a LinkedIn post without asking (permission L3)",
+            ActivityActions.PackYouTubeDressed => "Set the Short's thumbnail and playlist on YouTube",
+            ActivityActions.MetricsRead => $"Read the numbers of {N("posts")} post{(N("posts") == 1 ? "" : "s")}",
+            ActivityActions.MetricsLogged => "Logged a post's numbers",
+            ActivityActions.WeightsReviewed => S("changed") == "True" || S("changed") == "true" ? "Adjusted the topic scoring to what did well" : "Reviewed the topic scoring, nothing changed",
+            ActivityActions.WeightsReset => "Put the topic scoring back to your own weights",
             _ => null,
         };
     }

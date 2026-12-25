@@ -162,12 +162,23 @@ public sealed class Publication
     public string? Privacy { get; set; }
     /// <summary>Day 9 (YouTube): when YouTube makes a scheduled video public.</summary>
     public DateTime? ScheduledAt { get; set; }
+    /// <summary>Day 12 (YouTube): when the video went public; null while it is private or unlisted.</summary>
+    public DateTime? PublicAt { get; set; }
     /// <summary>Day 9 (YouTube): when the video's status was last read back from YouTube.</summary>
     public DateTime? CheckedAt { get; set; }
     /// <summary>Day 9 (YouTube): the Short's thumbnail was sent to YouTube.</summary>
     public bool ThumbnailSet { get; set; }
     /// <summary>Day 9 (YouTube): the playlist the video was added to.</summary>
     public string? PlaylistId { get; set; }
+
+    /// <summary>Day 12: takes over what YouTube says about who can watch the video.</summary>
+    public void SeeOnYouTube(string? privacy, DateTime? publishAt, DateTime? publishedAt, DateTime now)
+    {
+        Privacy = privacy ?? Privacy;
+        if (publishAt is not null) ScheduledAt = publishAt;
+        if (Privacy != "public") PublicAt = null;
+        else PublicAt ??= publishedAt ?? now;
+    }
 }
 
 /// <summary>How a workspace's posts are written and published.</summary>

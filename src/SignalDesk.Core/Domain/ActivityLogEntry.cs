@@ -66,4 +66,9 @@ public static class ActivityActions
     public const string EchoReportSent = "echo.report_sent";
     public const string EchoAutoPost = "echo.auto_post";
     public const string EchoAutoPostSkipped = "echo.auto_post_skipped";
+    public const string PackYouTubeDressed = "pack.youtube_dressed";
+    public const string MetricsRead = "metrics.read";
+    public const string MetricsLogged = "metrics.logged";
+    public const string WeightsReviewed = "weights.reviewed";
+    public const string WeightsReset = "weights.reset";
 }

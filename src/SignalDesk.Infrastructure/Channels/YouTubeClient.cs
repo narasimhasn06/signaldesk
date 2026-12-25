@@ -16,7 +16,10 @@ public sealed record YouTubeChannel(string Id, string Title, string? Handle);
 
 public sealed record YouTubePlaylist(string Id, string Title, int Videos, string? Privacy);
 
-public sealed record YouTubeVideoStatus(bool Found, string? Privacy, string? UploadStatus, DateTime? PublishAt, string? Problem);
+public sealed record YouTubeVideoStatus(bool Found, string? Privacy, string? UploadStatus, DateTime? PublishAt, string? Problem, DateTime? PublishedAt = null);
+
+/// <summary>Day 12: a video's status and public numbers. A number the owner hides (likes) or switched off (comments) is null.</summary>
+public sealed record YouTubeVideoNumbers(string Id, string? Privacy, DateTime? PublishAt, DateTime? PublishedAt, long? Views, long? Likes, long? Comments);
 
 /// <summary>Google refused the stored sign-in (revoked, expired after 7 days in Testing, or the password changed).</summary>
 public sealed class YouTubeAuthException(string message) : HttpRequestException(message);
@@ -142,16 +145,53 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
     /// <summary>The video's privacy and processing state as YouTube has it now (1 quota unit).</summary>
     public async Task<YouTubeVideoStatus> GetVideoStatusAsync(string accessToken, string videoId, CancellationToken ct)
     {
-        using var req = Api(HttpMethod.Get, $"/youtube/v3/videos?part=status&id={Uri.EscapeDataString(videoId)}", accessToken);
+        using var req = Api(HttpMethod.Get, $"/youtube/v3/videos?part=status,snippet&id={Uri.EscapeDataString(videoId)}", accessToken);
         using var doc = await SendAsync(req, "video status", ct);
         if (!doc.RootElement.TryGetProperty("items", out var items) || items.GetArrayLength() == 0)
             return new YouTubeVideoStatus(false, null, null, null, "YouTube has no video with this id any more (deleted?).");
         var st = items[0].GetProperty("status");
-        DateTime? at = Str(st, "publishAt") is { } s && DateTime.TryParse(s, CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : null;
         var problem = Str(st, "rejectionReason") ?? Str(st, "failureReason");
-        return new YouTubeVideoStatus(true, Str(st, "privacyStatus"), Str(st, "uploadStatus"), at, problem);
+        return new YouTubeVideoStatus(true, Str(st, "privacyStatus"), Str(st, "uploadStatus"), Time(st, "publishAt"), problem,
+            items[0].TryGetProperty("snippet", out var sn) ? Time(sn, "publishedAt") : null);
     }
+
+    /// <summary>Day 12: status and statistics of up to 50 videos in one call (1 quota unit). Deleted videos are left out.</summary>
+    public async Task<List<YouTubeVideoNumbers>> GetNumbersAsync(string accessToken, IReadOnlyCollection<string> videoIds, CancellationToken ct)
+    {
+        var list = new List<YouTubeVideoNumbers>();
+        foreach (var ids in videoIds.Chunk(50))
+        {
+            using var req = Api(HttpMethod.Get, $"/youtube/v3/videos?part=status,snippet,statistics&maxResults=50&id={Uri.EscapeDataString(string.Join(",", ids))}", accessToken);
+            using var doc = await SendAsync(req, "video numbers", ct);
+            if (!doc.RootElement.TryGetProperty("items", out var items)) continue;
+            foreach (var v in items.EnumerateArray())
+            {
+                var st = v.TryGetProperty("status", out var s) ? s : default;
+                var sn = v.TryGetProperty("snippet", out var n) ? n : default;
+                var stats = v.TryGetProperty("statistics", out var x) ? x : default;
+                list.Add(new(Str(v, "id") ?? "", Str(st, "privacyStatus"), Time(st, "publishAt"), Time(sn, "publishedAt"),
+                    Number(stats, "viewCount"), Number(stats, "likeCount"), Number(stats, "commentCount")));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Day 12: the signed-in channel's subscribers (YouTube rounds large counts), or null when they are hidden.</summary>
+    public async Task<long?> SubscribersAsync(string accessToken, CancellationToken ct)
+    {
+        using var req = Api(HttpMethod.Get, "/youtube/v3/channels?part=statistics&mine=true", accessToken);
+        using var doc = await SendAsync(req, "subscribers", ct);
+        return doc.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 && items[0].TryGetProperty("statistics", out var s)
+            && !(s.TryGetProperty("hiddenSubscriberCount", out var h) && h.ValueKind == JsonValueKind.True) ? Number(s, "subscriberCount") : null;
+    }
+
+    private static DateTime? Time(JsonElement e, string name) => Str(e, name) is { } s && DateTime.TryParse(s, CultureInfo.InvariantCulture,
+        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+
+    /// <summary>YouTube sends its counts as text.</summary>
+    private static long? Number(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+        && long.TryParse(v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>Sets the video's custom thumbnail (JPEG or PNG, at most 2 MB; the channel must be allowed custom thumbnails).</summary>
     public async Task SetThumbnailAsync(string accessToken, string videoId, byte[] image, string contentType, CancellationToken ct)

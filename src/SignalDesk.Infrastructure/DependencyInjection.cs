@@ -9,6 +9,7 @@ using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Media;
+using SignalDesk.Infrastructure.Metrics;
 using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
@@ -51,6 +52,10 @@ public static class DependencyInjection
         services.AddSingleton<WorkLog>();
         services.AddScoped<EchoDesk>();
         services.AddScoped<EchoReporter>();
+        // Day 12: metrics and learning.
+        services.AddScoped<MetricsReader>();
+        services.AddScoped<MetricsDesk>();
+        services.AddScoped<WeightCoach>();
         services.AddScoped<AutoPoster>();
         services.AddSignalDeskIntegrations(config);
         services.AddSignalDeskRadar(config);

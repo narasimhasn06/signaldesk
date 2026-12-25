@@ -6,7 +6,7 @@ import { AuthProvider } from './lib/auth'
 import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
 import TodayPage from './pages/TodayPage'
-import ComingSoonPage from './pages/ComingSoonPage'
+import MetricsPage from './pages/MetricsPage'
 import SettingsPage from './pages/SettingsPage'
 import NewsPage from './pages/NewsPage'
 import TopicsPage from './pages/TopicsPage'
@@ -30,7 +30,7 @@ const router = createBrowserRouter([
       { path: '/studio', element: <StudioPage /> },
       { path: '/calendar', element: <CalendarPage /> },
       { path: '/echo', element: <EchoPage /> },
-      { path: '/metrics', element: <ComingSoonPage title="Metrics" day={12} /> },
+      { path: '/metrics', element: <MetricsPage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },

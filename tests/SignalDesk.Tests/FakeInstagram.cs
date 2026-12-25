@@ -25,6 +25,8 @@ public sealed class FakeInstagram : HttpMessageHandler
     public int QuotaUsed { get; set; }
     /// <summary>Plays a suspended account: the token works, but the account is gone (what happened on 25 Dec 2026).</summary>
     public bool AccountGone { get; set; }
+    /// <summary>Day 12: whether the token has instagram_manage_insights.</summary>
+    public bool Insights { get; set; } = true;
     private readonly ConcurrentDictionary<string, int> reads = new();
     private readonly ConcurrentDictionary<string, bool> failing = new();
     private int containers;
@@ -50,7 +52,7 @@ public sealed class FakeInstagram : HttpMessageHandler
         if (AccountGone && path.StartsWith($"/v25.0/{UserId}", StringComparison.Ordinal))
             return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Unsupported get request. Object does not exist","code":100,"error_subcode":33}}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{UserId}")
-            return Json(HttpStatusCode.OK, $$"""{"id":"{{UserId}}","username":"{{Username}}","name":"Narasimha Test","media_count":2}""");
+            return Json(HttpStatusCode.OK, $$"""{"id":"{{UserId}}","username":"{{Username}}","name":"Narasimha Test","media_count":2,"followers_count":19}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{UserId}/content_publishing_limit")
             return Json(HttpStatusCode.OK, $$$"""{"data":[{"quota_usage":{{{QuotaUsed}}},"config":{"quota_total":100,"quota_duration":86400}}]}""");
         if (request.Method == HttpMethod.Post && path == $"/v25.0/{UserId}/media")
@@ -72,7 +74,11 @@ public sealed class FakeInstagram : HttpMessageHandler
         if (request.Method == HttpMethod.Post && path == $"/v25.0/{UserId}/media_publish")
             return Json(HttpStatusCode.OK, $$"""{"id":"{{MediaId}}"}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{MediaId}")
-            return Json(HttpStatusCode.OK, $$"""{"permalink":"{{Permalink}}","shortcode":"FAKEreel01","id":"{{MediaId}}"}""");
+            return Json(HttpStatusCode.OK, $$"""{"permalink":"{{Permalink}}","shortcode":"FAKEreel01","id":"{{MediaId}}","like_count":9,"comments_count":1}""");
+        if (request.Method == HttpMethod.Get && path == $"/v25.0/{MediaId}/insights")
+            return Insights
+                ? Json(HttpStatusCode.OK, """{"data":[{"name":"views","period":"lifetime","values":[{"value":300}]},{"name":"reach","period":"lifetime","values":[{"value":250}]},{"name":"shares","period":"lifetime","values":[]},{"name":"saved","period":"lifetime","values":[{"value":4}]}]}""")
+                : Json(HttpStatusCode.BadRequest, """{"error":{"message":"(#10) Application does not have permission for this action","type":"OAuthException","code":10}}""");
         return Json(HttpStatusCode.NotFound, """{"error":{"message":"Unsupported get request.","code":100}}""");
     }
 

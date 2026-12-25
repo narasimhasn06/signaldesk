@@ -16,8 +16,8 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 8 | Studio: review, edit, regenerate — **Gate 2** | ✅ Validated 22 Dec 2026 (CI #24, `1c8de01`) |
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
-| 11 | Employee layer (Echo) | 🟡 Built 25 Dec 2026, to be validated |
-| 12 | Metrics loop, hardening, launch pack | ⚪ |
+| 11 | Employee layer (Echo) | ✅ Validated 25 Dec 2026 — Echo page, stand-up on Telegram and test report by email live; pause tested in code only |
+| 12 | Metrics loop, hardening, launch pack | 🟡 Part A built 25 Dec 2026, to be validated |
 
 ## Open items carried between days
 
@@ -30,6 +30,12 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
+
+### 25 Dec 2026 — Day 12 Part A built
+
+- Metrics page, daily reading of YouTube and Instagram, LinkedIn's numbers typed in, weekly scoring review with limits. Guide: `day-guides/day-12.md`.
+- Fixed from the Day 11 check: a private Short no longer counts as published, "Apply thumbnail and playlist" is no longer logged as an upload, and Shorts scheduled in YouTube Studio appear under Next.
+- Migration `20261226060000_Day12Metrics` adds four tables, `publications.public_at` and two columns on `topic_settings`; tested on a database with rows. 290/290 tests. The channels were simulated.
 
 ### 25 Dec 2026 — Day 11 built
 

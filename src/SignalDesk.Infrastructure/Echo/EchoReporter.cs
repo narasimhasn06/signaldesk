@@ -10,13 +10,14 @@ using SignalDesk.Core.Echo;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Email;
+using SignalDesk.Infrastructure.Metrics;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Telegram;
 
 namespace SignalDesk.Infrastructure.Echo;
 
 /// <summary>Day 11: sends the daily stand-up (Telegram) and the weekly report (email), each once per period even across restarts.</summary>
-public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, TelegramClient telegram, IEmailSender email, IActivityLogger activity,
+public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsDesk metrics, TelegramClient telegram, IEmailSender email, IActivityLogger activity,
     IOptions<ContentOptions> content, TimeProvider clock, ILogger<EchoReporter> log)
 {
     public const int MaxAttempts = 3;
@@ -117,11 +118,10 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, Telegram
         var (a, b) = LocalTime.Range(monday, 7, w.Timezone);
         var work = await desk.WorkAsync(w, monday, 7, ct);
         var sheet = await desk.TimesheetAsync(w, monday, ct);
-        var rows = await (from p in db.Publications.AsNoTracking()
+        var rows = await (from p in desk.Live(w.Id, a, b)
                           join k in db.ContentPacks.AsNoTracking() on p.PackId equals k.Id
                           join t in db.Topics.AsNoTracking() on k.TopicId equals t.Id
-                          where p.WorkspaceId == w.Id && p.Succeeded && p.CreatedAt >= a && p.CreatedAt < b
-                          orderby p.CreatedAt
+                          orderby p.PublicAt ?? p.CreatedAt
                           select new { p.PackId, p.Channel, p.Url, t.Title }).ToListAsync(ct);
         var posts = rows.GroupBy(r => r.PackId).Select(g => new Post(g.First().Title, g.DistinctBy(x => x.Channel).Select(x => (EchoDesk.Channel(x.Channel), (string?)x.Url)).ToList())).ToList();
         // Well-backed stories nobody picked: the best start for next week's ideas.
@@ -147,6 +147,19 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, Telegram
         if (posts.Count == 0) s.Append("<p style=\"margin:0\">Nothing went out this week.</p>");
         foreach (var p in posts)
             s.Append($"<p style=\"margin:0 0 10px\"><strong>{E(p.Title)}</strong><br>").Append(string.Join(" · ", p.Links.Select(l => Safe(l.Url) is { Length: > 0 } u ? $"<a style=\"color:#0f766e\" href=\"{u}\">{E(l.Channel)}</a>" : E(l.Channel)))).Append("</p>");
+        // Day 12: how the week's posts are doing, and what Echo changed because of it.
+        var numbers = await metrics.PostsAsync(w, a, b, ct);
+        var measured = numbers.Where(n => n.Views is not null).OrderByDescending(n => n.Views).ToList();
+        if (measured.Count > 0)
+        {
+            var top = measured[0];
+            s.Append(H("How it did")).Append($"<p style=\"margin:0 0 8px\">{Count(measured.Sum(n => n.Views!.Value))} views so far on {measured.Count} of {numbers.Count} post{(numbers.Count == 1 ? "" : "s")}")
+                .Append(measured.Count > 1 ? $". Most seen: <strong>{E(top.Title)}</strong> on {E(top.Channel)}, {Count(top.Views!.Value)} views.</p>" : ".</p>");
+        }
+        if (numbers.Any(n => n.Channel == "LinkedIn" && n.Views is null))
+            s.Append($"<p style=\"margin:0 0 8px;color:#5b6560\">LinkedIn's numbers aren't in yet: <a style=\"color:#0f766e\" href=\"{E(Web)}/metrics\">type them in on the Metrics page</a>.</p>");
+        var review = await db.WeightReviews.AsNoTracking().Where(r => r.WorkspaceId == w.Id && r.At >= b).OrderBy(r => r.At).FirstOrDefaultAsync(ct);
+        if (review is not null && !review.Before.SequenceEqual(review.After)) s.Append($"<p style=\"margin:0 0 8px\">Topic scoring adjusted: {E(review.Reason)}</p>");
         if (sheet.Totals.Count > 0)
         {
             s.Append(H("Where the time and money went")).Append("<table style=\"width:100%;border-collapse:collapse;font-size:14px\">");
@@ -161,9 +174,11 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, Telegram
                 s.Append($"<p style=\"margin:0 0 8px\">{(i.Links.Count > 0 && Safe(i.Links[0]) is { Length: > 0 } u ? $"<a style=\"color:#0f766e\" href=\"{u}\">{E(i.Title)}</a>" : E(i.Title))} <span style=\"color:#5b6560\">(trust {i.Trust})</span></p>");
         }
         s.Append($"<p style=\"margin:28px 0 0\"><a style=\"background:#0f766e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none\" href=\"{E(Web)}/echo\">Open Echo's page</a></p>");
-        s.Append("<p style=\"margin:20px 0 0;color:#5b6560;font-size:12px\">Costs are estimates from the providers' list prices. Views and likes join this report once metrics are connected. Turn the report off on Echo's page.</p></div></body></html>");
+        s.Append("<p style=\"margin:20px 0 0;color:#5b6560;font-size:12px\">Costs are estimates from the providers' list prices. Turn the report off on Echo's page.</p></div></body></html>");
         return (subject, s.ToString());
     }
+
+    private static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
     public static string Hours(double minutes) => minutes < 1 ? "less than 1 min" : minutes < 90 ? $"{Math.Round(minutes)} min" : $"{(minutes / 60).ToString("0.#", CultureInfo.InvariantCulture)} h";
 

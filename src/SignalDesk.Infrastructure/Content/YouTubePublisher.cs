@@ -129,7 +129,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
             publication.Succeeded = true;
             publication.ExternalId = id;
             publication.Url = YouTubeRules.ShortUrl(id);
-            publication.Privacy = gotPrivacy ?? meta.Privacy;
+            publication.SeeOnYouTube(gotPrivacy ?? meta.Privacy, null, null, Now);
             publication.CheckedAt = Now;
             conn.LastUsedAt = Now;
             extras = await ExtrasAsync(publication, pack, short_.Id, token, conn.Scopes, false, ct);
@@ -238,7 +238,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
                 .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
             var notes = await ExtrasAsync(pub, pack, latest ?? pack.VideoCompositionId ?? pub.CompositionId, token, conn.Scopes, true, ct);
             await db.SaveChangesAsync(ct);
-            await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackYouTubeUploaded,
+            await activity.LogAsync(pack.WorkspaceId, actor, ActivityActions.PackYouTubeDressed,
                 new { packId = pack.Id, pub.Url, extras = notes }, requestId, ct);
             return new(true, string.Join(" ", notes.Where(n => n.Length > 0).DefaultIfEmpty("Nothing to do.")), pack);
         }
@@ -265,7 +265,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         db.Publications.Add(new Publication
         {
             WorkspaceId = pack.WorkspaceId, PackId = pack.Id, DraftId = draft?.Id ?? Guid.Empty, Channel = ContentChannel.YouTube, Succeeded = true,
-            ExternalId = id, Url = YouTubeRules.ShortUrl(id), Privacy = "public", CreatedAt = Now, CreatedBy = actor,
+            ExternalId = id, Url = YouTubeRules.ShortUrl(id), Privacy = "public", PublicAt = Now, CreatedAt = Now, CreatedBy = actor,
         });
         pack.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
@@ -296,8 +296,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
                     new { packId = pack.Id, row.Url, deletedOnYouTube = true }, null, ct);
                 return new(true, "That video is no longer on YouTube (deleted), so this pack can upload the Short again.", pack);
             }
-            row.Privacy = status.Privacy ?? row.Privacy;
-            if (status.PublishAt is not null) row.ScheduledAt = status.PublishAt;
+            row.SeeOnYouTube(status.Privacy, status.PublishAt, status.PublishedAt, Now);
             await db.SaveChangesAsync(ct);
             var extra = status.Problem is { Length: > 0 } p ? $" YouTube says: {p}." : "";
             return new(true, $"YouTube says: {row.Privacy}{(status.UploadStatus is { } u ? $", {u}" : "")}.{extra}", pack);

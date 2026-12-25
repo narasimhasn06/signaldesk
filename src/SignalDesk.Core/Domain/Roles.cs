@@ -21,6 +21,8 @@ public static class RoleRules
     public static bool CanRender(Role role) => role is Role.Owner;
     /// <summary>Day 11: pause or resume Echo, its permission level and its reports.</summary>
     public static bool CanManageEcho(Role role) => role is Role.Owner;
+    /// <summary>Day 12: read the numbers now, type LinkedIn's in, and the learning switch.</summary>
+    public static bool CanManageMetrics(Role role) => role is Role.Owner;
     /// <summary>Voice, presenter clips and pronunciations: owner and editors.</summary>
     public static bool CanEditPresenter(Role role) => role is Role.Owner or Role.Editor;
 }

@@ -73,12 +73,20 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         var drafted = await db.ContentPacks.CountAsync(p => p.WorkspaceId == w.Id && p.CreatedAt >= a && p.CreatedAt < b && p.Status != PackStatus.Failed && p.Status != PackStatus.Writing, ct);
         var shorts = await db.Compositions.Where(c => c.WorkspaceId == w.Id && c.Status == RenderStatus.Ready && c.FinishedAt >= a && c.FinishedAt < b).Select(c => c.PackId).Distinct().CountAsync(ct);
         var posts = await db.Publications.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.CreatedAt >= a && p.CreatedAt < b)
-            .OrderBy(p => p.CreatedAt).Select(p => new { p.PackId, p.Channel, p.Succeeded }).ToListAsync(ct);
-        var done = posts.Where(p => p.Succeeded).ToList();
-        var failed = posts.Where(p => !p.Succeeded && !done.Any(d => d.PackId == p.PackId && d.Channel == p.Channel)).DistinctBy(p => (p.PackId, p.Channel));
+            .OrderBy(p => p.CreatedAt).Select(p => new { p.PackId, p.Channel, p.Succeeded, p.PublicAt }).ToListAsync(ct);
+        var done = await Live(w.Id, a, b).OrderBy(p => p.PublicAt ?? p.CreatedAt).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
+        var uploaded = posts.Where(p => p.Succeeded && p.Channel == ContentChannel.YouTube && p.PublicAt is null).Select(p => p.PackId).Distinct().Count();
+        var failed = posts.Where(p => !p.Succeeded && !posts.Any(d => d.Succeeded && d.PackId == p.PackId && d.Channel == p.Channel)).DistinctBy(p => (p.PackId, p.Channel));
         return new DayWork(shifts.Sum(s => s.ItemsNew), shortlisted, picked, drafted, shorts,
-            done.DistinctBy(p => (p.PackId, p.Channel)).Select(p => Channel(p.Channel)).ToList(), failed.Select(p => Channel(p.Channel)).ToList());
+            done.DistinctBy(p => (p.PackId, p.Channel)).Select(p => Channel(p.Channel)).ToList(), failed.Select(p => Channel(p.Channel)).ToList(), uploaded);
     }
+
+    /// <summary>
+    /// Day 12: posts people could see from a moment in this period. A Short counts when YouTube shows it to everyone, not when it was
+    /// uploaded; YouTube is asked every half hour until then.
+    /// </summary>
+    public IQueryable<Publication> Live(Guid workspaceId, DateTime from, DateTime to) => db.Publications.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.Succeeded
+        && (p.Channel == ContentChannel.YouTube ? p.PublicAt >= from && p.PublicAt < to : p.CreatedAt >= from && p.CreatedAt < to));
 
     /// <summary>What only the owner can move forward, newest first; nothing older than two weeks.</summary>
     public async Task<List<WaitingItem>> WaitingAsync(Workspace w, CancellationToken ct)
@@ -98,7 +106,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         var ids = packs.Select(p => p.Id).ToList();
         var shorts = (await db.Compositions.AsNoTracking().Where(c => ids.Contains(c.PackId) && c.Status == RenderStatus.Ready)
             .Select(c => new { c.Id, c.PackId, c.FinishedAt }).ToListAsync(ct)).GroupBy(c => c.PackId).ToDictionary(g => g.Key, g => g.MaxBy(c => c.FinishedAt)!.Id);
-        var pubs = await db.Publications.AsNoTracking().Where(p => ids.Contains(p.PackId)).Select(p => new { p.PackId, p.Channel, p.Succeeded }).ToListAsync(ct);
+        var pubs = await db.Publications.AsNoTracking().Where(p => ids.Contains(p.PackId)).Select(p => new { p.PackId, p.Channel, p.Succeeded, p.Privacy, p.ScheduledAt }).ToListAsync(ct);
         var planned = await db.ScheduledPosts.AsNoTracking().Where(s => ids.Contains(s.PackId) && (s.Status == ScheduleStatus.Scheduled || s.Status == ScheduleStatus.Publishing))
             .Select(s => new { s.PackId, s.Channel }).ToListAsync(ct);
         var connected = await db.ChannelConnections.AsNoTracking().Where(c => c.WorkspaceId == w.Id).ToListAsync(ct);
@@ -109,6 +117,9 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
             if (p.Status == PackStatus.AwaitingApproval) list.Add(new($"Approve the LinkedIn post: {p.Title}", link));
             if (p.Status == PackStatus.NeedsFixes) list.Add(new($"Check a line in the LinkedIn post: {p.Title}", link));
             if (p.Status == PackStatus.PublishFailed) list.Add(new($"LinkedIn refused the post: {p.Title}", link));
+            if (pubs.Any(x => x.PackId == p.Id && x.Channel == ContentChannel.YouTube && x.Succeeded && x.Privacy == "private" && !(x.ScheduledAt > now.AddHours(-1)))
+                && !pubs.Any(x => x.PackId == p.Id && x.Channel == ContentChannel.YouTube && x.Succeeded && x.Privacy != "private"))
+                list.Add(new($"Make the Short public on YouTube: {p.Title}", link));
             if (!shorts.TryGetValue(p.Id, out var latest)) continue;
             if (p.VideoApprovedAt is null || p.VideoCompositionId != latest)
             {
@@ -142,7 +153,14 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
                           where s.WorkspaceId == w.Id && s.Status == ScheduleStatus.Scheduled && s.DueAt <= until
                           orderby s.DueAt
                           select new { s.Channel, s.DueAt, t.Title }).ToListAsync(ct);
-        return rows.Select(r => new UpcomingPost(Channel(r.Channel), r.Title, LocalTime.ToLocal(r.DueAt, w.Timezone))).ToList();
+        var now = Now;
+        // Day 12: Shorts that YouTube itself makes public at a set time.
+        var videos = await (from v in db.Publications.AsNoTracking()
+                            join p in db.ContentPacks.AsNoTracking() on v.PackId equals p.Id
+                            join t in db.Topics.AsNoTracking() on p.TopicId equals t.Id
+                            where v.WorkspaceId == w.Id && v.Succeeded && v.Channel == ContentChannel.YouTube && v.PublicAt == null && v.ScheduledAt > now && v.ScheduledAt <= until
+                            select new { v.Channel, DueAt = v.ScheduledAt!.Value, t.Title }).ToListAsync(ct);
+        return rows.Concat(videos).Select(r => new UpcomingPost(Channel(r.Channel), r.Title, LocalTime.ToLocal(r.DueAt, w.Timezone))).ToList();
     }
 
     public async Task<Standup> StandupAsync(Workspace w, CancellationToken ct)
@@ -183,7 +201,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         lines = [.. lines.OrderByDescending(l => l.StartedAt)];
         var totals = lines.GroupBy(l => l.Task).Select(g => new TimesheetTotal(g.Key, g.Count(), Math.Round(g.Sum(l => l.Minutes), 1), g.Sum(l => l.Credits), g.Sum(l => l.Usd)))
             .OrderByDescending(t => t.Usd).ThenByDescending(t => t.Minutes).ToList();
-        var stories = await db.Publications.Where(p => p.WorkspaceId == w.Id && p.Succeeded && p.CreatedAt >= a && p.CreatedAt < b).Select(p => p.PackId).Distinct().CountAsync(ct);
+        var stories = await Live(w.Id, a, b).Select(p => p.PackId).Distinct().CountAsync(ct);
         var usd = lines.Sum(l => l.Usd);
         return new Timesheet(week, lines, totals, Math.Round(lines.Sum(l => l.Minutes), 1), lines.Sum(l => l.Credits), usd, stories, stories == 0 ? null : Math.Round(usd / stories, 3));
     }
@@ -193,7 +211,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
     public async Task<EchoKpis> KpisAsync(Workspace w, int days, CancellationToken ct)
     {
         var since = Now.AddDays(-days);
-        var posts = await db.Publications.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.Succeeded && p.CreatedAt >= since).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
+        var posts = await Live(w.Id, since, Now.AddDays(1)).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
         var packs = await db.ContentPacks.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.CreatedAt >= since && p.ApprovedAt != null)
             .Select(p => new { p.Id, From = p.SentAt ?? p.CreatedAt, To = p.ApprovedAt!.Value, p.ApprovedBy }).ToListAsync(ct);
         var ids = packs.Select(p => p.Id).ToList();
@@ -218,7 +236,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         {
             // The owner asked for these, but the work is Echo's.
             ActivityActions.ShiftRun or ActivityActions.TopicsBuilt or ActivityActions.PackBuilt or ActivityActions.PackRegenerated or ActivityActions.PackRewritten
-                or ActivityActions.PackPublished or ActivityActions.PackPublishFailed or ActivityActions.PackYouTubeUploaded or ActivityActions.PackYouTubeFailed
+                or ActivityActions.PackPublished or ActivityActions.PackPublishFailed or ActivityActions.PackYouTubeUploaded or ActivityActions.PackYouTubeDressed or ActivityActions.PackYouTubeFailed
                 or ActivityActions.PackInstagramPublished or ActivityActions.PackInstagramFailed or ActivityActions.RenderReady or ActivityActions.ComposeReady => "Echo",
             _ when names.TryGetValue(actor, out var n) => n,
             _ when actor.StartsWith("telegram:", StringComparison.Ordinal) => "Owner, on Telegram",

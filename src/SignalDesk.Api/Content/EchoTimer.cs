@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using SignalDesk.Infrastructure.Echo;
+using SignalDesk.Infrastructure.Metrics;
 using SignalDesk.Infrastructure.Radar;
 
 namespace SignalDesk.Api.Content;
@@ -18,6 +19,9 @@ public sealed class EchoTimer(IServiceScopeFactory scopes, IOptions<RadarOptions
             try
             {
                 using var scope = scopes.CreateScope();
+                // Day 12: the numbers first, so the reports carry today's.
+                await scope.ServiceProvider.GetRequiredService<MetricsReader>().RunDueAsync(stop);
+                await scope.ServiceProvider.GetRequiredService<WeightCoach>().RunDueAsync(stop);
                 var sent = await scope.ServiceProvider.GetRequiredService<EchoReporter>().RunDueAsync(stop);
                 if (sent > 0) log.LogInformation("Echo sent {Count} report(s)", sent);
             }

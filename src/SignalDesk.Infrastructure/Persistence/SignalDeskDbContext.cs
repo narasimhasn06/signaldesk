@@ -33,6 +33,10 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<EchoSettings> EchoSettings => Set<EchoSettings>();
     public DbSet<WorkEntry> WorkEntries => Set<WorkEntry>();
     public DbSet<EchoReport> EchoReports => Set<EchoReport>();
+    public DbSet<MetricReading> MetricReadings => Set<MetricReading>();
+    public DbSet<FollowerReading> FollowerReadings => Set<FollowerReading>();
+    public DbSet<MetricsState> MetricsStates => Set<MetricsState>();
+    public DbSet<WeightReview> WeightReviews => Set<WeightReview>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -199,6 +203,8 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.ToTable("topic_settings");
             e.HasKey(s => s.WorkspaceId);
             e.Property(s => s.FocusKeywords).HasColumnType("text[]");
+            e.Property(s => s.LearnWeights).HasDefaultValue(true).ValueGeneratedNever();
+            e.Property(s => s.OwnerWeights).HasColumnType("integer[]");
             e.HasOne<Workspace>().WithOne().HasForeignKey<TopicSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -391,6 +397,45 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(r => r.Kind).HasConversion<string>().HasMaxLength(10);
             e.Property(r => r.Error).HasMaxLength(300);
             e.HasIndex(r => new { r.WorkspaceId, r.Kind, r.Period }).IsUnique();
+            e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 12: metrics and learning.
+        b.Entity<MetricReading>(e =>
+        {
+            e.ToTable("metric_readings");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.By).HasMaxLength(64);
+            e.HasIndex(m => new { m.PublicationId, m.ReadAt });
+            e.HasIndex(m => new { m.WorkspaceId, m.ReadAt });
+            e.HasOne<Publication>().WithMany().HasForeignKey(m => m.PublicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<FollowerReading>(e =>
+        {
+            e.ToTable("follower_readings");
+            e.HasKey(f => f.Id);
+            e.Property(f => f.Channel).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(f => new { f.WorkspaceId, f.Channel, f.ReadAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(f => f.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<MetricsState>(e =>
+        {
+            e.ToTable("metrics_state");
+            e.HasKey(m => m.WorkspaceId);
+            e.Property(m => m.Notes).HasColumnType("text[]");
+            e.HasOne<Workspace>().WithOne().HasForeignKey<MetricsState>(m => m.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<WeightReview>(e =>
+        {
+            e.ToTable("weight_reviews");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Before).HasColumnType("integer[]");
+            e.Property(r => r.After).HasColumnType("integer[]");
+            e.Property(r => r.Reason).HasMaxLength(400);
+            e.HasIndex(r => new { r.WorkspaceId, r.At });
             e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 

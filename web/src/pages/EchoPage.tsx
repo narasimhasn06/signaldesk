@@ -133,7 +133,7 @@ function Kpis({ echo }: { echo: EchoProfile }) {
         <Stat label="Your time to approve" value={k.medianApprovalMinutes === null ? '–' : duration(k.medianApprovalMinutes)} hint="Typical wait after a draft is ready" />
         <Stat label="AI cost per story" value={k.usdPerStory === null ? '–' : usd(k.usdPerStory)} hint="All AI cost ÷ stories published" />
       </dl>
-      <p className="mt-2 text-label text-muted">Views, likes and followers follow on the Metrics page.</p>
+      <p className="mt-2 text-label text-muted">Views, likes and followers are on the <Link to="/metrics" className="text-brand hover:underline">Metrics page</Link>.</p>
     </Card>
   )
 }

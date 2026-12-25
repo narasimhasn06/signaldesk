@@ -106,5 +106,12 @@ public sealed class TopicSettings
     public bool SendToTelegram { get; set; }
     /// <summary>Words this audience cares about; a topic that mentions them fits better.</summary>
     public List<string> FocusKeywords { get; set; } = [];
+    /// <summary>Day 12: Echo may move the five weights a little each week, towards what did well.</summary>
+    public bool LearnWeights { get; set; } = true;
+    /// <summary>Day 12: the owner's own five weights, once Echo has moved them (recency, sources, depth, fit, novelty). Null = the weights are the owner's.</summary>
+    public List<int>? OwnerWeights { get; set; }
+
+    public int[] Weights() => [WeightRecency, WeightSources, WeightDepth, WeightFit, WeightNovelty];
+    public void SetWeights(IReadOnlyList<int> w) => (WeightRecency, WeightSources, WeightDepth, WeightFit, WeightNovelty) = (w[0], w[1], w[2], w[3], w[4]);
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -165,6 +165,7 @@ public static class TopicEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors, "Please fix the items below.");
 
             var s = await TopicBuilder.SettingsFor(db, access.Workspace.Id, clock.GetUtcNow().UtcDateTime, ct);
+            if (!s.Weights().SequenceEqual(weights)) s.OwnerWeights = null;   // Day 12: the owner's own choice is the new base
             s.WeightRecency = input.WeightRecency;
             s.WeightSources = input.WeightSources;
             s.WeightDepth = input.WeightDepth;

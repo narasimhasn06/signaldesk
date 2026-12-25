@@ -899,6 +899,40 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("echo_settings", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.FollowerReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("channel");
+
+                    b.Property<long>("Followers")
+                        .HasColumnType("bigint")
+                        .HasColumnName("followers");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_follower_readings");
+
+                    b.HasIndex("WorkspaceId", "Channel", "ReadAt")
+                        .HasDatabaseName("ix_follower_readings_workspace_id_channel_read_at");
+
+                    b.ToTable("follower_readings", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.MediaAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -974,6 +1008,88 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_media_assets_render_id");
 
                     b.ToTable("media_assets", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MetricReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("by");
+
+                    b.Property<long?>("Comments")
+                        .HasColumnType("bigint")
+                        .HasColumnName("comments");
+
+                    b.Property<long?>("Likes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("likes");
+
+                    b.Property<Guid>("PublicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("publication_id");
+
+                    b.Property<long?>("Reach")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reach");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<long?>("Saves")
+                        .HasColumnType("bigint")
+                        .HasColumnName("saves");
+
+                    b.Property<long?>("Shares")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shares");
+
+                    b.Property<long?>("Views")
+                        .HasColumnType("bigint")
+                        .HasColumnName("views");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_metric_readings");
+
+                    b.HasIndex("PublicationId", "ReadAt")
+                        .HasDatabaseName("ix_metric_readings_publication_id_read_at");
+
+                    b.HasIndex("WorkspaceId", "ReadAt")
+                        .HasDatabaseName("ix_metric_readings_workspace_id_read_at");
+
+                    b.ToTable("metric_readings", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MetricsState", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<DateTime>("LastReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_read_at");
+
+                    b.PrimitiveCollection<List<string>>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("notes");
+
+                    b.HasKey("WorkspaceId")
+                        .HasName("pk_metrics_state");
+
+                    b.ToTable("metrics_state", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
@@ -1138,6 +1254,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("privacy");
+
+                    b.Property<DateTime?>("PublicAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("public_at");
 
                     b.Property<DateTime?>("ScheduledAt")
                         .HasColumnType("timestamp with time zone")
@@ -1699,6 +1819,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("focus_keywords");
 
+                    b.Property<bool>("LearnWeights")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("learn_weights");
+
                     b.Property<int>("MinInterest")
                         .HasColumnType("integer")
                         .HasColumnName("min_interest");
@@ -1706,6 +1831,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Property<int>("MinTrust")
                         .HasColumnType("integer")
                         .HasColumnName("min_trust");
+
+                    b.PrimitiveCollection<List<int>>("OwnerWeights")
+                        .HasColumnType("integer[]")
+                        .HasColumnName("owner_weights");
 
                     b.Property<bool>("SendToTelegram")
                         .HasColumnType("boolean")
@@ -1758,6 +1887,50 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_topic_sources_news_item_id");
 
                     b.ToTable("topic_sources", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.WeightReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<int>>("After")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("after");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.PrimitiveCollection<List<int>>("Before")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("before");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Stories")
+                        .HasColumnType("integer")
+                        .HasColumnName("stories");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_weight_reviews");
+
+                    b.HasIndex("WorkspaceId", "At")
+                        .HasDatabaseName("ix_weight_reviews_workspace_id_at");
+
+                    b.ToTable("weight_reviews", (string)null);
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.WorkEntry", b =>
@@ -2011,6 +2184,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_echo_settings_workspaces_workspace_id");
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.FollowerReading", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_follower_readings_workspaces_workspace_id");
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.MediaAsset", b =>
                 {
                     b.HasOne("SignalDesk.Core.Domain.Render", null)
@@ -2019,6 +2202,26 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_media_assets_renders_render_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MetricReading", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Publication", null)
+                        .WithMany()
+                        .HasForeignKey("PublicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_metric_readings_publications_publication_id");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.MetricsState", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithOne()
+                        .HasForeignKey("SignalDesk.Core.Domain.MetricsState", "WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_metrics_state_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.NewsItem", b =>
@@ -2142,6 +2345,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_topic_sources_topics_topic_id");
 
                     b.Navigation("NewsItem");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.WeightReview", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_weight_reviews_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.WorkEntry", b =>

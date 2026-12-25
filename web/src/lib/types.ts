@@ -444,3 +444,26 @@ export type Timesheet = {
   publishedStories: number
   usdPerStory: number | null
 }
+
+// Day 12: metrics and learning
+
+export type PostNumbers = {
+  id: string; packId: string; title: string; channel: string; url: string | null; liveAt: string
+  views: number | null; reach: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null
+  engagement: number | null; readAt: string | null; byHand: boolean
+}
+export type DayViews = { day: string; views: number }
+export type ChannelNumbers = {
+  channel: string; posts: number; measured: number; views: number; likes: number; comments: number; engagement: number | null
+  followers: number | null; followerChange: number | null; trend: DayViews[]
+}
+export type WeightReview = { at: string; before: number[]; after: number[]; stories: number; reason: string }
+export type Metrics = {
+  overview: { days: number; channels: ChannelNumbers[]; posts: PostNumbers[]; views: number; usd: number; usdPerThousandViews: number | null }
+  lastReadAt: string | null
+  notes: string[]
+  learning: { enabled: boolean; factors: string[]; weights: number[]; ownerWeights: number[] | null; stories: number; needed: number; reviews: WeightReview[] }
+  canManage: boolean
+  timezone: string
+}
+export type MetricsMessage = { message: string; metrics: Metrics }
