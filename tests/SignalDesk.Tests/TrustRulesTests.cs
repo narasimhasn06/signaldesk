@@ -70,6 +70,38 @@ public class TrustRulesTests
         Assert.Null(SignalDesk.Core.Radar.TitleSimilarity.BestMatch("", t));
     }
 
+    // The README lines that passed as "facts" on 25 Dec 2026.
+    [Fact]
+    public void Badges_and_link_addresses_are_not_facts()
+    {
+        const string readme = """
+            # vibe-audit
+            [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE) ![Cache](https://img.shields.io/badge/storage-SQLite-blue)
+            <p align="center"><img src="logo.png"> Local-first scanner.</p>
+            Single binary, zero Docker. See the [install guide](https://example.com/install) if x < 5 and y > 3.
+            """;
+        var text = PageReader.PlainMarkdown(readme);
+        Assert.DoesNotContain("shields.io", text);
+        Assert.DoesNotContain("logo.png", text);
+        Assert.Contains("See the install guide if x < 5 and y > 3.", text);
+        const string badge = "![License](https://img.shields.io/badge/license-MIT-lightgrey)";
+        Assert.False(Quotes.Found(badge, Quotes.Normalize($"intro {badge} outro")));
+    }
+
+    [Fact]
+    public void A_reports_own_link_leads_to_the_announcement()
+    {
+        var body = string.Concat(Enumerable.Repeat("Things is made by Cultured Code and works with Claude. ", 15));
+        var html = "<html><body><nav><a href='https://culturedcode.com/menu/x'>menu</a></nav><article><p>" + body
+            + "</p><a href=\"https://culturedcode.com/things/support/articles/1/?a=1&amp;b=2#top\">setup</a> <a href='/tag/ai'>AI</a> <a href='https://x.com/cc/1'>X</a>"
+            + "<a href='https://ads.example.org/buy'>ad</a> <a href='https://www.theverge.com/a'>Verge</a> <a href='https://claude.com/product'>Claude</a> <a href='http://10.0.0.1/x'>x</a></article></body></html>";
+        var links = PageReader.LinksOf(html, new Uri("https://techcrunch.com/2026/12/24/things"));
+        Assert.DoesNotContain(links, l => l.Contains("menu", StringComparison.Ordinal) || l.Contains("10.0.0.1", StringComparison.Ordinal));
+        var page = new PageText("https://techcrunch.com/a", "https://techcrunch.com/a", "t", PageReader.ReadableText(html), null) { Links = links };
+        Assert.Equal(["https://culturedcode.com/things/support/articles/1/?a=1&b=2", "https://claude.com/product"],
+            TopicResearcher.OriginalLinks("Popular to-do app Things now works with ChatGPT and Claude", [page]).OrderByDescending(u => u.Contains("cultured", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void An_official_source_plus_an_independent_outlet_passes_the_limit()
     {

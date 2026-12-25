@@ -65,6 +65,9 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var now = clock.GetUtcNow().UtcDateTime;
         var pages = await Task.WhenAll(Choose(urls).Select(u => reader.ReadAsync(u, ct)));
         var read = pages.Where(p => p.Ok).ToList();
+        // Only reports so far? A report nearly always links to the announcement: follow that link instead of hoping a search finds it.
+        if (read.Count is > 0 and < MaxPages && read.All(p => SiteRecord.IsKnownOutlet(Host(p))))
+            read.AddRange((await Task.WhenAll(OriginalLinks(title, read).Take(MaxPages - read.Count).Select(u => reader.ReadAsync(u, ct)))).Where(p => p.Ok));
         var unread = pages.Where(p => !p.Ok).ToList();
         var numbered = read.Concat(unread).Select((p, i) => (Number: i + 1, Page: p)).ToList();
 
@@ -114,6 +117,26 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             .Select((u, i) => (Url: u, Index: i, Host: new Uri(u).Host))
             .OrderBy(x => SiteRecord.IsOfficial(x.Host) ? 0 : SiteRecord.IsKnownOutlet(x.Host) ? 1 : 2).ThenBy(x => x.Index)
             .Where(x => seen.Add(SiteRecord.Publisher(x.Host))).Take(MaxPages).Select(x => x.Url).ToList();
+    }
+
+    /// <summary>
+    /// Links in the reports that may be the maker's own announcement: another publisher whose name the headline or the article
+    /// mentions ("Cultured Code" and culturedcode.com). A page found this way still has to prove itself like any other.
+    /// </summary>
+    public static IReadOnlyList<string> OriginalLinks(string title, IReadOnlyList<PageText> reports)
+    {
+        static string Compact(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+        static int Count(string text, string word) => (text.Length - text.Replace(word, "", StringComparison.Ordinal).Length) / word.Length;
+        var head = Compact(title);
+        var body = Compact(string.Join(" ", reports.Select(r => r.Text)));
+        var known = reports.Select(r => SiteRecord.Publisher(Host(r))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return reports.SelectMany(r => r.Links).Select((u, i) => (Url: u, Index: i, Uri: new Uri(u)))
+            .Where(x => x.Uri.AbsolutePath.Length > 1 && !SiteRecord.IsDiscussion(x.Uri.Host) && !SiteRecord.IsKnownOutlet(x.Uri.Host)
+                && !known.Contains(SiteRecord.Publisher(x.Uri.Host)))
+            .Select(x => (x.Url, x.Index, Publisher: SiteRecord.Publisher(x.Uri.Host), Word: Compact(SiteRecord.Publisher(x.Uri.Host).Split('.')[0])))
+            .Where(x => x.Word.Length >= 3 && body.Contains(x.Word, StringComparison.Ordinal))
+            .OrderByDescending(x => head.Contains(x.Word, StringComparison.Ordinal)).ThenByDescending(x => Count(body, x.Word)).ThenBy(x => x.Index)
+            .DistinctBy(x => x.Publisher).Select(x => x.Url).ToList();
     }
 
     private static string Host(PageText p) => ContentRules.Host(p.Url);

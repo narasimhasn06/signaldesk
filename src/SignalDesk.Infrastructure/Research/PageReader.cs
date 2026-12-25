@@ -12,6 +12,8 @@ namespace SignalDesk.Infrastructure.Research;
 public sealed record PageText(string Url, string FinalUrl, string Title, string Text, string? Problem)
 {
     public bool Ok => Problem is null;
+    /// <summary>The links in the article's own text, in order (not the menus around it).</summary>
+    public IReadOnlyList<string> Links { get; init; } = [];
 }
 
 /// <summary>
@@ -83,10 +85,13 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
         var raw = Decode(buffer.ToArray(), res.Content.Headers.ContentType?.CharSet);
         var plain = type is "text/plain" or "text/markdown";
         var title = plain ? "" : TitleOf(raw);
-        var text = plain ? Tidy(raw) : ReadableText(raw);
+        var text = plain ? PlainMarkdown(raw) : ReadableText(raw);
         if (text.Length < MinText) return Fail(url, "no readable article text (a paywall, or a page built by scripts)");
         var final = res.RequestMessage?.RequestUri?.ToString() ?? url;
-        return new PageText(url, final, title, text.Length <= MaxText ? text : text[..MaxText], null);
+        return new PageText(url, final, title, text.Length <= MaxText ? text : text[..MaxText], null)
+        {
+            Links = plain ? [] : LinksOf(raw, res.RequestMessage?.RequestUri ?? uri),
+        };
     }
 
     private static PageText Fail(string url, string problem) => new(url, url, "", "", problem);
@@ -101,13 +106,28 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
         Tidy(WebUtility.HtmlDecode(Tags().Replace(TitleTag().Match(html).Groups["t"].Value, " "))).Replace('\n', ' ');
 
     /// <summary>The article's text: scripts, menus and footers dropped, the &lt;article&gt; or &lt;main&gt; part preferred.</summary>
-    public static string ReadableText(string html)
+    public static string ReadableText(string html) =>
+        Tidy(WebUtility.HtmlDecode(Tags().Replace(Blocks().Replace(ArticleHtml(html), "\n"), " ")));
+
+    /// <summary>Up to 60 different public links inside the article part of a page.</summary>
+    public static IReadOnlyList<string> LinksOf(string html, Uri page) => Hrefs().Matches(ArticleHtml(html))
+        .Select(m => WebUtility.HtmlDecode(m.Groups["u"].Value).Trim())
+        .Select(u => Uri.TryCreate(page, u, out var x) ? x.GetLeftPart(UriPartial.Query) : "")
+        .Where(u => TryPublic(u, out _)).Distinct(StringComparer.OrdinalIgnoreCase).Take(60).ToList();
+
+    /// <summary>A README without its badges, pictures and link addresses, so none of them can pass as a fact.</summary>
+    public static string PlainMarkdown(string text)
+    {
+        var t = MarkdownImage().Replace(Comments().Replace(text, " "), " ");
+        t = MarkdownLink().Replace(t, "${t}");
+        return Tidy(WebUtility.HtmlDecode(HtmlTag().Replace(t, " ")));
+    }
+
+    private static string ArticleHtml(string html)
     {
         var clean = Junk().Replace(Comments().Replace(html, " "), " ");
         var article = Article().Matches(clean).Select(m => m.Value).OrderByDescending(v => v.Length).FirstOrDefault();
-        var main = article is { Length: > 600 } ? article : Main().Match(clean) is { Success: true, Length: > 600 } m2 ? m2.Value : clean;
-        var text = Tags().Replace(Blocks().Replace(main, "\n"), " ");
-        return Tidy(WebUtility.HtmlDecode(text));
+        return article is { Length: > 600 } ? article : Main().Match(clean) is { Success: true, Length: > 600 } m2 ? m2.Value : clean;
     }
 
     private static string Tidy(string text)
@@ -181,6 +201,14 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
 
     [GeneratedRegex(@"^https?://(?:www\.)?github\.com/(?<o>[A-Za-z0-9][A-Za-z0-9-]*)/(?<r>[A-Za-z0-9._-]+?)(?:\.git)?/?(?:[?#].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex GitHubRepo();
+    [GeneratedRegex(@"<a\b[^>]*?\bhref\s*=\s*[""'](?<u>[^""'#][^""']*)[""']", RegexOptions.IgnoreCase, 2000)]
+    private static partial Regex Hrefs();
+    [GeneratedRegex(@"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])", RegexOptions.None, 2000)]
+    private static partial Regex MarkdownImage();
+    [GeneratedRegex(@"\[(?<t>[^\[\]]*)\]\([^()\s]*(?:\s+""[^""]*"")?\)", RegexOptions.None, 2000)]
+    private static partial Regex MarkdownLink();
+    [GeneratedRegex(@"</?[a-zA-Z][^<>]{0,1000}>", RegexOptions.None, 2000)]
+    private static partial Regex HtmlTag();
     [GeneratedRegex(@"<title[^>]*>(?<t>.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
     private static partial Regex TitleTag();
     [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline, 2000)]

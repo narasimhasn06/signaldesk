@@ -104,7 +104,10 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         if (researcher.IsConfigured)
         {
             // Read the sources of the most interesting topics; only well-backed ones become cards, so a day may have few or none.
-            var finalists = ranked.Where(c => c.Score.Score >= settings.MinInterest).Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
+            // New repositories rarely have an independent report, so only the best few of them take a place in that reading list.
+            var repos = 0;
+            var finalists = ranked.Where(c => c.Score.Score >= settings.MinInterest && (!OnlyRepository(c) || ++repos <= o.ResearchRepositories))
+                .Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
             await ResearchAsync(finalists, settings.MinTrust, notes, ct);
             researched = finalists.Count(c => c.Research is not null);
             int Trust(Candidate c) => c.Research?.Trust.Score ?? 0;
@@ -166,6 +169,9 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         return new TopicBuildResult(shiftId, items.Count, candidates.Count,
             stored.Where(t => t.Status == TopicStatus.Card).OrderBy(t => t.Rank).ToList(), notes, look.Count, researched);
     }
+
+    private static bool OnlyRepository(Candidate c) => c.Items.SelectMany(i => i.AlsoUrls.Prepend(i.Url))
+        .All(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && (SiteRecord.Publisher(x.Host) == "github.com" || SiteRecord.IsDiscussion(x.Host)));
 
     /// <summary>Puts the fact sheet, the trust score and the page texts on a topic (replacing earlier ones).</summary>
     public static void Attach(Topic topic, ResearchResult r, DateTime now)

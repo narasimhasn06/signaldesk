@@ -31,6 +31,8 @@ public sealed record FactSheet(IReadOnlyList<SheetPage> Pages, IReadOnlyList<She
 public static class Quotes
 {
     public const int MinWords = 4;
+    private static readonly System.Text.RegularExpressions.Regex Address = new(@"https?://\S+", System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>Lower case, letters and digits only, single spaces. Dots and commas inside numbers stay out of the way.</summary>
     public static string Normalize(string text)
@@ -55,8 +57,9 @@ public static class Quotes
     /// <summary>True when the quote (at least four words) stands in the page word for word.</summary>
     public static bool Found(string quote, string normalizedPage)
     {
+        // A web address or a badge is not a statement: the words are counted without them.
+        if (Normalize(Address.Replace(quote, " ")).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < MinWords) return false;
         var q = Normalize(quote);
-        if (q.Count(c => c == ' ') + 1 < MinWords) return false;
         return $" {normalizedPage} ".Contains($" {q} ", StringComparison.Ordinal);
     }
 

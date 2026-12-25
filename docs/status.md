@@ -36,7 +36,9 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - First real run: 61 topics, 1 card (trust 85), 1 under "Needs a look" (75).
 - Card text could land on the wrong story when Gemini left a topic out and renumbered the rest (seen in the 06:30 cards). Answers are now matched by the headline they repeat, never by number alone.
 - A fact that says more than its quote is replaced by the source's own words; conditions need a quote too; "own figure" is only for measured results.
-- 249/249 tests.
+- Echo follows the links inside a report to find the maker's own page, instead of relying on a search for it.
+- README badges, pictures and link addresses no longer count as facts; at most 3 of the 10 topics read are plain GitHub repositories.
+- 251/251 tests.
 
 ### 25 Dec 2026 — Trust score and self-checking live (`632610a`)
 
