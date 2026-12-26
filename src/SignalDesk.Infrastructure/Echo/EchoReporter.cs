@@ -157,7 +157,7 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsD
                 .Append(measured.Count > 1 ? $". Most seen: <strong>{E(top.Title)}</strong> on {E(top.Channel)}, {Count(top.Views!.Value)} views.</p>" : ".</p>");
         }
         if (numbers.Any(n => n.Channel == "LinkedIn" && n.Views is null))
-            s.Append($"<p style=\"margin:0 0 8px;color:#5b6560\">LinkedIn's numbers aren't in yet: <a style=\"color:#0f766e\" href=\"{E(Web)}/metrics\">type them in on the Metrics page</a>.</p>");
+            s.Append($"<p style=\"margin:0 0 8px;color:#5b6560\">LinkedIn's numbers aren't in yet: <a style=\"color:#0f766e\" href=\"{E(Web)}/metrics\">add them on the Metrics page</a>.</p>");
         var review = await db.WeightReviews.AsNoTracking().Where(r => r.WorkspaceId == w.Id && r.At >= b).OrderBy(r => r.At).FirstOrDefaultAsync(ct);
         if (review is not null && !review.Before.SequenceEqual(review.After)) s.Append($"<p style=\"margin:0 0 8px\">Topic scoring adjusted: {E(review.Reason)}</p>");
         if (sheet.Totals.Count > 0)

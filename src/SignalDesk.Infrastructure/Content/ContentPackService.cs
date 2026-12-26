@@ -500,6 +500,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var bad = Unsupported(pack, VideoChannels);
         if (bad > 0)
             return (new(PublishDecision.Blocked, $"{bad} claim{(bad == 1 ? "" : "s")} in the script, YouTube or Instagram text {(bad == 1 ? "has" : "have")} no source: fix {(bad == 1 ? "it" : "them")} first."), latest);
+        var advice = VideoChannels.Select(c => Current(pack, c)).Where(d => d is not null).SelectMany(d => AdviceRules.Problems(string.Join('\n', [d!.Title, d.Body, .. d.Lines]))).Distinct().ToList();
+        if (advice.Count > 0) return (new(PublishDecision.Blocked, string.Join(" ", advice)), latest);
         if (latest is null) return (new(PublishDecision.Blocked, "There is no finished Short yet: render the video first."), null);
         var render = await db.Renders.AsNoTracking().Where(r => r.Id == latest.RenderId).Select(r => new { r.DraftVersion }).SingleAsync(ct);
         if (script is not null && render.DraftVersion != script.Version)

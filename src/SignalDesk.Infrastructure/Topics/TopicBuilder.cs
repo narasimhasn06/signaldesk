@@ -111,7 +111,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             var repos = 0;
             var finalists = ranked.Where(c => c.Score.Score >= settings.MinInterest && (!OnlyRepository(c) || ++repos <= o.ResearchRepositories))
                 .Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
-            await ResearchAsync(finalists, settings.MinTrust, notes, ct);
+            await ResearchAsync(finalists, settings, notes, ct);
             researched = finalists.Count(c => c.Research is not null);
             int Trust(Candidate c) => c.Research?.Trust.Score ?? 0;
             var passed = finalists.Where(c => Trust(c) >= settings.MinTrust).ToList();
@@ -195,22 +195,24 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
     /// Reads the finalists' sources, a few topics at a time. Topics that lack only an independent report then share one search for
     /// other reports, and are read again with those. A time limit keeps the morning call short; a topic not finished by then simply isn't a card.
     /// </summary>
-    private async Task ResearchAsync(List<Candidate> finalists, int minTrust, List<string> notes, CancellationToken ct)
+    private async Task ResearchAsync(List<Candidate> finalists, TopicSettings settings, List<string> notes, CancellationToken ct)
     {
         if (finalists.Count == 0) return;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(options.Value.ResearchSeconds));
-        static List<string> Urls(Candidate c) => c.Items.OrderByDescending(i => i.MaxSourceWeight).SelectMany(i => new[] { i.Url }.Concat(i.AlsoUrls)).ToList();
+        // A site the owner blocked is no evidence either.
+        bool Usable(string url) => SiteRules.Allows(url, settings.AllowedSites, settings.BlockedSites);
+        List<string> Urls(Candidate c) => c.Items.OrderByDescending(i => i.MaxSourceWeight).SelectMany(i => new[] { i.Url }.Concat(i.AlsoUrls)).Where(Usable).ToList();
         try
         {
             var pace = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = limit.Token };
             await Parallel.ForEachAsync(finalists, pace, async (c, token) => c.Research = await researcher.ResearchAsync(c.Lead.Title, Urls(c), token));
 
-            var alone = finalists.Where(c => c.Research is { } r && TopicResearcher.WorthSearching(r, minTrust)).ToList();
+            var alone = finalists.Where(c => c.Research is { } r && TopicResearcher.WorthSearching(r, settings.MinTrust)).ToList();
             var reports = await researcher.FindReportsAsync(alone.Select(c => c.Lead.Title).ToList(), limit.Token);
             await Parallel.ForEachAsync(alone.Select((c, i) => (c, i)).Where(x => reports.TryGetValue(x.i, out var urls) && urls.Count > 0), pace, async (x, token) =>
             {
-                var again = await researcher.ResearchAsync(x.c.Lead.Title, [.. Urls(x.c), .. reports[x.i]], token);
+                var again = await researcher.ResearchAsync(x.c.Lead.Title, [.. Urls(x.c), .. reports[x.i].Where(Usable)], token);
                 if (again.Trust.Score > x.c.Research!.Trust.Score || again.Sheet.Conflicts.Count > 0) x.c.Research = again;
             });
         }

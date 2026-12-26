@@ -10,6 +10,7 @@ using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Media;
 using SignalDesk.Infrastructure.Metrics;
+using SignalDesk.Infrastructure.Providers;
 using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Integrations;
@@ -44,7 +45,7 @@ public static class DependencyInjection
         services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
         // Day 11: Brevo when its key is set, else plain SMTP (Mailpit on the laptop).
         services.Configure<BrevoOptions>(config.GetSection(BrevoOptions.Section));
-        services.AddHttpClient(BrevoEmailSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHttpClient(BrevoEmailSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30)).Guard(Providers.Providers.Brevo);
         services.AddSingleton<SmtpEmailSender>();
         services.AddSingleton<BrevoEmailSender>();
         services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BrevoOptions>>().Value.ApiKey.Length > 0
@@ -56,6 +57,11 @@ public static class DependencyInjection
         services.AddScoped<MetricsReader>();
         services.AddScoped<MetricsDesk>();
         services.AddScoped<WeightCoach>();
+        services.AddScoped<LinkedInReminder>();
+        // Day 12: retries, circuit breaker and call log around every outside service.
+        services.Configure<ProviderOptions>(config.GetSection(ProviderOptions.Section));
+        services.AddSingleton<ProviderMonitor>();
+        services.AddScoped<ProviderWatch>();
         services.AddScoped<AutoPoster>();
         services.AddSignalDeskIntegrations(config);
         services.AddSignalDeskRadar(config);
@@ -65,6 +71,9 @@ public static class DependencyInjection
         return services;
     }
 
+    private static IHttpClientBuilder Guard(this IHttpClientBuilder client, string provider) => client.AddHttpMessageHandler(sp => new ProviderGuard(provider,
+        sp.GetRequiredService<ProviderMonitor>(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ProviderOptions>>(), sp.GetRequiredService<TimeProvider>()));
+
     /// <summary>Day 6: the avatar studio (ElevenLabs voice and lip sync, ffmpeg, R2).</summary>
     public static IServiceCollection AddSignalDeskMedia(this IServiceCollection services, IConfiguration config)
     {
@@ -72,8 +81,8 @@ public static class DependencyInjection
         // Day 10: base clips and music for the deployed server, through R2.
         services.Configure<MediaAssetsOptions>(config.GetSection(MediaAssetsOptions.Section));
         services.AddScoped<MediaAssets>();
-        services.AddHttpClient(ElevenLabsClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
-        services.AddHttpClient(R2Storage.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddHttpClient(ElevenLabsClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5)).Guard(Providers.Providers.ElevenLabs);
+        services.AddHttpClient(R2Storage.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5)).Guard(Providers.Providers.R2);
         services.AddSingleton<RenderTiming>();
         services.AddScoped<ElevenLabsClient>();
         services.AddScoped<IMediaStorage, R2Storage>();
@@ -93,18 +102,18 @@ public static class DependencyInjection
         services.AddDataProtection().SetApplicationName("SignalDesk");
         services.AddSingleton<Microsoft.Extensions.Options.IConfigureOptions<KeyManagementOptions>>(sp =>
             new Microsoft.Extensions.Options.ConfigureOptions<KeyManagementOptions>(o => o.XmlRepository = new DbXmlRepository(sp.GetRequiredService<IServiceScopeFactory>())));
-        services.AddHttpClient(LinkedInClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHttpClient(LinkedInClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30)).Guard(Providers.Providers.LinkedIn);
         services.AddSingleton<ContentQueue>();
         services.AddSingleton<TokenProtector>();
         services.AddScoped<LinkedInClient>();
         services.AddScoped<LinkedInConnector>();
         // Day 9: YouTube (Google sign-in, uploads up to a few minutes long).
-        services.AddHttpClient(YouTubeClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddHttpClient(YouTubeClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5)).Guard(Providers.Providers.YouTube);
         services.AddScoped<YouTubeClient>();
         services.AddScoped<YouTubeConnector>();
         services.AddScoped<YouTubePublisher>();
         // Day 10: Instagram Reels (Graph API, system-user token) and the per-channel scheduler.
-        services.AddHttpClient(InstagramClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(2));
+        services.AddHttpClient(InstagramClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(2)).Guard(Providers.Providers.Instagram);
         services.AddScoped<InstagramClient>();
         services.AddScoped<InstagramConnector>();
         services.AddScoped<InstagramPublisher>();
@@ -122,7 +131,7 @@ public static class DependencyInjection
     public static IServiceCollection AddSignalDeskTopics(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<TopicsOptions>(config.GetSection(TopicsOptions.Section));
-        services.AddHttpClient(TelegramClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHttpClient(TelegramClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60)).Guard(Providers.Providers.Telegram);
         services.AddScoped<GeminiClient>();
         services.AddScoped<TelegramClient>();
         // Reading the source pages in full, for the fact sheet and the trust score.
@@ -165,7 +174,7 @@ public static class DependencyInjection
             c.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        services.AddHttpClient(RadarOptions.GeminiClient, c => c.Timeout = TimeSpan.FromSeconds(100));
+        services.AddHttpClient(RadarOptions.GeminiClient, c => c.Timeout = TimeSpan.FromSeconds(100)).Guard(Providers.Providers.Gemini);
 
         services.AddScoped<INewsCollector, RssCollector>();
         services.AddScoped<INewsCollector, HackerNewsCollector>();

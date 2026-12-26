@@ -17,7 +17,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
 | 11 | Employee layer (Echo) | ✅ Validated 25 Dec 2026 — Echo page, stand-up on Telegram and test report by email live; pause tested in code only |
-| 12 | Metrics loop, hardening, launch pack | 🟡 Part A built 25 Dec 2026, to be validated |
+| 12 | Metrics loop, hardening, launch pack | 🟡 Part A live 25 Dec 2026; Part B built 25 Dec 2026, to be validated |
 
 ## Open items carried between days
 
@@ -30,6 +30,11 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
+
+### 25 Dec 2026 — Day 12 Part B built
+
+- Safe retries, circuit breaker and call log around all eight outside services; alerts on Telegram; Activity page; site rules; advice check; LinkedIn paste box and reminder; tested backup script. Guide: `day-guides/day-12.md`.
+- Migration `20261226120000_Day12Hardening` adds the table `provider_calls`, two columns on `topic_settings` and one on `publications`. 321/321 tests, outside services simulated.
 
 ### 25 Dec 2026 — Day 12 Part A built
 

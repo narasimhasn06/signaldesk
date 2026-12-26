@@ -15,7 +15,7 @@ const levels = {
 } as const
 
 const filterLabels: Record<string, string> = {
-  TooOld: 'older than 48 h', Sponsored: 'sponsored', BannedTopic: 'banned topic', NotAi: 'not about AI',
+  TooOld: 'older than 48 h', Sponsored: 'sponsored', BannedTopic: 'banned topic', BlockedSite: 'blocked site', NotAi: 'not about AI',
   Undated: 'no date', Invalid: 'broken link',
 }
 

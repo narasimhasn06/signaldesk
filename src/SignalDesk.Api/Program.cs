@@ -40,6 +40,8 @@ builder.Services.AddHostedService<ShiftTimer>();
 // Day 11 (deployed): the daily stand-up and the weekly report.
 builder.Services.AddHostedService<EchoTimer>();
 builder.Services.AddHostedService<MediaAssetsPuller>();
+// Day 12: the call log, service alerts and LinkedIn reminders.
+builder.Services.AddHostedService<ProviderWorker>();
 // Day 10: behind Render's proxy (and Vercel's rewrite) the client's address comes in X-Forwarded-For; rate limits need it.
 if (builder.Configuration.GetValue<bool>("Web:TrustProxy"))
     builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>

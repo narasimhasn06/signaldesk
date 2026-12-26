@@ -111,6 +111,10 @@ public sealed class TopicSettings
     /// <summary>Day 12: the owner's own five weights, once Echo has moved them (recency, sources, depth, fit, novelty). Null = the weights are the owner's.</summary>
     public List<int>? OwnerWeights { get; set; }
 
+    /// <summary>Day 12: sites whose news is never used, and (when not empty) the only sites that may be used.</summary>
+    public List<string> BlockedSites { get; set; } = [];
+    public List<string> AllowedSites { get; set; } = [];
+
     public int[] Weights() => [WeightRecency, WeightSources, WeightDepth, WeightFit, WeightNovelty];
     public void SetWeights(IReadOnlyList<int> w) => (WeightRecency, WeightSources, WeightDepth, WeightFit, WeightNovelty) = (w[0], w[1], w[2], w[3], w[4]);
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

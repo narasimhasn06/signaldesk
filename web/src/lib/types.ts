@@ -153,6 +153,8 @@ export type TopicSettings = {
   canEdit: boolean
   minTrust: number
   minInterest: number
+  blockedSites: string[]
+  allowedSites: string[]
 }
 
 // Day 5: content packs, claims and channels
@@ -467,3 +469,12 @@ export type Metrics = {
   timezone: string
 }
 export type MetricsMessage = { message: string; metrics: Metrics }
+
+// Day 12 Part B: activity, outside services and LinkedIn's pasted numbers
+
+export type ActivityEntry = { id: number; actor: string; action: string; details: string; requestId: string | null; createdAt: string; text: string | null }
+export type ServiceHealth = { provider: string; state: 'Working' | 'Problem' | 'Down' | 'Unused'; lastOkAt: string | null; lastProblemAt: string | null; lastProblem: string | null; pausedUntil: string | null }
+export type ServiceCall = {
+  id: number; at: string; provider: string; method: string; target: string; status: number | null; milliseconds: number; attempts: number; error: string | null; requestId: string | null
+}
+export type PasteResult = { numbers: { views: number | null; likes: number | null; comments: number | null; shares: number | null }; warning: string | null }

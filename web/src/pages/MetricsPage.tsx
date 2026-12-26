@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Card, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 import { ViewsChart } from '../components/ViewsChart'
 import { api, ApiError, apiPost, apiPut } from '../lib/api'
 import { ago, usd, when } from '../lib/format'
-import type { ChannelNumbers, Metrics, MetricsMessage, PostNumbers, Workspace } from '../lib/types'
+import type { ChannelNumbers, Metrics, MetricsMessage, PasteResult, PostNumbers, Workspace } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
 
 const count = (n: number | null) => (n === null ? '–' : n.toLocaleString())
@@ -84,7 +84,7 @@ function ChannelCard({ c }: { c: ChannelNumbers }) {
       <p className="text-xl font-semibold">{c.measured === 0 ? '–' : count(c.views)} <span className="text-sm font-normal text-muted">views on {c.measured} of {c.posts} {c.posts === 1 ? 'post' : 'posts'}</span></p>
       <div className="mt-2 min-h-28">
         {c.trend.length > 1 ? <ViewsChart trend={c.trend} label={c.channel} />
-          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by hand: use the “Type in numbers” button in the LinkedIn row of each story below.' : 'The trend starts after the second day of numbers.'}</p>}
+          : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by you: use the “Add numbers” button in the LinkedIn row of each story below.' : 'The trend starts after the second day of numbers.'}</p>}
       </div>
       <dl className="mt-2 divide-y divide-line text-sm">
         <Line label="Engagement" value={percent(c.engagement)} />
@@ -101,7 +101,10 @@ const ORDER = ['LinkedIn', 'YouTube', 'Instagram']
 
 /** One entry per story, with a row for each channel it went out on; the story with the most views first. */
 function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: number; onSaved: (r: MetricsMessage) => void }) {
-  const [editing, setEditing] = useState<string | null>(null)
+  // The Telegram reminder links straight to a post's form (/metrics?post=…).
+  const [params, setParams] = useSearchParams()
+  const [editing, setOpen] = useState<string | null>(params.get('post'))
+  const setEditing = (id: string | null) => { setOpen(id); if (params.has('post')) setParams({}, { replace: true }) }
   const byPack = new Map<string, PostNumbers[]>()
   for (const p of m.overview.posts) byPack.set(p.packId, [...(byPack.get(p.packId) ?? []), p])
   const stories = [...byPack.values()].map(posts => ({
@@ -125,7 +128,7 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
           ))}
         </ul>
       )}
-      <p className="mt-3 text-label text-muted">YouTube and Instagram are read every morning at 08:00, for 30 days after a post. LinkedIn gives personal posts' numbers only to approved apps, so those are typed in. “–” means the channel gave no number.</p>
+      <p className="mt-3 text-label text-muted">YouTube and Instagram are read every morning at 08:00, for 30 days after a post. LinkedIn gives personal posts' numbers only to approved apps, so you paste those in. “–” means the channel gave no number.</p>
     </Card>
   )
 }
@@ -133,7 +136,7 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
 function PostRow({ p, m, base, days, editing, onEdit, onSaved }: { p: PostNumbers; m: Metrics; base: string; days: number; editing: boolean; onEdit: (id: string | null) => void; onSaved: (r: MetricsMessage) => void }) {
   const details = [
     p.reach !== null && `reach ${count(p.reach)}`, p.shares !== null && `shares ${count(p.shares)}`, p.saves !== null && `saves ${count(p.saves)}`,
-    p.readAt ? `${p.byHand ? 'typed in' : 'read'} ${ago(p.readAt)}` : 'no numbers yet',
+    p.readAt ? `${p.byHand ? 'added' : 'read'} ${ago(p.readAt)}` : 'no numbers yet',
   ].filter(Boolean).join(' · ')
   return (
     <li className="py-3">
@@ -149,8 +152,8 @@ function PostRow({ p, m, base, days, editing, onEdit, onSaved }: { p: PostNumber
           <Cell label="Engagement" value={percent(p.engagement)} />
         </dl>
       </div>
-      {p.channel === 'LinkedIn' && m.canManage && !editing && <Button variant="quiet" className="mt-2" onClick={() => onEdit(p.id)}>{p.readAt ? 'Update numbers' : 'Type in numbers'}</Button>}
-      {editing && <NumbersForm p={p} base={base} days={days} onClose={() => onEdit(null)} onSaved={r => { onEdit(null); onSaved(r) }} />}
+      {p.channel === 'LinkedIn' && m.canManage && !editing && <Button variant="quiet" className="mt-2" onClick={() => onEdit(p.id)}>{p.readAt ? 'Update numbers' : 'Add numbers'}</Button>}
+      {editing && p.channel === 'LinkedIn' && m.canManage && <NumbersForm p={p} base={base} days={days} onClose={() => onEdit(null)} onSaved={r => { onEdit(null); onSaved(r) }} />}
     </li>
   )
 }
@@ -164,11 +167,29 @@ function NumbersForm({ p, base, days, onClose, onSaved }: { p: PostNumbers; base
     mutationFn: () => apiPost<MetricsMessage>(`${base}/posts/${p.id}?days=${days}`, Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() === '' ? null : Number(v)]))),
     onSuccess: onSaved,
   })
+  const paste = useMutation({
+    mutationFn: (raw: string) => apiPost<PasteResult>(`${base}/posts/${p.id}/paste`, { text: raw }),
+    onSuccess: r => setForm({ views: text(r.numbers.views), likes: text(r.numbers.likes), comments: text(r.numbers.comments), shares: text(r.numbers.shares) }),
+  })
+  const box = useRef<HTMLFormElement>(null)
+  useEffect(() => { box.current?.scrollIntoView({ block: 'center' }) }, [])
+  const missing = paste.data ? ([['views', 'Impressions'], ['likes', 'Reactions'], ['comments', 'Comments'], ['shares', 'Reposts']] as const).filter(([k]) => form[k] === '').map(([, l]) => l) : []
   const fields = save.error instanceof ApiError ? save.error.fields : {}
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate() }
   return (
-    <form onSubmit={submit} className="mt-3 rounded-lg bg-sunken p-3">
-      <p className="mb-2">On LinkedIn, open the post and click “View analytics”.</p>
+    <form ref={box} onSubmit={submit} className="mt-3 rounded-lg bg-sunken p-3">
+      <ol className="mb-3 list-decimal space-y-0.5 pl-5">
+        <li>{p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Open the post on LinkedIn</a> : 'Open the post on LinkedIn'} and click “View analytics”.</li>
+        <li>On that page press Ctrl+A, then Ctrl+C.</li>
+        <li>Click in the box below and press Ctrl+V. The numbers fill in by themselves.</li>
+      </ol>
+      <textarea aria-label="Paste from LinkedIn" rows={2} value="" onChange={() => {}} placeholder="Paste LinkedIn's analytics page here"
+        onPaste={e => { e.preventDefault(); paste.mutate(e.clipboardData.getData('text/plain')) }}
+        className="mb-2 block w-full resize-none rounded-lg border border-dashed border-line bg-surface px-3 py-2" />
+      {paste.isPending && <p className="mb-2 text-muted">Reading…</p>}
+      {paste.error && <p role="alert" className="mb-2 text-bad">{(paste.error as Error).message}</p>}
+      {paste.data?.warning && <p role="alert" className="mb-2 text-warn">{paste.data.warning}</p>}
+      {paste.data && !paste.error && <p role="status" className="mb-2 text-ok">Numbers found. Check them, then save.{missing.length > 0 && ` Not found: ${missing.join(', ')}. Type ${missing.length === 1 ? 'it' : 'them'} in.`}</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {([['views', 'Impressions'], ['likes', 'Reactions'], ['comments', 'Comments'], ['shares', 'Reposts']] as const).map(([k, label]) => (
           <label key={k}>{label}

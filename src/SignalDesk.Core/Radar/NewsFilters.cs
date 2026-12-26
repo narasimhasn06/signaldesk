@@ -11,6 +11,7 @@ public enum DropReason
     TooOld,      // older than the radar window (48 hours)
     Sponsored,   // advertising or partner content
     BannedTopic, // matches the workspace's banned topics
+    BlockedSite, // the workspace doesn't use this website
     NotAi,       // the source keeps AI stories only and this one isn't
 }
 

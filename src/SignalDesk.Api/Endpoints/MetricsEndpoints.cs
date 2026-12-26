@@ -16,6 +16,8 @@ public sealed record MetricsDto(MetricsOverview Overview, DateTime? LastReadAt, 
 public sealed record MetricsMessage(string Message, MetricsDto Metrics);
 public sealed record NumbersInput(long? Views, long? Likes, long? Comments, long? Shares);
 public sealed record LearningInput(bool Enabled);
+public sealed record PasteInput(string? Text);
+public sealed record PasteResult(PastedNumbers Numbers, string? Warning);
 
 /// <summary>Day 12: how the posts did, LinkedIn's numbers typed in by hand, and what Echo learned from it.</summary>
 public static class MetricsEndpoints
@@ -64,6 +66,26 @@ public static class MetricsEndpoints
             await db.SaveChangesAsync(ct);
             await activity.LogAsync(p.WorkspaceId, principal.UserId().ToString(), ActivityActions.MetricsLogged, new { packId = p.PackId, input.Views }, http.TraceIdentifier, ct);
             return Results.Ok(new MetricsMessage("Saved.", await ToDtoAsync(access!, days, db, desk, coach, ct)));
+        });
+
+        // Reads the numbers out of the pasted analytics page. Nothing is saved: the owner checks them and saves the form.
+        ws.MapPost("/posts/{id:guid}/paste", async (string slug, Guid id, PasteInput input, ClaimsPrincipal principal, SignalDeskDbContext db, CancellationToken ct) =>
+        {
+            var (access, no) = await OwnerAsync(db, principal, slug, ct);
+            if (no is not null) return no;
+            var p = await db.Publications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.WorkspaceId == access!.Workspace.Id && x.Channel == ContentChannel.LinkedIn, ct);
+            if (p is null) return Results.Problem("This post doesn't exist.", statusCode: StatusCodes.Status404NotFound);
+            var text = input.Text ?? "";
+            if (text.Length > LinkedInPaste.MaxLength) return Results.Problem("That is far more text than LinkedIn's page. Copy only the Post analytics page.", statusCode: StatusCodes.Status400BadRequest);
+            var numbers = LinkedInPaste.Read(text);
+            if (numbers.Empty) return Results.Problem("No numbers found in that text. On LinkedIn open the post, click “View analytics”, press Ctrl+A, then Ctrl+C, and paste here.", statusCode: StatusCodes.Status400BadRequest);
+            // The analytics page starts with the post's first words: a different post is easy to paste by mistake.
+            var body = await db.Drafts.AsNoTracking().Where(d => d.PackId == p.PackId && d.Channel == ContentChannel.LinkedIn).Select(d => d.Body).ToListAsync(ct);
+            static string Flat(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            var page = Flat(text);
+            var known = body.Select(b => Flat(b.Split('\n')[0])).Where(b => b.Length >= 12).Select(b => b[..Math.Min(40, b.Length)]).ToList();
+            var warning = known.Count == 0 || known.Any(k => page.Contains(k, StringComparison.OrdinalIgnoreCase)) ? null : "The text doesn't start like this post. Check that you copied the right one.";
+            return Results.Ok(new PasteResult(numbers, warning));
         });
 
         ws.MapPost("/learning/{action:regex(^(review|reset)$)}", async (string slug, string action, int? days, ClaimsPrincipal principal, SignalDeskDbContext db, MetricsDesk desk, WeightCoach coach,

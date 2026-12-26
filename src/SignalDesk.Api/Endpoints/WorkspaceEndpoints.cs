@@ -6,6 +6,7 @@ using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Providers;
 
 namespace SignalDesk.Api.Endpoints;
 
@@ -15,10 +16,18 @@ public sealed record BrandProfileDto(
     string Voice, string Audience, int ToneFormal, int ToneTechnical, int ToneOpinion,
     IReadOnlyList<string> BannedWords, IReadOnlyList<string> DefaultHashtags, IReadOnlyList<string> Languages,
     DateTime UpdatedAt, bool CanEdit, IReadOnlyList<string> BannedTopics);
-public sealed record ActivityDto(long Id, string Actor, string Action, string Details, string? RequestId, DateTime CreatedAt);
+public sealed record ActivityDto(long Id, string Actor, string Action, string Details, string? RequestId, DateTime CreatedAt, string? Text);
 
 public static class WorkspaceEndpoints
 {
+    private const int PageSize = 50;
+
+    private static bool CanSeeServices(WorkspaceMembership m) => RoleRules.CanSeeActivity(m.Role) && m.Workspace.Kind == WorkspaceKind.Real;
+
+    /// <summary>A search word as a LIKE pattern, with its own % and _ taken literally.</summary>
+    private static string? Like(string? q) => string.IsNullOrWhiteSpace(q) ? null
+        : "%" + q.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+
     public static void MapWorkspaceEndpoints(this WebApplication app)
     {
         app.MapGet("/api/me", async (ClaimsPrincipal principal, SignalDeskDbContext db) =>
@@ -70,22 +79,64 @@ public static class WorkspaceEndpoints
             return Results.Ok(ToDto(profile, canEdit: true));
         });
 
-        ws.MapGet("/activity", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db) =>
+        // Day 12: who did what, newest first, with filters. before = the last id of the page before.
+        ws.MapGet("/activity", async (string slug, string? who, string? q, long? before, ClaimsPrincipal principal, SignalDeskDbContext db, CancellationToken ct) =>
         {
-            var access = await WorkspaceAccess.FindAsync(db, principal, slug);
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
             if (!RoleRules.CanSeeActivity(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can see the activity log.");
 
             // This workspace's entries, plus sign-ins by its members.
             var memberIds = await db.WorkspaceMembers.Where(m => m.WorkspaceId == access.Workspace.Id)
-                .Select(m => m.UserId.ToString()).ToListAsync();
-            var rows = await db.ActivityLog.AsNoTracking()
+                .Select(m => m.UserId.ToString()).ToListAsync(ct);
+            // The details are JSON, so the search reads them as text.
+            var (like, exact) = (Like(q), q?.Trim());
+            var found = like is null ? db.ActivityLog : db.ActivityLog.FromSqlInterpolated(
+                $"SELECT * FROM activity_log WHERE action ILIKE {like} OR details::text ILIKE {like} OR request_id = {exact}");
+            var rows = found.AsNoTracking()
                 .Where(a => a.WorkspaceId == access.Workspace.Id ||
-                            (a.WorkspaceId == null && a.Action == ActivityActions.LoginSucceeded && memberIds.Contains(a.Actor)))
-                .OrderByDescending(a => a.Id).Take(100)
-                .Select(a => new ActivityDto(a.Id, a.Actor, a.Action, a.Details, a.RequestId, a.CreatedAt))
-                .ToListAsync();
-            return Results.Ok(rows);
+                            (a.WorkspaceId == null && a.Action == ActivityActions.LoginSucceeded && memberIds.Contains(a.Actor)));
+            if (who == "echo") rows = rows.Where(a => !memberIds.Contains(a.Actor));
+            if (who == "people") rows = rows.Where(a => memberIds.Contains(a.Actor));
+            if (who == "problems") rows = rows.Where(a => a.Action.Contains("fail"));
+            if (before is { } b) rows = rows.Where(a => a.Id < b);
+            var page = await rows.OrderByDescending(a => a.Id).Take(PageSize).Select(a => new { a.Id, a.Actor, a.Action, a.Details, a.RequestId, a.CreatedAt }).ToListAsync(ct);
+            var names = await db.Users.AsNoTracking().Where(u => memberIds.Contains(u.Id.ToString())).ToDictionaryAsync(u => u.Id.ToString(), u => u.DisplayName, ct);
+            return Results.Ok(page.Select(a => new ActivityDto(a.Id, names.GetValueOrDefault(a.Actor, a.Actor), a.Action, a.Details, a.RequestId, a.CreatedAt,
+                SignalDesk.Core.Echo.ActivityText.Sentence(a.Action, a.Details))));
+        });
+
+        // Day 12: the outside services, how they are doing, and every call to them. They serve the whole server, so only real workspaces' owners see them.
+        ws.MapGet("/services", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, ProviderMonitor monitor, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            return CanSeeServices(access) ? Results.Ok(monitor.Health()) : WorkspaceAccess.Forbidden("Only the owner of a real workspace can see the services.");
+        });
+
+        ws.MapGet("/services/calls", async (string slug, string? provider, bool? problems, string? requestId, long? before, ClaimsPrincipal principal, SignalDeskDbContext db, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!CanSeeServices(access)) return WorkspaceAccess.Forbidden("Only the owner of a real workspace can see the services.");
+            var rows = db.ProviderCalls.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrEmpty(provider)) rows = rows.Where(c => c.Provider == provider);
+            if (problems == true) rows = rows.Where(c => c.Error != null || c.Attempts > 1);
+            if (!string.IsNullOrWhiteSpace(requestId)) rows = rows.Where(c => c.RequestId == requestId.Trim());
+            if (before is { } b) rows = rows.Where(c => c.Id < b);
+            return Results.Ok(await rows.OrderByDescending(c => c.Id).Take(PageSize).ToListAsync(ct));
+        });
+
+        // Day 12: proves that alerts reach the owner's phone.
+        ws.MapPost("/services/test-alert", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, SignalDesk.Infrastructure.Telegram.TelegramClient telegram, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!CanSeeServices(access)) return WorkspaceAccess.Forbidden("Only the owner of a real workspace can send a test alert.");
+            if (!telegram.IsConfigured) return Results.Problem("Telegram is not set up on this server.", statusCode: StatusCodes.Status409Conflict);
+            try { await telegram.SendMessageAsync(telegram.OwnerChatId, "🔔 <b>Test alert</b>\nThis is where SignalDesk tells you when a service stops answering. Nothing is wrong.", null, ct); }
+            catch (HttpRequestException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway); }
+            return Results.Ok(new { message = "Sent to your Telegram." });
         });
 
         ws.MapPost("/test-email", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, IEmailSender email,

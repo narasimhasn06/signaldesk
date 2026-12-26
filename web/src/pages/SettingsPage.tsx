@@ -27,7 +27,8 @@ export default function SettingsPage() {
   if (!current) return null
   return (
     <>
-      <PageHeader title="Settings" subtitle={current.name} />
+      <PageHeader title="Settings" subtitle={current.name}
+        actions={current.role === 'Owner' && <Link to="/activity" className="text-sm font-medium text-brand hover:underline">Activity and services</Link>} />
       {/* key: switching workspace starts a fresh form */}
       <BrandProfileForm key={current.slug} workspace={current} />
       <ChannelsCard key={`channels-${current.slug}`} workspace={current} />
@@ -368,6 +369,18 @@ function TopicScoringEditor({ url, loaded, onSaved }: { url: string; loaded: Top
             <input type="checkbox" checked={form.sendToTelegram} disabled={readOnly} onChange={e => set('sendToTelegram', e.target.checked)} />
             Send the cards to my Telegram after the 06:30 shift
           </label>
+        </div>
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <ChipInput id="blocked-sites" label="Never use these sites" hint="Their news is dropped, and they never count as a source."
+            values={form.blockedSites} max={50} disabled={readOnly} placeholder="e.g. example.com" onChange={v => set('blockedSites', v)} prepare={v => v.toLowerCase()} />
+          {fields.blockedSites?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
+        </div>
+        <div>
+          <ChipInput id="allowed-sites" label="Use only these sites (optional)" hint="Leave this empty to allow every site. With entries, all other sites are ignored, so expect far fewer topics."
+            values={form.allowedSites} max={50} disabled={readOnly} placeholder="e.g. openai.com" onChange={v => set('allowedSites', v)} prepare={v => v.toLowerCase()} />
+          {fields.allowedSites?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)}
         </div>
       </div>
       {save.error && Object.keys(fields).length === 0 && <div className="mt-3"><ErrorNote message={(save.error as Error).message} /></div>}

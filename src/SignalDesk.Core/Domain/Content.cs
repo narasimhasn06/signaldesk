@@ -171,6 +171,9 @@ public sealed class Publication
     /// <summary>Day 9 (YouTube): the playlist the video was added to.</summary>
     public string? PlaylistId { get; set; }
 
+    /// <summary>Day 12 (LinkedIn): when Echo asked the owner for this post's numbers.</summary>
+    public DateTime? NumbersAskedAt { get; set; }
+
     /// <summary>Day 12: takes over what YouTube says about who can watch the video.</summary>
     public void SeeOnYouTube(string? privacy, DateTime? publishAt, DateTime? publishedAt, DateTime now)
     {

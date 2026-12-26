@@ -142,6 +142,7 @@ public static partial class ContentRules
         if (!allowEmoji && HasEmoji(all)) issues.Add("Has emoji, but this workspace writes without them (Settings → Writing).");
         foreach (var word in bannedWords.Where(b => b.Length > 0 && Regex.IsMatch(all, $@"(?<![\w-]){Regex.Escape(b)}(?![\w-])", RegexOptions.IgnoreCase)))
             issues.Add($"Uses the banned word \"{word}\".");
+        issues.AddRange(AdviceRules.Problems(all));
         return issues;
     }
 
@@ -151,6 +152,7 @@ public static partial class ContentRules
         var issues = new List<string>();
         if (string.IsNullOrWhiteSpace(linkedInBody)) issues.Add("The LinkedIn post is empty.");
         if (linkedInBody.Length > LinkedInHardLimit) issues.Add($"The LinkedIn post is over LinkedIn's {LinkedInHardLimit:N0} characters.");
+        issues.AddRange(AdviceRules.Problems(linkedInBody));
         return issues;
     }
 

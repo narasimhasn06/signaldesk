@@ -105,6 +105,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Instagram:GraphVersion"] = "v25.0",
             ["Instagram:PollSeconds"] = "0",
             ["Scheduler:Enabled"] = "false",
+            // Day 12: no waiting between tries, and one test's failures never cut a service off for the next.
+            ["Providers:RetryBaseMs"] = "0",
+            ["Providers:BreakerFailures"] = "0",
+            ["Providers:WatchEnabled"] = "false",
         }));
         builder.ConfigureTestServices(services =>
         {

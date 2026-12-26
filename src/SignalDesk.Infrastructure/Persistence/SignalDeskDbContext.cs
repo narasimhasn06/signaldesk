@@ -36,6 +36,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<MetricReading> MetricReadings => Set<MetricReading>();
     public DbSet<FollowerReading> FollowerReadings => Set<FollowerReading>();
     public DbSet<MetricsState> MetricsStates => Set<MetricsState>();
+    public DbSet<ProviderCall> ProviderCalls => Set<ProviderCall>();
     public DbSet<WeightReview> WeightReviews => Set<WeightReview>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -205,6 +206,8 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(s => s.FocusKeywords).HasColumnType("text[]");
             e.Property(s => s.LearnWeights).HasDefaultValue(true).ValueGeneratedNever();
             e.Property(s => s.OwnerWeights).HasColumnType("integer[]");
+            e.Property(s => s.BlockedSites).HasColumnType("text[]").HasDefaultValueSql("'{}'");
+            e.Property(s => s.AllowedSites).HasColumnType("text[]").HasDefaultValueSql("'{}'");
             e.HasOne<Workspace>().WithOne().HasForeignKey<TopicSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -437,6 +440,18 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(r => r.Reason).HasMaxLength(400);
             e.HasIndex(r => new { r.WorkspaceId, r.At });
             e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ProviderCall>(e =>
+        {
+            e.ToTable("provider_calls");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Provider).HasMaxLength(20);
+            e.Property(c => c.Method).HasMaxLength(10);
+            e.Property(c => c.Target).HasMaxLength(200);
+            e.Property(c => c.Error).HasMaxLength(300);
+            e.Property(c => c.RequestId).HasMaxLength(64);
+            e.HasIndex(c => c.At);
         });
 
         // Day 7: finished Shorts.

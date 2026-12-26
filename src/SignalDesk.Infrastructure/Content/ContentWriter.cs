@@ -190,6 +190,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         sb.AppendLine();
         sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
         sb.AppendLine("quotes that are not in them, even if the instruction asks for them. Opinions and advice are fine.");
+        sb.AppendLine(AdviceRules.PromptRule);
         sb.AppendLine();
         sb.AppendLine("SOURCES:");
         foreach (var s in input.Sources) sb.AppendLine($"[{s.Number}] {s.SourceName}: {s.Title}. {s.Summary}");
@@ -238,6 +239,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine, but advice must not");
         sb.AppendLine("promise a benefit (faster, cheaper, more accurate, lower latency) that no source states. When a source says a figure is the");
         sb.AppendLine("maker's own, each draft that uses it says who reports it, by name (\"Cultured Code says\"). Never tell readers to adopt something new without a caveat.");
+        sb.AppendLine();
+        sb.AppendLine(AdviceRules.PromptRule);
         sb.AppendLine();
         sb.AppendLine($"TOPIC: {t.Title}");
         if (t.WhatHappened.Length > 0) sb.AppendLine($"What happened: {t.WhatHappened}");

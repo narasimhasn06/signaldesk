@@ -1,3 +1,4 @@
+using SignalDesk.Core.Radar;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -32,10 +33,11 @@ public sealed record TopicsDto(string? Date, IReadOnlyList<string> Dates, IReadO
     bool TelegramReady);
 
 public sealed record TopicSettingsDto(int WeightRecency, int WeightSources, int WeightDepth, int WeightFit, int WeightNovelty,
-    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string> FocusKeywords, bool CanEdit, int MinTrust, int MinInterest);
+    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string> FocusKeywords, bool CanEdit, int MinTrust, int MinInterest, IReadOnlyList<string> BlockedSites, IReadOnlyList<string> AllowedSites);
 
 public sealed record TopicSettingsInput(int WeightRecency, int WeightSources, int WeightDepth, int WeightFit, int WeightNovelty,
-    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string>? FocusKeywords, int? MinTrust = null, int? MinInterest = null);
+    int CardsPerBuild, bool SendToTelegram, IReadOnlyList<string>? FocusKeywords, int? MinTrust = null, int? MinInterest = null,
+    IReadOnlyList<string>? BlockedSites = null, IReadOnlyList<string>? AllowedSites = null);
 
 public sealed record CombineInput(Guid IntoId);
 
@@ -162,6 +164,12 @@ public static class TopicEndpoints
             if (input.MinInterest is < 0 or > 100) errors["minInterest"] = ["Use 0 to 100 for interest."];
             if (keywords.Count > 30) errors["focusKeywords"] = ["Use at most 30 keywords."];
             if (keywords.Any(k => k.Length > 40)) errors["focusKeywords"] = ["Each keyword must be under 40 characters."];
+            foreach (var (field, sites) in new[] { ("blockedSites", input.BlockedSites), ("allowedSites", input.AllowedSites) })
+            {
+                if (sites is null) continue;
+                if (sites.FirstOrDefault(x => SiteRules.Clean(x) is null) is { } wrong) errors[field] = [$"\"{(wrong.Length > 60 ? wrong[..60] : wrong)}\" is not a website: write it like example.com."];
+                else if (sites.Count > SiteRules.Max) errors[field] = [$"Use at most {SiteRules.Max} sites."];
+            }
             if (errors.Count > 0) return Results.ValidationProblem(errors, "Please fix the items below.");
 
             var s = await TopicBuilder.SettingsFor(db, access.Workspace.Id, clock.GetUtcNow().UtcDateTime, ct);
@@ -174,12 +182,14 @@ public static class TopicEndpoints
             s.CardsPerBuild = input.CardsPerBuild;
             s.SendToTelegram = input.SendToTelegram;
             s.FocusKeywords = keywords;
+            if (input.BlockedSites is not null) s.BlockedSites = [.. input.BlockedSites.Select(x => SiteRules.Clean(x)!).Distinct()];
+            if (input.AllowedSites is not null) s.AllowedSites = [.. input.AllowedSites.Select(x => SiteRules.Clean(x)!).Distinct()];
             s.MinTrust = input.MinTrust ?? s.MinTrust;
             s.MinInterest = input.MinInterest ?? s.MinInterest;
             s.UpdatedAt = clock.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
             await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.TopicSettingsSaved,
-                new { weights, s.CardsPerBuild, s.SendToTelegram, s.MinTrust, s.MinInterest, keywords = keywords.Count }, http.TraceIdentifier, ct);
+                new { weights, s.CardsPerBuild, s.SendToTelegram, s.MinTrust, s.MinInterest, keywords = keywords.Count, blockedSites = s.BlockedSites.Count, allowedSites = s.AllowedSites.Count }, http.TraceIdentifier, ct);
             return Results.Ok(ToDto(s, canEdit: true));
         });
 
@@ -259,5 +269,5 @@ public static class TopicEndpoints
     }
 
     private static TopicSettingsDto ToDto(TopicSettings s, bool canEdit) => new(s.WeightRecency, s.WeightSources, s.WeightDepth,
-        s.WeightFit, s.WeightNovelty, s.CardsPerBuild, s.SendToTelegram, s.FocusKeywords, canEdit, s.MinTrust, s.MinInterest);
+        s.WeightFit, s.WeightNovelty, s.CardsPerBuild, s.SendToTelegram, s.FocusKeywords, canEdit, s.MinTrust, s.MinInterest, s.BlockedSites, s.AllowedSites);
 }

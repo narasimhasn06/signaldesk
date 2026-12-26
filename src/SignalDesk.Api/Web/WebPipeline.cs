@@ -1,3 +1,4 @@
+using SignalDesk.Infrastructure.Providers;
 using Serilog.Context;
 
 namespace SignalDesk.Api;
@@ -13,6 +14,7 @@ public static class WebPipeline
         if (id.Length is 0 or > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
             id = Guid.NewGuid().ToString("N");
         ctx.TraceIdentifier = id;
+        CallScope.RequestId = id;
         ctx.Response.OnStarting(() =>
         {
             ctx.Response.Headers[CorrelationHeader] = id;

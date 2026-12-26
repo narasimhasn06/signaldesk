@@ -1191,6 +1191,68 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("news_items", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.ProviderCall", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("error");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<int>("Milliseconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("milliseconds");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_id");
+
+                    b.Property<int?>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("target");
+
+                    b.HasKey("Id")
+                        .HasName("pk_provider_calls");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_provider_calls_at");
+
+                    b.ToTable("provider_calls", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.Publication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1240,6 +1302,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("external_id");
+
+                    b.Property<DateTime?>("NumbersAskedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("numbers_asked_at");
 
                     b.Property<Guid>("PackId")
                         .HasColumnType("uuid")
@@ -1809,6 +1875,20 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
+
+                    b.PrimitiveCollection<List<string>>("AllowedSites")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_sites")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.PrimitiveCollection<List<string>>("BlockedSites")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("blocked_sites")
+                        .HasDefaultValueSql("'{}'");
 
                     b.Property<int>("CardsPerBuild")
                         .HasColumnType("integer")

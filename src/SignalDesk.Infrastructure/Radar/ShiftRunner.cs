@@ -72,6 +72,7 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
 
         // 2. Filter.
         var banned = profile?.BannedTopics ?? [];
+        var sites = await db.TopicSettings.AsNoTracking().Where(s => s.WorkspaceId == workspace.Id).Select(s => new { s.AllowedSites, s.BlockedSites }).SingleOrDefaultAsync(ct);
         var maxAge = TimeSpan.FromHours(o.MaxAgeHours);
         var filtered = new Dictionary<string, int>();
         var accepted = new List<AcceptedItem>();
@@ -87,6 +88,7 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
                 var item = raw with { SourceName = source.Name, SourceWeight = source.Weight, SourceKind = source.Kind };
                 var reason = NewsFilters.Check(item, now, maxAge, banned, source.RequireAiKeywords,
                     allowUndated: source.Kind == SourceKind.GroundedSearch, out var publishedAt);
+                if (reason == DropReason.None && sites is not null && !SiteRules.Allows(item.Url, sites.AllowedSites, sites.BlockedSites)) reason = DropReason.BlockedSite;
                 if (reason != DropReason.None)
                 {
                     var key = reason.ToString();

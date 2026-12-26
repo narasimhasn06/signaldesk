@@ -7,6 +7,7 @@ import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
 import TodayPage from './pages/TodayPage'
 import MetricsPage from './pages/MetricsPage'
+import ActivityPage from './pages/ActivityPage'
 import SettingsPage from './pages/SettingsPage'
 import NewsPage from './pages/NewsPage'
 import TopicsPage from './pages/TopicsPage'
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
       { path: '/calendar', element: <CalendarPage /> },
       { path: '/echo', element: <EchoPage /> },
       { path: '/metrics', element: <MetricsPage /> },
+      { path: '/activity', element: <ActivityPage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },
