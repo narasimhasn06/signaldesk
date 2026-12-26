@@ -48,8 +48,9 @@ export function PrivacyPage() {
         <li><strong>Upload videos</strong> (youtube.upload): to upload a Short that the owner has approved in SignalDesk, with its title,
           description, tags, privacy setting and the label for altered or synthetic content. Nothing is uploaded without that approval.</li>
         <li><strong>View your YouTube account</strong> (youtube.readonly): to read the connected channel's id and name (shown in Settings), the
-          list of its playlists (to choose one in Settings), and, once a day, the privacy and processing status, views, likes and number of
-          comments of the videos published from SignalDesk, and the channel's subscriber count. These are shown to the members of the
+          list of its playlists (to choose one in Settings), the privacy and processing status of the videos published from
+          SignalDesk (every half hour while a video is still private), and, once a day, their views, likes and number of comments and the
+          channel's subscriber count. These are shown to the members of the
           workspace on the Metrics page and in the owner's reports.</li>
         <li><strong>Manage your YouTube account</strong> (youtube): only to set the uploaded Short's thumbnail and add it to the playlist the
           owner chose in Settings. YouTube offers no narrower permission for adding a video to a playlist. SignalDesk makes no other changes
@@ -81,8 +82,8 @@ export function PrivacyPage() {
         <li><strong>Sign-in:</strong> name, email and a hashed password for each SignalDesk user; the session is kept in your browser.</li>
         <li><strong>News and drafts:</strong> public articles and feeds, and the drafts, edits and approvals made in SignalDesk.</li>
         <li><strong>Other connected accounts:</strong> LinkedIn (to post as the member who connected it) and Instagram (to read the connected
-          professional account's id and username, check its daily publishing limit, and publish approved Shorts as Reels with Instagram's AI
-          info label), handled the same way: encrypted tokens, publishing only after approval, scheduled posts checked again at their time.</li>
+          professional account's id and username, check its daily publishing limit, publish approved Shorts as Reels with Instagram's AI info label, and read, once
+          a day, those Reels' numbers and the follower count), handled the same way: encrypted tokens, publishing only after approval, scheduled posts checked again at their time.</li>
         <li><strong>Service providers</strong> that process data for SignalDesk: Google Gemini (writing and checking drafts), ElevenLabs (voice
           and lip-sync for the operator's own recorded voice and face), Cloudflare R2 (storing finished videos), Telegram (approval messages to
           the operator), and the hosting and database providers.</li>

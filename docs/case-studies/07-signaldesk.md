@@ -36,8 +36,8 @@ These are early numbers from the real workspace, read on 26 December 2026, four 
 | | |
 | --- | --- |
 | Posts published | 7 (3 on LinkedIn, 2 on YouTube, 2 on Instagram) from 3 stories |
-| Views on LinkedIn | 688 on 3 posts |
-| Views on YouTube | 24 on the first Short |
+| Views on LinkedIn | 688 on the 2 posts with numbers so far |
+| Views on YouTube | 24 on 2 Shorts |
 | AI cost | $1.10 in total at list prices, hosting not included |
 | Hosting | One Render server at $25 a month, plus Neon, Vercel and Cloudflare R2 |
 | Owner's time to approve | 31 minutes, the typical wait after a draft is ready (25 December) |
