@@ -25,7 +25,7 @@ public sealed record InstagramState(string State, string Reason, bool Connected,
 /// set. Processing takes up to a few minutes, so the Studio's Publish queues the Reel and the scheduler runs this.
 /// </summary>
 public sealed class InstagramPublisher(SignalDeskDbContext db, ContentPackService packs, InstagramConnector connector, InstagramClient instagram,
-    ThumbnailService thumbnails, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<InstagramPublisher> log)
+    ThumbnailService thumbnails, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<InstagramPublisher> log, PinnedComment pinned)
 {
     private static readonly ConcurrentDictionary<Guid, byte> InFlight = new();
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -139,6 +139,7 @@ public sealed class InstagramPublisher(SignalDeskDbContext db, ContentPackServic
             new { packId = pack.Id, compositionId = short_.Id, publication.Url, shareToFeed, aiLabel = instagram.Options.AiLabel, publication.Error },
             requestId, CancellationToken.None);
         await TellTelegramAsync(pack, publication, CancellationToken.None);
+        await pinned.SendAsync(publication, CancellationToken.None);
         var extra = notes.Count == 0 ? "" : " " + string.Join(" ", notes);
         return publication.Succeeded
             ? new(true, $"Reel published on Instagram: {publication.Url}.{extra}", pack)

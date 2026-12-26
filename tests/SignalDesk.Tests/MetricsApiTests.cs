@@ -10,7 +10,11 @@ using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Metrics;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Integrations;
+using SignalDesk.Infrastructure.Telegram;
 using SignalDesk.Infrastructure.Seed;
+using SignalDesk.Infrastructure.Integrations;
+using SignalDesk.Infrastructure.Telegram;
 
 namespace SignalDesk.Tests;
 
@@ -22,6 +26,7 @@ public class MetricsApiTests(ApiFactory factory) : IAsyncLifetime
     private static readonly DateTime Start = new(2026, 12, 26, 2, 0, 0, DateTimeKind.Utc);   // Saturday 07:30 in India
     private readonly Clock _clock = new() { Now = Start };
     private WebApplicationFactory<Program> _app = null!;
+    private readonly HardeningApiTests.Phone _phone = new();
     private Guid _ws;
 
     private sealed class Clock : TimeProvider
@@ -32,7 +37,12 @@ public class MetricsApiTests(ApiFactory factory) : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _app = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(_clock)));
+        _app = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<TimeProvider>(_clock);
+            s.Configure<TelegramOptions>(o => { o.BotToken = "123:TEST"; o.OwnerChatId = "1"; o.UpdatesMode = "webhook"; });
+            s.AddHttpClient(TelegramClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _phone);
+        }));
         await In(async s =>
         {
             var db = s.GetRequiredService<SignalDeskDbContext>();
@@ -136,6 +146,30 @@ public class MetricsApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Contains("|Drafted 1, published 1 (YouTube).|", await Standup());
         _clock.Now = _clock.Now.AddDays(1);
         Assert.StartsWith("Drafted 1, published 1 (YouTube).|", await Standup());
+    }
+
+    [Fact]
+    public async Task The_comment_to_pin_reaches_the_phone_once_when_the_Short_goes_public()
+    {
+        var pack = await Pack(Start.AddMinutes(-30), "Pinned", 0.5, (ContentChannel.YouTube, FakeYouTube.VideoId, null));
+        await In(async s =>
+        {
+            var db = s.GetRequiredService<SignalDeskDbContext>();
+            db.Drafts.Add(new Draft { PackId = pack, Channel = ContentChannel.YouTube, Version = 1, Title = "T", Body = "B", Comment = "Old words", IsCurrent = false, CreatedAt = Start });
+            db.Drafts.Add(new Draft { PackId = pack, Channel = ContentChannel.YouTube, Version = 2, Title = "T", Body = "B", Comment = "Measured by <Acme>.\n\nWould you use it?", CreatedAt = Start });
+            return await db.SaveChangesAsync();
+        });
+        await Tick();
+        Assert.Empty(_phone.Texts);                  // still private: nobody can comment yet
+        (factory.YouTube.PrivacyNow, factory.YouTube.PublishedAt) = ("public", "2026-12-26T13:00:00Z");
+        for (var i = 1; i <= 3; i++)
+        {
+            _clock.Now = Start.AddMinutes(35 * i);    // the third one is the 08:00 reading
+            await Tick();
+        }
+        var text = Assert.Single(_phone.Texts);
+        Assert.Contains("<code>Measured by &lt;Acme&gt;.\n\nWould you use it?</code>", text);
+        Assert.Contains("Pin", text);
     }
 
     [Fact]

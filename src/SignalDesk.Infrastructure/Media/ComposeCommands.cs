@@ -52,7 +52,7 @@ public static class ComposeCommands
         for (var i = 0; i < lines.Count; i++, y += (int)(size * 1.2))
             f.Add(Text(s.Fonts.Bold, Write(files, dir, $"b{beat.Number}-h{i}", lines[i]), size, "#FFFFFF", "80", Num(y)));
         if (beat.KeyNumber is { Length: > 0 } key && !beat.Headline.Contains(key, StringComparison.Ordinal))
-            f.Add(Text(s.Fonts.Bold, Write(files, dir, $"b{beat.Number}-k", key), 200, light, "80", Num(y + 40)));
+            f.Add(Text(s.Fonts.Bold, Write(files, dir, $"b{beat.Number}-k", key), Math.Clamp((int)(920 / (key.Length * 0.62)), 70, 200), light, "80", Num(y + 40)));
         if (footer.Length > 0)
             f.Add(Text(s.Fonts.Regular, Write(files, dir, $"b{beat.Number}-f", footer), 30, "#FFFFFF@0.6", "80", "h-120"));
         return Still(s.Background, f, output, files);

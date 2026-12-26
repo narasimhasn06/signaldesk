@@ -36,7 +36,9 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Live checks: test alert on Telegram, services list, LinkedIn paste on two real posts, 08:00 reading, trend lines, backup made and restored (Postgres 18).
 - First morning without a card: 39 new stories, 10 topics read, none reached trust 80, 5 under "Needs a look". The log now records such a morning.
 - Two different code repositories are never joined into one topic; the calendar shows when a Short went public; the Activity page uses plain sentences.
-- README and case study written. 322 tests.
+- README and case study written. 324 tests.
+- Every pack now has a comment to pin under its Short and Reel: written and fact-checked with the drafts, copied from the Studio, sent to Telegram once the video is public. YouTube and Instagram have no way for an app to pin it.
+- Key figures on the video cards show their unit ("23 GiB").
 - Walkthrough video public on YouTube: https://youtu.be/SQ6li9jQ6_A (1:55, chapters, subtitles). Launch texts are in the "SignalDesk Launch Pack" doc.
 - Day 13 agreed: Uploads page, YesterOops workspace, adding channels (`plan/day-13-uploads.md`). Starts after the launch.
 

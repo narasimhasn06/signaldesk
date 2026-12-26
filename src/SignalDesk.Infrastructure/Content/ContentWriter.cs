@@ -204,14 +204,15 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
                 "{\"body\":\"...\"}"),
             ContentChannel.Script => ("the spoken Short script: hook, three beats and a call to action separated by blank lines, 120-150 words in total; "
                 + "plus 3-4 on-screen headlines under 45 characters each.", "{\"body\":\"...\",\"lines\":[\"...\"]}"),
-            ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links) and 8-12 tags.",
-                "{\"title\":\"...\",\"body\":\"...\",\"tags\":[\"...\"]}"),
-            _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters.", "{\"body\":\"...\"}"),
+            ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links), 8-12 tags and the pinned comment (under 300 characters, no links).",
+                "{\"title\":\"...\",\"body\":\"...\",\"tags\":[\"...\"],\"comment\":\"...\"}"),
+            _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters; and the pinned comment (under 300 characters, no links).", "{\"body\":\"...\",\"comment\":\"...\"}"),
         };
         sb.AppendLine($"THE DRAFT is {what}");
         if (current.Title.Length > 0) sb.AppendLine($"Title: {current.Title}");
         sb.AppendLine("Text:");
         sb.AppendLine(current.Body);
+        if (channel is ContentChannel.YouTube or ContentChannel.Instagram) sb.AppendLine($"Pinned comment: {(current.Comment.Length > 0 ? current.Comment : "(none yet: write one)")}");
         if (current.Lines.Count > 0) sb.AppendLine($"Headlines: {string.Join(" | ", current.Lines)}");
         if (current.Tags.Count > 0) sb.AppendLine($"Tags: {string.Join(", ", current.Tags)}");
         sb.AppendLine();
@@ -268,7 +269,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             {"linkedin":{"text":"...","hashtags":["...","...","..."]},
              "script":{"hook":"...","beats":["...","...","..."],"cta":"...","headlines":["...","...","..."]},
              "youtube":{"title":"...","description":"...","tags":["..."]},
-             "instagram":{"caption":"...","hashtags":["..."]}}
+             "instagram":{"caption":"...","hashtags":["..."]},
+             "pinnedComment":"..."}
             """);
         sb.AppendLine("""
             LinkedIn text: plain text. A one-line hook, a blank line, 3 to 5 short points (each on its own line starting with "- "),
@@ -280,6 +282,9 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
             YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.
             Instagram: caption of 2-4 short sentences that names the sources; 5-8 hashtags.
+            Pinned comment: the first comment under the Short and the Reel, under 300 characters. One or two sentences with a true detail
+            or limit that the script leaves out (who measured a figure, a condition, an end date), a blank line, then one easy question
+            viewers can answer from their own experience. No links, no hashtags, no request to follow or like.
             Hashtags and tags are single words without spaces or the # sign.
             """);
         if (previousProblems.Count > 0)
@@ -304,7 +309,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             linkedIn, [.. brandTags, "AI", "AINews", "Automation"],
             hook, beats, "Follow for more AI news, explained simply.", headlines,
             Cut(t.Title, ContentRules.YouTubeTitleMax), string.Join(" ", points.Take(2)), ["AI", "AI news", "artificial intelligence", "automation"],
-            caption, [.. brandTags, "AI", "AINews", "ArtificialIntelligence", "Tech", "Automation"]);
+            caption, [.. brandTags, "AI", "AINews", "ArtificialIntelligence", "Tech", "Automation"],
+            "Would you use this in your own work? Tell us how, or what stops you.");
     }
 
     private static string FirstSentence(string s)

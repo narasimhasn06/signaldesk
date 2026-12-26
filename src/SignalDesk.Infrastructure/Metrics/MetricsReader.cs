@@ -4,6 +4,7 @@ using SignalDesk.Core.Domain;
 using SignalDesk.Core.Echo;
 using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Channels;
+using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Persistence;
 
 namespace SignalDesk.Infrastructure.Metrics;
@@ -16,7 +17,7 @@ public sealed record MetricsRun(int Posts, IReadOnlyList<string> Notes);
 /// the owner types those in.
 /// </summary>
 public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTube, YouTubeClient youTubeApi, InstagramConnector instagram,
-    InstagramClient instagramApi, IActivityLogger activity, TimeProvider clock, ILogger<MetricsReader> log)
+    InstagramClient instagramApi, IActivityLogger activity, TimeProvider clock, ILogger<MetricsReader> log, PinnedComment pinned)
 {
     public static readonly TimeOnly DailyAt = new(8, 0);
     public const int Days = 30;
@@ -60,6 +61,7 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
         foreach (var r in rows)
             if (seen[r.ExternalId!].FirstOrDefault() is { } v) r.SeeOnYouTube(v.Privacy, v.PublishAt, v.PublishedAt, Now);
         await db.SaveChangesAsync(ct);
+        foreach (var r in rows.Where(r => r.PublicAt is not null)) await pinned.SendAsync(r, ct);
     }
 
     public async Task<MetricsRun> ReadAsync(Workspace w, string by, string? requestId, CancellationToken ct)
@@ -70,6 +72,7 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
         var channels = await db.ChannelConnections.AsNoTracking().Where(c => c.WorkspaceId == w.Id).Select(c => c.Channel).ToListAsync(ct);
         var notes = new List<string>();
         var read = 0;
+        var nowPublic = new List<Publication>();
 
         if (channels.Contains(YouTubeConnector.Channel))
             await TryAsync("YouTube", async () =>
@@ -83,7 +86,9 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
                     {
                         p.CheckedAt = now;
                         if (seen[p.ExternalId!].FirstOrDefault() is not { } v) continue;
+                        var wasPublic = p.PublicAt is not null;
                         p.SeeOnYouTube(v.Privacy, v.PublishAt, v.PublishedAt, now);
+                        if (!wasPublic && p.PublicAt is not null) nowPublic.Add(p);
                         if (p.PublicAt is null) continue;
                         Add(p, new MetricReading { Views = v.Views, Likes = v.Likes, Comments = v.Comments });
                     }
@@ -121,6 +126,7 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
         if (state is null) db.MetricsStates.Add(state = new MetricsState { WorkspaceId = w.Id });
         (state.LastReadAt, state.Notes) = (now, notes);
         await db.SaveChangesAsync(ct);
+        foreach (var p in nowPublic) await pinned.SendAsync(p, ct);
         if (read > 0) await activity.LogAsync(w.Id, by, ActivityActions.MetricsRead, new { posts = read, notes }, requestId, ct);
         return new MetricsRun(read, notes);
 

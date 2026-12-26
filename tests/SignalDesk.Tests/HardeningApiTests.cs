@@ -32,7 +32,7 @@ public class HardeningApiTests(ApiFactory factory) : IAsyncLifetime
         public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
     }
 
-    private sealed class Phone : HttpMessageHandler
+    internal sealed class Phone : HttpMessageHandler
     {
         public List<string> Texts { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

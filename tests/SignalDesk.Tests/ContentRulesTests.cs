@@ -57,6 +57,22 @@ public class ContentRulesTests
     }
 
     [Fact]
+    public void The_pinned_comment_goes_under_the_Short_and_the_Reel_without_links_and_its_numbers_are_checked()
+    {
+        var pack = Parse(GoodPack.TrimEnd()[..^1] + """, "pinnedComment":"Limits doubled to 9,999 messages, see https://x.test/a\n\nHave you switched?"}""", []);
+        var drafts = ContentRules.Compose(pack, ContentRules.RankLinks(Sources), LinkPlacement.Body, allowEmoji: false);
+        var shown = drafts.Where(d => d.Comment.Length > 0).ToList();
+        Assert.Equal([ContentChannel.YouTube, ContentChannel.Instagram], shown.Select(d => d.Channel));
+        Assert.All(shown, d => Assert.Equal("Limits doubled to 9,999 messages, see\n\nHave you switched?", d.Comment));
+
+        var stored = shown.Select(d => new Draft { Channel = d.Channel, Title = d.Title, Body = d.Body, Comment = d.Comment, Tags = [.. d.Tags] }).ToList();
+        Assert.Contains("Have you switched?", FactChecker.Prompt(stored, Sources));
+        Assert.Equal(2, FactChecker.Numbers(Guid.NewGuid(), stored, Sources, Now, []).Count(c => c.Verdict == ClaimVerdict.Unsupported && c.Reason.Contains("999", StringComparison.Ordinal)));
+        Assert.Contains(ContentRules.Issues(ContentChannel.YouTube, "T", "B", [], [], false, [], new string('a', 301)), i => i.Contains("pinned comment", StringComparison.Ordinal));
+        Assert.Equal("", Parse(GoodPack, []).PinnedComment);     // an answer without one still makes a pack
+    }
+
+    [Fact]
     public void Links_go_news_sites_first_one_per_site_video_and_search_last()
     {
         var ranked = ContentRules.RankLinks(Sources);

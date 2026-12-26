@@ -10,7 +10,7 @@ public sealed record WrittenPack(
     string LinkedInText, IReadOnlyList<string> LinkedInHashtags,
     string ScriptHook, IReadOnlyList<string> ScriptBeats, string ScriptCta, IReadOnlyList<string> ScriptHeadlines,
     string YouTubeTitle, string YouTubeDescription, IReadOnlyList<string> YouTubeTags,
-    string InstagramCaption, IReadOnlyList<string> InstagramHashtags);
+    string InstagramCaption, IReadOnlyList<string> InstagramHashtags, string PinnedComment = "");
 
 /// <summary>One news item behind the topic, numbered as the writer and checker see it.</summary>
 public sealed record PackSource(int Number, string Url, string SourceName, string Title, string Summary, int Weight, bool FromSearch);
@@ -33,6 +33,8 @@ public static partial class ContentRules
     public const int InstagramCaptionLimit = 2200;
     public const int HeadlineMax = 60;
     public const int MaxLinks = 3;
+    /// <summary>The comment pinned under a Short or Reel: short enough to show without "read more".</summary>
+    public const int PinnedCommentMax = 300;
 
     /// <summary>
     /// Reads the writer's answer. Every field is required; lists may be short (the checks warn about counts).
@@ -52,7 +54,8 @@ public static partial class ContentRules
             Str(sc, "script.hook", "hook", errors), Strings(sc, "script.beats", "beats", errors), Str(sc, "script.cta", "cta", errors),
             Strings(sc, "script.headlines", "headlines", errors),
             Str(yt, "youtube.title", "title", errors), Str(yt, "youtube.description", "description", errors), Strings(yt, "youtube.tags", "tags", errors),
-            Str(ig, "instagram.caption", "caption", errors), Strings(ig, "instagram.hashtags", "hashtags", errors));
+            Str(ig, "instagram.caption", "caption", errors), Strings(ig, "instagram.hashtags", "hashtags", errors),
+            root.TryGetProperty("pinnedComment", out var pin) && pin.ValueKind == JsonValueKind.String ? pin.GetString()!.Trim() : "");
         if (pack.ScriptBeats.Count == 0) errors.Add("script.beats is empty");
         return errors.Count == 0 ? pack : null;
     }
@@ -96,18 +99,21 @@ public static partial class ContentRules
         var igTags = Hashtags(w.InstagramHashtags, 8);
         if (igTags.Count > 0) ig.Append("\n\n").Append(string.Join(' ', igTags));
 
+        // Links in comments under Shorts and Reels can't be tapped, so none are kept.
+        var pinned = BlankLinesRegex().Replace(LinkRegex().Replace(Clean(w.PinnedComment), ""), "\n\n").Trim();
+
         return
         [
             new(ContentChannel.LinkedIn, "", li.ToString(), comment, [], []),
             new(ContentChannel.Script, "", script, "", [], headlines),
-            new(ContentChannel.YouTube, Truncate(Clean(w.YouTubeTitle), YouTubeTitleHardLimit), yt.ToString(), "", ytTags, []),
-            new(ContentChannel.Instagram, "", ig.ToString(), "", [], []),
+            new(ContentChannel.YouTube, Truncate(Clean(w.YouTubeTitle), YouTubeTitleHardLimit), yt.ToString(), pinned, ytTags, []),
+            new(ContentChannel.Instagram, "", ig.ToString(), pinned, [], []),
         ];
     }
 
     /// <summary>Warnings shown next to a draft. They don't block approval; see <see cref="BlockingIssues"/>.</summary>
     public static List<string> Issues(ContentChannel channel, string title, string body, IReadOnlyList<string> tags,
-        IReadOnlyList<string> lines, bool allowEmoji, IReadOnlyList<string> bannedWords)
+        IReadOnlyList<string> lines, bool allowEmoji, IReadOnlyList<string> bannedWords, string comment = "")
     {
         var issues = new List<string>();
         switch (channel)
@@ -138,7 +144,12 @@ public static partial class ContentRules
                 if (body.Length > InstagramCaptionLimit) issues.Add($"The caption is over Instagram's {InstagramCaptionLimit:N0} characters.");
                 break;
         }
-        var all = string.Join('\n', new[] { title, body }.Concat(lines));
+        if (channel is ContentChannel.YouTube or ContentChannel.Instagram)
+        {
+            if (comment.Length > PinnedCommentMax) issues.Add($"The pinned comment is {comment.Length} characters: keep it under {PinnedCommentMax}.");
+            if (LinkRegex().IsMatch(comment)) issues.Add("The pinned comment has a link: viewers can't tap links in comments there.");
+        }
+        var all = string.Join('\n', new[] { title, body, comment }.Concat(lines));
         if (!allowEmoji && HasEmoji(all)) issues.Add("Has emoji, but this workspace writes without them (Settings → Writing).");
         foreach (var word in bannedWords.Where(b => b.Length > 0 && Regex.IsMatch(all, $@"(?<![\w-]){Regex.Escape(b)}(?![\w-])", RegexOptions.IgnoreCase)))
             issues.Add($"Uses the banned word \"{word}\".");
@@ -227,6 +238,12 @@ public static partial class ContentRules
         return v.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim())
             .Where(s => s.Length > 0).ToList();
     }
+
+    [GeneratedRegex(@"https?://\S+")]
+    private static partial Regex LinkRegex();
+
+    [GeneratedRegex(@"\s*\n\s*\n\s*")]
+    private static partial Regex BlankLinesRegex();
 
     [GeneratedRegex(@"(?<![\w#])#\w+")]
     private static partial Regex HashtagRegex();

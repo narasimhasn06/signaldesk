@@ -40,7 +40,7 @@ These are early numbers from the real workspace, read on 26 December 2026, four 
 | AI cost | $1.10 in total at list prices, hosting not included |
 | Hosting | One Render server at $25 a month, plus Neon, Vercel and Cloudflare R2 |
 | Owner's time to approve | 31 minutes, the typical wait after a draft is ready (25 December) |
-| Automated tests | 322 |
+| Automated tests | 324 |
 
 It is too early to say whether SignalDesk grows an audience. None of the first three LinkedIn posts was approved without edits by the owner, so the writing rules were tightened on 25 December.
 

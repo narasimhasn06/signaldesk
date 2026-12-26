@@ -28,7 +28,7 @@ public sealed record UploadRequest(string? Privacy, DateTime? PublishAt);
 /// from the YouTube draft; the AI disclosure is always set. The link goes to <c>publications</c> and to Telegram.
 /// </summary>
 public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService packs, YouTubeConnector connector, YouTubeClient youTube,
-    IMediaStorage storage, ThumbnailService thumbnails, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<YouTubePublisher> log)
+    IMediaStorage storage, ThumbnailService thumbnails, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<YouTubePublisher> log, PinnedComment pinned)
 {
     private static readonly ConcurrentDictionary<Guid, byte> InFlight = new();
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -158,6 +158,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
             new { packId = pack.Id, compositionId = short_.Id, publication.Url, privacy = publication.Privacy, scheduledAt = publication.ScheduledAt, publication.Error },
             requestId, CancellationToken.None);
         await TellTelegramAsync(pack, publication, CancellationToken.None);
+        if (publication.PublicAt is not null) await pinned.SendAsync(publication, CancellationToken.None);
         return publication.Succeeded
             ? new(true, $"Short uploaded to YouTube ({publication.Privacy}): {publication.Url}.{Join(extras)}", pack)
             : new(false, $"YouTube refused the upload: {publication.Error}", pack);
@@ -296,8 +297,10 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
                     new { packId = pack.Id, row.Url, deletedOnYouTube = true }, null, ct);
                 return new(true, "That video is no longer on YouTube (deleted), so this pack can upload the Short again.", pack);
             }
+            var wasPublic = row.PublicAt is not null;
             row.SeeOnYouTube(status.Privacy, status.PublishAt, status.PublishedAt, Now);
             await db.SaveChangesAsync(ct);
+            if (!wasPublic && row.PublicAt is not null) await pinned.SendAsync(row, ct);
             var extra = status.Problem is { Length: > 0 } p ? $" YouTube says: {p}." : "";
             return new(true, $"YouTube says: {row.Privacy}{(status.UploadStatus is { } u ? $", {u}" : "")}.{extra}", pack);
         }

@@ -447,11 +447,12 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
   const [form, setForm] = useState({ title: draft.title, body: draft.body, comment: draft.comment, tags: draft.tags.join(', '), lines: draft.lines.join('\n') })
   const [preview, setPreview] = useState(false)
   const [history, setHistory] = useState(false)
+  const [copied, setCopied] = useState(false)
   const save = useMutation({
     mutationFn: () => {
       const input: DraftInput = { body: form.body }
       if (draft.channel === 'youtube') { input.title = form.title; input.tags = form.tags.split(',').map(t => t.trim()).filter(Boolean) }
-      if (draft.channel === 'linkedin') input.comment = form.comment
+      if (draft.channel !== 'script') input.comment = form.comment
       if (draft.channel === 'script') input.lines = form.lines.split('\n').map(t => t.trim()).filter(Boolean)
       return apiPut<PackAction>(`/api/workspaces/${workspace.slug}/packs/${pack.id}/drafts/${draft.channel}`, input)
     },
@@ -486,6 +487,17 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
         <label className="block text-sm font-medium">First comment (source links)
           <textarea className={`${input} mt-1`} rows={4} value={form.comment} readOnly={ro} onChange={e => setForm(f => ({ ...f, comment: e.target.value }))} />
         </label>
+      )}
+      {(draft.channel === 'youtube' || draft.channel === 'instagram') && (form.comment || !ro) && (
+        <div>
+          <label className="block text-sm font-medium"><span className="flex justify-between gap-2"><span>Pinned comment</span><Counter n={form.comment.length} max={300} /></span>
+            <textarea className={`${input} mt-1 font-normal`} rows={5} value={form.comment} readOnly={ro} onChange={e => setForm(f => ({ ...f, comment: e.target.value }))} />
+          </label>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <Button variant="quiet" disabled={!form.comment} onClick={() => void navigator.clipboard.writeText(form.comment).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000) })}>{copied ? 'Copied' : 'Copy comment'}</Button>
+            <span className="text-label text-muted">Post it under the video and pin it yourself: {draft.channel === 'youtube' ? 'YouTube' : 'Instagram'} doesn't let apps pin comments. Echo sends it to Telegram once the video is public.</span>
+          </div>
+        </div>
       )}
       {draft.channel === 'script' && (
         <label className="block text-sm font-medium">On-screen headlines (one per line)

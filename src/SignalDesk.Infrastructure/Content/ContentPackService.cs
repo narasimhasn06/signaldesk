@@ -200,7 +200,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         if (body.Length == 0) problems.Add("The text can't be empty.");
         if (body.Length > MaxBody) problems.Add($"Keep the text under {MaxBody:N0} characters.");
         if (title.Length > ContentRules.YouTubeTitleHardLimit) problems.Add($"Keep the title under {ContentRules.YouTubeTitleHardLimit} characters.");
-        if (comment.Length > 1250) problems.Add("Keep the first comment under 1,250 characters.");
+        if (comment.Length > 1250) problems.Add("Keep the comment under 1,250 characters.");
         if (tags.Count > 20 || tags.Any(t => t.Length > 60)) problems.Add("Use at most 20 tags of up to 60 characters.");
         if (lines.Count > 6 || lines.Any(l => l.Length > 80)) problems.Add("Use at most 6 headlines of up to 80 characters.");
         if (problems.Count > 0) return new(false, string.Join(" ", problems), pack);

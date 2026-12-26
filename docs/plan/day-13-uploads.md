@@ -4,7 +4,7 @@
 
 ## Agreed on 26 Dec 2026
 
-- New page **Uploads**: a card per video with the player, thumbnail, title, description, tags, playlist, target (YouTube, Instagram or both), Approve and Approve for a time.
+- New page **Uploads**: a card per video with the player, thumbnail, title, description, tags, playlist, pinned comment, target (YouTube, Instagram or both), Approve and Approve for a time.
 - Two ways in: a command that sends a project folder (video, thumbnail, subtitles, text file), or drag and drop. Files go straight to R2, not through the API server.
 - Reuses approvals, schedule, thumbnails, playlists, AI label, Telegram, Calendar and Metrics.
 - **YesterOops** is included from the start as its own workspace with its own YouTube and Instagram accounts. No news shift there.

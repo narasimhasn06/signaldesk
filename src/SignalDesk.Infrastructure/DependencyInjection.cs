@@ -116,6 +116,7 @@ public static class DependencyInjection
         services.AddHttpClient(InstagramClient.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(2)).Guard(Providers.Providers.Instagram);
         services.AddScoped<InstagramClient>();
         services.AddScoped<InstagramConnector>();
+        services.AddScoped<PinnedComment>();
         services.AddScoped<InstagramPublisher>();
         services.AddScoped<ChannelHealth>();
         services.AddScoped<ScheduleService>();

@@ -221,11 +221,18 @@ public static partial class ComposeRules
         return words.Count > n ? s + "…" : s;
     }
 
-    /// <summary>The first figure in a beat worth showing big ("2x", "$20", "40%", "1.5M"), or null.</summary>
+    /// <summary>The first figure in a beat that says something on its own ("2x", "$20", "40%", "1.5M", "23 GiB"), or null.
+    /// A number without a sign or a unit ("23", a version like "4.1") is never shown big.</summary>
     public static string? KeyNumber(string text)
     {
-        var m = KeyNumberRegex().Match(text ?? "");
-        return m.Success && m.Value.Length <= 7 ? m.Value.TrimEnd('.', ',') : null;
+        foreach (Match m in KeyNumberRegex().Matches(text ?? ""))
+        {
+            var number = m.Groups["n"].Value.TrimEnd('.', ',');
+            if (number.Length > 7) continue;
+            if (!char.IsAsciiDigit(number[0]) || !char.IsAsciiDigit(number[^1])) return number;
+            if (m.Groups["unit"] is { Success: true } unit) return $"{number} {unit.Value}";
+        }
+        return null;
     }
 
     /// <summary>Word wrap to at most <paramref name="maxChars"/> characters per line (a longer word gets a line of its own).</summary>
@@ -260,6 +267,6 @@ public static partial class ComposeRules
 
     public static int CharsPerLine(int fontSize) => Math.Max(8, (int)(TextWidth / (fontSize * GlyphWidth)));
 
-    [GeneratedRegex(@"[$€₹£]?\d[\d,]*(?:\.\d+)?(?:%|x\b|×|[KMB]\b|k\b|(?![\p{L}\d.,]))")]
+    [GeneratedRegex(@"(?<![\p{L}\d.,])(?<n>[$€₹£]?\d[\d,]*(?:\.\d+)?(?:%|x\b|×|[KMB]\b|k\b|(?=(?:[KMGT]i?B|ms|fps)\b)|(?![\p{L}\d]|[.,]\d)))(?:[ \u00a0-]?(?<unit>[KMGT]i?B|ms|fps|tok/s|tokens?|parameters?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|times|languages?|countries|developers|users)\b(?!/))?")]
     private static partial Regex KeyNumberRegex();
 }

@@ -93,6 +93,11 @@ public class ComposeRulesTests
         Assert.Null(ComposeRules.KeyNumber("noticeably improved 3D skills"));
         Assert.Equal("$20", ComposeRules.KeyNumber("costs $20 a month"));
         Assert.Equal("40%", ComposeRules.KeyNumber("up 40% now"));
+        Assert.Equal("23 GiB", ComposeRules.KeyNumber("A new project called Inferrax says yes, in about 23 GiB of RAM."));
+        Assert.Equal("24 hours", ComposeRules.KeyNumber("it can work for 24 hours."));
+        Assert.Equal("$1,200", ComposeRules.KeyNumber("in 3 steps it saves $1,200, they say"));
+        Assert.Equal("23GB", ComposeRules.KeyNumber("needs 23GB of memory")?.Replace(" ", ""));
+        Assert.Null(ComposeRules.KeyNumber("written in Rust and Metal 4.1, in 2026"));
         Assert.Equal(new[] { "Claude 5.6 is", "here and it", "costs the same" }, ComposeRules.Wrap("Claude 5.6 is here and it costs the same", 16));
         var (size, lines) = ComposeRules.FitHeadline("Claude 5.6 is here");
         Assert.Equal(104, size);

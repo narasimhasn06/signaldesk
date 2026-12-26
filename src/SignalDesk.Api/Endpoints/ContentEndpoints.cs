@@ -524,7 +524,7 @@ public static class ContentEndpoints
         var drafts = ContentPackService.Current(pack).OrderBy(d => d.Channel).Select(d => new DraftDto(
             FactChecker.Name(d.Channel), d.Version, pack.Drafts.Count(x => x.Channel == d.Channel), d.Title, d.Body, d.Comment, d.Tags, d.Lines,
             d.CreatedAt, d.Origin, Name(d.CreatedBy),
-            ContentRules.Issues(d.Channel, d.Title, d.Body, d.Tags, d.Lines, settings.AllowEmoji, banned),
+            ContentRules.Issues(d.Channel, d.Title, d.Body, d.Tags, d.Lines, settings.AllowEmoji, banned, d.Comment),
             d.Body.Length, ContentRules.Words(d.Body), RoleRules.CanEditDrafts(access.Role) && ContentPackService.IsEditable(pack, d.Channel))).ToList();
         var claims = pack.Claims.OrderByDescending(c => c.Verdict).ThenBy(c => c.Channel).Select(c => new ClaimDto(c.Id, FactChecker.Name(c.Channel),
             c.Text, c.Verdict.ToString(), c.SourceUrl, sources.FirstOrDefault(s => s.Url == c.SourceUrl)?.SourceName, c.Reason, c.CheckedBy)).ToList();
