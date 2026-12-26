@@ -149,13 +149,19 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsD
             s.Append($"<p style=\"margin:0 0 10px\"><strong>{E(p.Title)}</strong><br>").Append(string.Join(" · ", p.Links.Select(l => Safe(l.Url) is { Length: > 0 } u ? $"<a style=\"color:#0f766e\" href=\"{u}\">{E(l.Channel)}</a>" : E(l.Channel)))).Append("</p>");
         // Day 12: how the week's posts are doing, and what Echo changed because of it.
         var numbers = await metrics.PostsAsync(w, a, b, ct);
-        var measured = numbers.Where(n => n.Views is not null).OrderByDescending(n => n.Views).ToList();
+        // YouTube's views stand on their own lines: they may not be added to other channels' numbers.
+        var own = numbers.Where(n => MetricsDesk.MayCalculate(n.Channel)).ToList();
+        var measured = own.Where(n => n.Views is not null).OrderByDescending(n => n.Views).ToList();
+        var tube = numbers.Where(n => !MetricsDesk.MayCalculate(n.Channel) && n.Views is not null).ToList();
+        if (measured.Count + tube.Count > 0) s.Append(H("How it did"));
         if (measured.Count > 0)
         {
             var top = measured[0];
-            s.Append(H("How it did")).Append($"<p style=\"margin:0 0 8px\">{Count(measured.Sum(n => n.Views!.Value))} views so far on {measured.Count} of {numbers.Count} post{(numbers.Count == 1 ? "" : "s")}")
+            s.Append($"<p style=\"margin:0 0 8px\">LinkedIn and Instagram: {Count(measured.Sum(n => n.Views!.Value))} views so far on {measured.Count} of {own.Count} post{(own.Count == 1 ? "" : "s")}")
                 .Append(measured.Count > 1 ? $". Most seen: <strong>{E(top.Title)}</strong> on {E(top.Channel)}, {Count(top.Views!.Value)} views.</p>" : ".</p>");
         }
+        foreach (var n in tube)
+            s.Append($"<p style=\"margin:0 0 8px\">YouTube: {E(n.Title)}, {Count(n.Views!.Value)} view{(n.Views == 1 ? "" : "s")}.</p>");
         if (numbers.Any(n => n.Channel == "LinkedIn" && n.Views is null))
             s.Append($"<p style=\"margin:0 0 8px;color:#5b6560\">LinkedIn's numbers aren't in yet: <a style=\"color:#0f766e\" href=\"{E(Web)}/metrics\">add them on the Metrics page</a>.</p>");
         var review = await db.WeightReviews.AsNoTracking().Where(r => r.WorkspaceId == w.Id && r.At >= b).OrderBy(r => r.At).FirstOrDefaultAsync(ct);

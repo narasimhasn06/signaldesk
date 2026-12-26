@@ -35,12 +35,13 @@ These are early numbers from the real workspace, read on 26 December 2026, four 
 
 | | |
 | --- | --- |
-| Posts published | 6 (3 on LinkedIn, 2 on YouTube, 1 on Instagram) from 3 stories |
-| Views | 712 on the 4 posts with view numbers: 688 on LinkedIn, 24 on YouTube |
+| Posts published | 7 (3 on LinkedIn, 2 on YouTube, 2 on Instagram) from 3 stories |
+| Views on LinkedIn | 688 on 3 posts |
+| Views on YouTube | 24 on the first Short |
 | AI cost | $1.10 in total at list prices, hosting not included |
 | Hosting | One Render server at $25 a month, plus Neon, Vercel and Cloudflare R2 |
 | Owner's time to approve | 31 minutes, the typical wait after a draft is ready (25 December) |
-| Automated tests | 324 |
+| Automated tests | 326 |
 
 It is too early to say whether SignalDesk grows an audience. None of the first three LinkedIn posts was approved without edits by the owner, so the writing rules were tightened on 25 December.
 

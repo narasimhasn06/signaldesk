@@ -27,7 +27,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Day 5: fact-check reads feed summaries only (fetch the article text); prefer sources without a paywall. Script length: writer now retries under 110 words (Day 6)
 - Until Day 10 Part B is live the 06:30 IST shift needs the laptop awake with Docker Desktop running
 - YouTube API audit: decided 22 Dec to apply. Form goes in after Day 10 (needs the live privacy/terms pages and app). Until it passes, uploads go up private; YouTube allowed making the 23 Dec upload public in Studio, but may lock others (then publish by hand). Then set `YOUTUBE_AUDITED=true`
-- Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
+- Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 31 Dec
 
 ## Log
 
@@ -37,6 +37,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - First morning without a card: 39 new stories, 10 topics read, none reached trust 80, 5 under "Needs a look". The log now records such a morning.
 - Two different code repositories are never joined into one topic; the calendar shows when a Short went public; the Activity page uses plain sentences.
 - README and case study written. 324 tests.
+- Ready for the YouTube API audit: YouTube's numbers are shown as given and stay out of totals, engagement and topic scoring; they are deleted on Disconnect, when a video is gone, and after 30 days without permission. The upload shows the channel and what is added. Privacy page updated. 326 tests, no migration.
 - Every pack now has a comment to pin under its Short and Reel: written and fact-checked with the drafts, copied from the Studio, sent to Telegram once the video is public. YouTube and Instagram have no way for an app to pin it.
 - Key figures on the video cards show their unit ("23 GiB").
 - Walkthrough video public on YouTube: https://youtu.be/SQ6li9jQ6_A (1:55, chapters, subtitles). Launch texts are in the "SignalDesk Launch Pack" doc.

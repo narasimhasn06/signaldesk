@@ -421,7 +421,7 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
         {yt && (
           <div>
             <ChannelRow workspace={workspace} channel={yt} label="YouTube" canManage={!!q.data?.canManage}
-              disconnectNote="SignalDesk forgets the Google sign-in and asks Google to revoke it. Videos already uploaded stay on YouTube." />
+              disconnectNote="SignalDesk forgets the Google sign-in and asks Google to revoke it, and deletes the YouTube numbers it has stored. Videos already uploaded stay on YouTube. To renew the sign-in, use Reconnect instead." />
             {yt.connected && !yt.expired && q.data?.canManage && <PlaylistPicker workspace={workspace} />}
             {yt.canConnect && ytInfo && (
               <ul className="mt-2 space-y-1 text-label text-muted">

@@ -64,6 +64,29 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
         foreach (var r in rows.Where(r => r.PublicAt is not null)) await pinned.SendAsync(r, ct);
     }
 
+    /// <summary>YouTube's developer policies: stored numbers go when the video does, also for posts too old for new readings.</summary>
+    private async Task ForgetDeletedAsync(Guid workspaceId, string token, CancellationToken ct)
+    {
+        var kept = await db.Publications.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.Channel == ContentChannel.YouTube && p.ExternalId != null
+            && db.MetricReadings.Any(m => m.PublicationId == p.Id)).Select(p => new { p.Id, p.ExternalId }).ToListAsync(ct);
+        if (kept.Count == 0) return;
+        var there = (await youTubeApi.GetNumbersAsync(token, [.. kept.Select(p => p.ExternalId!).Distinct()], ct)).Select(v => v.Id).ToHashSet();
+        var gone = kept.Where(p => !there.Contains(p.ExternalId!)).Select(p => p.Id).ToList();
+        if (gone.Count > 0) await db.MetricReadings.Where(m => gone.Contains(m.PublicationId)).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>YouTube's developer policies: 30 days without a working permission (removed at Google, or never renewed) and the numbers go.</summary>
+    private async Task ForgetWithoutPermissionAsync(Guid workspaceId, DateTime now, CancellationToken ct)
+    {
+        var last = new[]
+        {
+            await db.FollowerReadings.Where(f => f.WorkspaceId == workspaceId && f.Channel == ContentChannel.YouTube).MaxAsync(f => (DateTime?)f.ReadAt, ct),
+            await db.MetricReadings.Where(m => m.WorkspaceId == workspaceId && db.Publications.Any(p => p.Id == m.PublicationId && p.Channel == ContentChannel.YouTube))
+                .MaxAsync(m => (DateTime?)m.ReadAt, ct),
+        }.Max();
+        if (last < now.AddDays(-Days)) await youTube.ForgetNumbersAsync(workspaceId, ct);
+    }
+
     public async Task<MetricsRun> ReadAsync(Workspace w, string by, string? requestId, CancellationToken ct)
     {
         var now = Now;
@@ -73,11 +96,13 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
         var notes = new List<string>();
         var read = 0;
         var nowPublic = new List<Publication>();
+        var youTubeRead = false;
 
         if (channels.Contains(YouTubeConnector.Channel))
             await TryAsync("YouTube", async () =>
             {
                 var (_, token) = await youTube.AccessAsync(w.Id, ct);
+                await ForgetDeletedAsync(w.Id, token, ct);
                 var mine = pubs.Where(p => p.Channel == ContentChannel.YouTube).ToList();
                 if (mine.Count > 0)
                 {
@@ -94,7 +119,9 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
                     }
                 }
                 Followers(ContentChannel.YouTube, await youTubeApi.SubscribersAsync(token, ct));
+                youTubeRead = true;
             });
+        if (!youTubeRead) await ForgetWithoutPermissionAsync(w.Id, now, ct);
 
         if (channels.Contains(InstagramConnector.Channel))
             await TryAsync("Instagram", async () =>

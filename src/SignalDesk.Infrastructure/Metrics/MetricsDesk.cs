@@ -19,6 +19,12 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static readonly ContentChannel[] Channels = [ContentChannel.LinkedIn, ContentChannel.YouTube, ContentChannel.Instagram];
 
+    /// <summary>
+    /// YouTube's developer policies (III.E.4.h) don't let an app make new figures out of YouTube's numbers. They are shown as YouTube
+    /// gives them and stay out of the engagement rate, the totals across channels, the cost per view and the topic scoring.
+    /// </summary>
+    public static bool MayCalculate(string channel) => channel != "YouTube";
+
     /// <summary>A cost per 1,000 views from a handful of views says nothing.</summary>
     public const int MinViewsForCost = 100;
 
@@ -51,12 +57,12 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
             var trend = byPost.SelectMany(g => g).Select(r => r.Day).Distinct().Order()
                 .Select(d => new DayViews(d, byPost.Sum(g => g.Where(r => r.Day <= d).OrderBy(r => r.ReadAt).Select(r => r.Views).LastOrDefault()))).ToList();
             long? latest = fans.Count == 0 ? null : fans[^1].Followers;
-            long? change = fans.Count < 2 ? null : fans[^1].Followers - fans[0].Followers;
+            long? change = fans.Count < 2 || !MayCalculate(name) ? null : fans[^1].Followers - fans[0].Followers;
             channels.Add(new(name, mine.Count, measured.Count, measured.Sum(p => p.Views!.Value), Sum(mine.Select(p => p.Likes)), Sum(mine.Select(p => p.Comments)),
-                Rate(measured.Sum(p => p.Views), measured.Sum(p => p.Likes ?? 0), measured.Sum(p => p.Comments ?? 0), measured.Sum(p => p.Shares ?? 0), measured.Sum(p => p.Saves ?? 0)),
+                !MayCalculate(name) ? null : Rate(measured.Sum(p => p.Views), measured.Sum(p => p.Likes ?? 0), measured.Sum(p => p.Comments ?? 0), measured.Sum(p => p.Shares ?? 0), measured.Sum(p => p.Saves ?? 0)),
                 latest, change, trend));
         }
-        var views = channels.Sum(c => c.Views);
+        var views = channels.Where(c => MayCalculate(c.Channel)).Sum(c => c.Views);
         var usd = await db.CostEntries.Where(c => c.WorkspaceId == w.Id && c.CreatedAt >= from && c.CreatedAt < to).SumAsync(c => c.EstimatedUsd, ct);
         return new(days, channels, [.. posts.OrderByDescending(p => p.Views ?? -1).ThenByDescending(p => p.LiveAt)], views, usd, views < MinViewsForCost ? null : Math.Round(usd / views * 1000, 2));
 
@@ -77,7 +83,7 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
         {
             var m = latest.GetValueOrDefault(r.Id);
             return new PostNumbers(r.Id, r.PackId, r.Title, EchoDesk.Channel(r.Channel), r.Url, r.LiveAt, m?.Views, m?.Reach, m?.Likes, m?.Comments, m?.Shares, m?.Saves,
-                Rate(m?.Views, m?.Likes, m?.Comments, m?.Shares, m?.Saves), m?.ReadAt, m is not null && m.By != "echo");
+                r.Channel == ContentChannel.YouTube ? null : Rate(m?.Views, m?.Likes, m?.Comments, m?.Shares, m?.Saves), m?.ReadAt, m is not null && m.By != "echo");
         }).ToList();
     }
 }

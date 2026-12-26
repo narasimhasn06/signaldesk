@@ -61,10 +61,10 @@ function Numbers({ workspace }: { workspace: Workspace }) {
 function Totals({ m }: { m: Metrics }) {
   const o = m.overview
   const facts = [
-    { label: 'Views', value: count(o.views), hint: `Posts from the last ${o.days} days, so far` },
+    { label: 'Views', value: count(o.views), hint: 'LinkedIn and Instagram; YouTube is separate' },
     { label: 'Posts', value: String(o.posts.length), hint: `${o.posts.filter(p => p.views !== null).length} with view numbers` },
     { label: 'AI cost', value: usd(o.usd), hint: 'Same period, list prices' },
-    { label: 'Cost per 1,000 views', value: o.usdPerThousandViews === null ? '–' : usd(o.usdPerThousandViews), hint: o.usdPerThousandViews === null ? 'Shown from 100 views on' : 'AI cost ÷ views' },
+    { label: 'Cost per 1,000 views', value: o.usdPerThousandViews === null ? '–' : usd(o.usdPerThousandViews), hint: o.usdPerThousandViews === null ? 'Shown from 100 views on' : 'AI cost ÷ views, without YouTube' },
   ]
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -87,7 +87,7 @@ function ChannelCard({ c }: { c: ChannelNumbers }) {
           : <p className="flex min-h-28 items-center text-sm text-muted">{c.channel === 'LinkedIn' ? 'LinkedIn numbers are added by you: use the “Add numbers” button in the LinkedIn row of each story below.' : 'The trend starts after the second day of numbers.'}</p>}
       </div>
       <dl className="mt-2 divide-y divide-line text-sm">
-        <Line label="Engagement" value={percent(c.engagement)} />
+        {c.channel !== 'YouTube' && <Line label="Engagement" value={percent(c.engagement)} />}
         <Line label="Likes · comments" value={c.likes === null && c.comments === null ? '–' : `${count(c.likes)} · ${count(c.comments)}`} />
         <Line label={c.channel === 'YouTube' ? 'Subscribers' : 'Followers'} value={c.followers === null ? 'Not read' : `${count(c.followers)}${change === null ? '' : ` (${change > 0 ? '+' : ''}${change})`}`} />
       </dl>
@@ -109,7 +109,8 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
   for (const p of m.overview.posts) byPack.set(p.packId, [...(byPack.get(p.packId) ?? []), p])
   const stories = [...byPack.values()].map(posts => ({
     posts: posts.sort((x, y) => ORDER.indexOf(x.channel) - ORDER.indexOf(y.channel)),
-    views: posts.some(p => p.views !== null) ? posts.reduce((n, p) => n + (p.views ?? 0), 0) : null,
+    // YouTube's views are shown in their own row and never added to another channel's.
+    views: posts.some(p => p.channel !== 'YouTube' && p.views !== null) ? posts.reduce((n, p) => n + (p.channel === 'YouTube' ? 0 : p.views ?? 0), 0) : null,
   })).sort((x, y) => (y.views ?? -1) - (x.views ?? -1))
   return (
     <Card title="Stories, most views first">
@@ -119,7 +120,7 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
             <li key={posts[0].packId} className="rounded-lg border border-line">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line bg-sunken px-4 py-3">
                 <Link to={`/studio?pack=${posts[0].packId}`} className="min-w-0 font-semibold hover:underline">{posts[0].title}</Link>
-                <span className="text-muted">{views === null ? 'No views read yet' : `${count(views)} ${views === 1 ? 'view' : 'views'} in total`}</span>
+                <span className="text-muted">{views === null ? '' : `${count(views)} ${views === 1 ? 'view' : 'views'}${posts.some(p => p.channel === 'YouTube') ? ' without YouTube' : ''}`}</span>
               </div>
               <ul className="divide-y divide-line px-4">
                 {posts.map(p => <PostRow key={p.id} p={p} m={m} base={base} days={days} editing={editing === p.id} onEdit={setEditing} onSaved={onSaved} />)}
@@ -128,7 +129,7 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
           ))}
         </ul>
       )}
-      <p className="mt-3 text-label text-muted">YouTube and Instagram are read every morning at 08:00, for 30 days after a post. LinkedIn gives personal posts' numbers only to approved apps, so you paste those in. “–” means the channel gave no number.</p>
+      <p className="mt-3 text-label text-muted">YouTube and Instagram are read every morning at 08:00, for 30 days after a post. LinkedIn gives personal posts' numbers only to approved apps, so you paste those in. “–” means the channel gave no number. YouTube’s numbers come from YouTube and are shown as given; engagement is worked out by SignalDesk, for LinkedIn and Instagram only.</p>
     </Card>
   )
 }
@@ -149,7 +150,7 @@ function PostRow({ p, m, base, days, editing, onEdit, onSaved }: { p: PostNumber
           <Cell label="Views" value={count(p.views)} />
           <Cell label="Likes" value={count(p.likes)} />
           <Cell label="Comments" value={count(p.comments)} />
-          <Cell label="Engagement" value={percent(p.engagement)} />
+          {p.channel !== 'YouTube' && <Cell label="Engagement" value={percent(p.engagement)} />}
         </dl>
       </div>
       {p.channel === 'LinkedIn' && m.canManage && !editing && <Button variant="quiet" className="mt-2" onClick={() => onEdit(p.id)}>{p.readAt ? 'Update numbers' : 'Add numbers'}</Button>}
@@ -213,7 +214,7 @@ function Learning({ m, base, days, onChanged }: { m: Metrics; base: string; days
   const error = (act.error ?? toggle.error) as Error | null
   return (
     <Card title="What Echo learns">
-      <p className="max-w-3xl text-sm">Every Monday Echo compares your published stories with their views. If one scoring factor clearly goes with more views, it gets 2 more points and the least useful factor loses 2. It needs {l.needed} measured stories, and never moves more than 10 points from your own weights. The trust limit is never touched.</p>
+      <p className="max-w-3xl text-sm">Every Monday Echo compares your published stories with their views on LinkedIn and Instagram. If one scoring factor clearly goes with more views, it gets 2 more points and the least useful factor loses 2. It needs {l.needed} measured stories, and never moves more than 10 points from your own weights. The trust limit is never touched.</p>
       <p className="mt-2 text-sm font-medium">{Math.min(l.stories, l.needed)} of {l.needed} stories measured{l.stories > l.needed && ` (${l.stories} in total)`}</p>
       <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {l.factors.map((f, i) => (

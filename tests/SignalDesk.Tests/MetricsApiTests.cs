@@ -192,16 +192,58 @@ public class MetricsApiTests(ApiFactory factory) : IAsyncLifetime
         var owner = await Client(DemoSeeder.OwnerEmail);
         var m = await owner.GetFromJsonAsync<JsonElement>($"/api/workspaces/{Slug}/metrics?days=30");
         var o = m.GetProperty("overview");
-        Assert.Equal(480, o.GetProperty("views").GetInt64());
+        Assert.Equal(300, o.GetProperty("views").GetInt64());                 // YouTube's 180 are never added to another channel's
+        Assert.Equal(JsonValueKind.Null, o.GetProperty("posts").EnumerateArray().Single(p => p.GetProperty("channel").GetString() == "YouTube").GetProperty("engagement").ValueKind);
         var ch = o.GetProperty("channels").EnumerateArray().ToDictionary(c => c.GetProperty("channel").GetString()!);
         Assert.Equal([120, 180], ch["YouTube"].GetProperty("trend").EnumerateArray().Select(d => d.GetProperty("views").GetInt32()));
-        Assert.Equal((41, 0), (ch["YouTube"].GetProperty("followers").GetInt32(), ch["YouTube"].GetProperty("followerChange").GetInt32()));
+        Assert.Equal((41, JsonValueKind.Null, JsonValueKind.Null), (ch["YouTube"].GetProperty("followers").GetInt32(), ch["YouTube"].GetProperty("followerChange").ValueKind, ch["YouTube"].GetProperty("engagement").ValueKind));
         Assert.Equal(19, ch["Instagram"].GetProperty("followers").GetInt32());
         var reel = o.GetProperty("posts").EnumerateArray().Single(p => p.GetProperty("channel").GetString() == "Instagram");
         Assert.Equal((300, 250, 4), (reel.GetProperty("views").GetInt32(), reel.GetProperty("reach").GetInt32(), reel.GetProperty("saves").GetInt32()));
         Assert.Equal(JsonValueKind.Null, reel.GetProperty("shares").ValueKind);   // not there yet is not zero
         Assert.Equal(JsonValueKind.Null, ch["LinkedIn"].GetProperty("engagement").ValueKind);
         Assert.Equal(0, m.GetProperty("notes").GetArrayLength());
+    }
+
+    private Task<(int YouTube, int Subscribers, bool Instagram)> Stored() => In(async s =>
+    {
+        var db = s.GetRequiredService<SignalDeskDbContext>();
+        IQueryable<MetricReading> Of(ContentChannel c) => db.MetricReadings.Where(m => m.WorkspaceId == _ws && db.Publications.Any(p => p.Id == m.PublicationId && p.Channel == c));
+        return (await Of(ContentChannel.YouTube).CountAsync(), await db.FollowerReadings.CountAsync(f => f.WorkspaceId == _ws && f.Channel == ContentChannel.YouTube), await Of(ContentChannel.Instagram).AnyAsync());
+    });
+
+    [Fact]
+    public async Task YouTubes_numbers_go_with_the_video_and_with_the_permission()
+    {
+        factory.YouTube.PrivacyNow = "public";
+        await Pack(Start.AddDays(-3), "Both", 0.5, (ContentChannel.YouTube, FakeYouTube.VideoId, null), (ContentChannel.Instagram, FakeInstagram.MediaId, null));
+        await Pack(Start.AddDays(-60), "Old and deleted", 0.5, (ContentChannel.YouTube, "goneVideo01", 70));
+        Assert.Equal((1, 0, false), await Stored());
+        _clock.Now = Start.AddHours(1);
+        await Tick();
+        Assert.Equal((1, 1, true), await Stored());         // the deleted video's number is gone, the new one is in
+
+        // No working permission: kept for 30 days, then deleted. Instagram's stay.
+        await In(s => s.GetRequiredService<SignalDeskDbContext>().ChannelConnections.Where(c => c.WorkspaceId == _ws && c.Channel == YouTubeConnector.Channel).ExecuteUpdateAsync(u => u.SetProperty(c => c.ExpiresAt, Start)));
+        _clock.Now = Start.AddDays(20).AddHours(1);
+        await Tick();
+        Assert.Equal((1, 1, true), await Stored());
+        _clock.Now = Start.AddDays(32).AddHours(1);
+        await Tick();
+        Assert.Equal((0, 0, true), await Stored());
+    }
+
+    [Fact]
+    public async Task Disconnecting_YouTube_deletes_its_numbers()
+    {
+        factory.YouTube.PrivacyNow = "public";
+        await Pack(Start.AddDays(-3), "Both", 0.5, (ContentChannel.YouTube, FakeYouTube.VideoId, null), (ContentChannel.Instagram, FakeInstagram.MediaId, null));
+        _clock.Now = Start.AddHours(1);
+        await Tick();
+        Assert.Equal((1, 1, true), await Stored());
+        var owner = await Client(DemoSeeder.OwnerEmail);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/workspaces/{Slug}/channels/youtube")).StatusCode);
+        Assert.Equal((0, 0, true), await Stored());
     }
 
     [Fact]

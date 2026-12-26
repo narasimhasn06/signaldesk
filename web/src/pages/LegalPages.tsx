@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 // Day 9: public pages that Google's YouTube API audit and the Google sign-in screen link to.
 // They describe what SignalDesk actually does; keep them in step with the code.
 
-const updated = '23 December 2026'
+const updated = '26 December 2026'
 const contact = 'hello@narasimhasn.com'
 const youTubeTerms = 'https://www.youtube.com/t/terms'
 const googlePrivacy = 'https://policies.google.com/privacy'
@@ -48,24 +48,31 @@ export function PrivacyPage() {
         <li><strong>Upload videos</strong> (youtube.upload): to upload a Short that the owner has approved in SignalDesk, with its title,
           description, tags, privacy setting and the label for altered or synthetic content. Nothing is uploaded without that approval.</li>
         <li><strong>View your YouTube account</strong> (youtube.readonly): to read the connected channel's id and name (shown in Settings), the
-          list of its playlists (to choose one in Settings), and the privacy and processing status of videos SignalDesk uploaded.</li>
+          list of its playlists (to choose one in Settings), and, once a day, the privacy and processing status, views, likes and number of
+          comments of the videos published from SignalDesk, and the channel's subscriber count. These are shown to the members of the
+          workspace on the Metrics page and in the owner's reports.</li>
         <li><strong>Manage your YouTube account</strong> (youtube): only to set the uploaded Short's thumbnail and add it to the playlist the
           owner chose in Settings. YouTube offers no narrower permission for adding a video to a playlist. SignalDesk makes no other changes
           to the channel, its videos, playlists or settings.</li>
       </ul>
       <p>
-        SignalDesk stores the channel id and name, a Google refresh token, and for each upload the video id, link, privacy setting and
-        times. The token is encrypted in the database and never shown in the app or sent to the browser. SignalDesk does not read
-        comments, analytics, subscribers or any other channel's data, does not use YouTube data for advertising, and does not sell or
-        share it. SignalDesk's use of information received from Google APIs adheres to the <A href={userDataPolicy}>Google API Services
+        SignalDesk stores the channel id and name, a Google refresh token, for each upload the video id, link, privacy setting and times,
+        and the daily numbers listed above. The token is encrypted in the database and never shown in the app or sent to the browser.
+        SignalDesk shows YouTube's numbers as YouTube gives them: it does not add them to other channels' numbers or work out new figures
+        from them. It does not read the text of comments, who the subscribers are, YouTube Analytics or any other channel's data. It does not
+        use YouTube data for advertising or to train AI models, and does not sell it. The data is stored with SignalDesk's hosting and
+        database providers, and reports go to the owner through Telegram and email. SignalDesk's use of information received from Google APIs adheres to the <A href={userDataPolicy}>Google API Services
         User Data Policy</A>, including the Limited Use requirements.
       </p>
 
       <h2>Removing access and deleting data</h2>
       <ul>
-        <li>In SignalDesk, Settings → Channels → <em>Disconnect</em> next to YouTube deletes the stored token and asks Google to revoke it.</li>
-        <li>You can also remove SignalDesk at any time from your Google account's <A href={googlePermissions}>security settings (third-party access)</A>.</li>
-        <li>To have the remaining upload records (video ids and links) deleted, email {contact}; they are deleted within 30 days.
+        <li>In SignalDesk, Settings → Channels → <em>Disconnect</em> next to YouTube asks Google to revoke
+          the token and at once deletes it, together with the stored YouTube numbers.</li>
+        <li>You can also remove SignalDesk at any time from your Google account's <A href={googlePermissions}>security settings (third-party access)</A>.
+          SignalDesk then deletes the stored YouTube numbers within 30 days.</li>
+        <li>When a video is deleted on YouTube, its stored numbers are deleted at the next daily reading.</li>
+        <li>To have the remaining upload records (video ids and links) deleted, email {contact}; they are deleted within 7 days.
           Records of uploads are otherwise kept while the workspace exists, so the owner can see what was published.</li>
       </ul>
 

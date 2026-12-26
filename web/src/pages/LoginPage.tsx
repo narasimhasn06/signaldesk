@@ -61,6 +61,9 @@ export default function LoginPage() {
         <p className="text-center text-label text-muted">
           <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link>
         </p>
+        <p className="text-center text-label text-muted">
+          SignalDesk uses YouTube API Services. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer" className="underline">YouTube Terms</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="underline">Google Privacy Policy</a>
+        </p>
       </div>
     </main>
   )

@@ -68,7 +68,8 @@ public sealed class WeightCoach(SignalDeskDbContext db, EchoDesk desk, IActivity
     public async Task<List<MeasuredStory>> StoriesAsync(Workspace w, CancellationToken ct)
     {
         var now = Now;
-        var rows = await (from p in desk.Live(w.Id, now.AddDays(-Days), now)
+        // Without YouTube: its policies don't allow its numbers to be used for a new score.
+        var rows = await (from p in desk.Live(w.Id, now.AddDays(-Days), now).Where(p => p.Channel != ContentChannel.YouTube)
                           join k in db.ContentPacks.AsNoTracking() on p.PackId equals k.Id
                           join t in db.Topics.AsNoTracking() on k.TopicId equals t.Id
                           select new { p.Id, p.PackId, p.Channel, LiveAt = p.PublicAt ?? p.CreatedAt, t.Breakdown }).ToListAsync(ct);

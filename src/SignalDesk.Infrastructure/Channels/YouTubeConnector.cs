@@ -105,6 +105,12 @@ public sealed class YouTubeConnector(SignalDeskDbContext db, YouTubeClient youTu
         return (row, await youTube.RefreshAsync(refresh, ct));
     }
 
+    /// <summary>YouTube's developer policies: numbers read with the owner's permission go when that permission goes.</summary>
+    public async Task<int> ForgetNumbersAsync(Guid workspaceId, CancellationToken ct) =>
+        await db.MetricReadings.Where(m => m.WorkspaceId == workspaceId
+            && db.Publications.Any(p => p.Id == m.PublicationId && p.Channel == ContentChannel.YouTube)).ExecuteDeleteAsync(ct)
+        + await db.FollowerReadings.Where(f => f.WorkspaceId == workspaceId && f.Channel == ContentChannel.YouTube).ExecuteDeleteAsync(ct);
+
     public async Task<bool> DisconnectAsync(Workspace w, string actor, string? requestId, CancellationToken ct)
     {
         var row = await db.ChannelConnections.SingleOrDefaultAsync(c => c.WorkspaceId == w.Id && c.Channel == Channel, ct);
@@ -117,6 +123,7 @@ public sealed class YouTubeConnector(SignalDeskDbContext db, YouTubeClient youTu
         }
         db.ChannelConnections.Remove(row);
         await db.SaveChangesAsync(ct);
+        await ForgetNumbersAsync(w.Id, ct);
         await activity.LogAsync(w.Id, actor, ActivityActions.ChannelDisconnected, new { channel = Channel, revokedAtGoogle = revoked }, requestId, ct);
         return true;
     }

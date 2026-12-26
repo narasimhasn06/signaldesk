@@ -36,7 +36,7 @@ public sealed record RewriteInput(string? Instruction);
 /// <summary>Day 9: the Short on YouTube. State: NotAllowed, NotReady, Ready, Failed, Uploading or Uploaded.</summary>
 public sealed record YouTubeDto(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool Audited, bool CanUpload,
     string? VideoId, string? Url, string? StudioUrl, string? Privacy, DateTime? ScheduledAt, DateTime? UploadedAt, DateTime? CheckedAt,
-    string? UploadedByName, string? LastError, bool ByHand, bool ThumbnailSet, string? PlaylistTitle);
+    string? UploadedByName, string? LastError, bool ByHand, bool ThumbnailSet, string? PlaylistTitle, string? Account);
 
 public sealed record YouTubeUploadInput(string? Privacy, DateTime? PublishAt);
 
@@ -572,7 +572,7 @@ public static class ContentEndpoints
             RoleRules.CanApprove(access.Role) && s.State is "Ready" or "Failed",
             up?.ExternalId, up?.Url, up?.ExternalId is { } id ? YouTubeRules.StudioUrl(id) : null, up?.Privacy, up?.ScheduledAt, up?.CreatedAt,
             up?.CheckedAt, up is null ? null : Name(names, up.CreatedBy), s.LastFailure?.Error, up is not null && up.CompositionId is null,
-            up?.ThumbnailSet ?? false, up?.PlaylistId is { } pl ? await PlaylistTitleAsync(db, pack.WorkspaceId, pl, ct) : null);
+            up?.ThumbnailSet ?? false, up?.PlaylistId is { } pl ? await PlaylistTitleAsync(db, pack.WorkspaceId, pl, ct) : null, s.Account);
     }
 
     private static async Task<string> PlaylistTitleAsync(SignalDeskDbContext db, Guid workspaceId, string playlistId, CancellationToken ct)

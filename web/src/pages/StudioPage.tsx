@@ -284,15 +284,17 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
   const tone: Tone = yt.state === 'Uploaded' ? (yt.privacy === 'public' ? 'ok' : 'info') : yt.state === 'Failed' ? 'bad' : yt.state === 'Ready' ? 'info' : 'warn'
   const label = yt.state === 'Uploaded' ? (lockedCopy ? 'On YouTube · private' : `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}`) : yt.state === 'Ready' ? 'Ready to upload'
     : yt.state === 'Failed' ? 'Upload failed' : yt.state === 'Uploading' ? 'Uploading…' : yt.state === 'NotAllowed' ? 'Not published here' : 'Not ready'
+  const where = yt.account ? `YouTube, ${yt.account},` : 'YouTube'
   const confirmText = () => schedule
-    ? `Upload this Short to YouTube now and schedule it public for ${new Date(schedule).toLocaleString()}?`
-    : yt.audited ? `Upload this Short to YouTube as ${privacy}?`
-      : 'Upload this Short to YouTube as private? Then make it public in YouTube Studio (until the API audit passes YouTube may lock it; then upload by hand).' 
+    ? `Upload this Short to ${where} now and schedule it public for ${new Date(schedule).toLocaleString()}?`
+    : yt.audited ? `Upload this Short to ${where} as ${privacy}?`
+      : `Upload this Short to ${where} as ${privacy}? Until the API audit passes, YouTube may keep it private: then make it public in YouTube Studio, or upload it by hand.`
   return (
     <div className="mt-3 rounded-lg bg-sunken px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">YouTube</span>
         <Chip tone={tone}>{label}</Chip>
+        {yt.account && <span className="text-label text-muted">{yt.account}</span>}
         {yt.state !== 'NotAllowed' && <span className="text-label text-muted">{yt.remaining} of {yt.maxPerDay} uploads left today</span>}
       </div>
       <p className={`mt-1 text-sm ${yt.state === 'Failed' ? 'text-bad' : 'text-muted'}`}>{yt.reason}</p>
@@ -345,6 +347,13 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
         </div>
       )}
       <ScheduledLines pack={pack} channel="youtube" url={packUrl} timezone={workspace.timezone} onDone={onDone} />
+      {yt.canUpload && (
+        <p className="mt-2 text-label text-muted">
+          The title, description and tags go up as you see them in the YouTube tab. #Shorts is added to the description if it isn't there, and the
+          video gets YouTube's “altered or synthetic content” label. By uploading, you confirm that you have the rights to this video and that it
+          follows the <a className="text-brand underline" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>.
+        </p>
+      )}
       {yt.canUpload && !yt.audited && (
         <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, uploads go up as private and YouTube may lock them; make one public in YouTube Studio, or upload by hand and paste the link.</p>
       )}

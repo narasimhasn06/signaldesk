@@ -18,7 +18,7 @@ namespace SignalDesk.Infrastructure.Content;
 /// do first: Reason says what), Ready (Upload works), Uploading, Uploaded or Failed.
 /// </summary>
 public sealed record YouTubeState(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool Audited,
-    Publication? Upload, Publication? LastFailure);
+    Publication? Upload, Publication? LastFailure, string? Account = null);
 
 public sealed record UploadRequest(string? Privacy, DateTime? PublishAt);
 
@@ -50,7 +50,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         var conn = await db.ChannelConnections.AsNoTracking().SingleOrDefaultAsync(c => c.WorkspaceId == pack.WorkspaceId && c.Channel == YouTubeConnector.Channel, ct);
         var connected = conn is not null;
 
-        YouTubeState S(string state, string reason) => new(state, reason, connected, remaining, o.MaxUploadsPerDay, o.Audited, done, failed);
+        YouTubeState S(string state, string reason) => new(state, reason, connected, remaining, o.MaxUploadsPerDay, o.Audited, done, failed, conn?.AccountName);
 
         if (done is not null) return S("Uploaded", UploadedReason(done, workspace.Timezone));
         if (InFlight.ContainsKey(pack.Id)) return S("Uploading", "Uploading to YouTube…");

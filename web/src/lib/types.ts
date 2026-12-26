@@ -288,6 +288,7 @@ export type YouTubeState = {
   byHand: boolean
   thumbnailSet: boolean
   playlistTitle: string | null
+  account: string | null
 }
 
 export type YouTubePlaylist = { id: string; title: string; videos: number; privacy: string | null }
