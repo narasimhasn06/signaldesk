@@ -136,8 +136,9 @@ public sealed class TopicDecisions(SignalDeskDbContext db, TelegramClient telegr
     }
 
     /// <summary>Tells the owner that no topic passed today, so an empty morning isn't mistaken for a broken one.</summary>
-    public async Task SendNoneAsync(Workspace workspace, int needsLook, int read, int minTrust, CancellationToken ct = default)
+    public async Task SendNoneAsync(Workspace workspace, int needsLook, int read, int minTrust, string? requestId = null, CancellationToken ct = default)
     {
+        await activity.LogAsync(workspace.Id, "echo", ActivityActions.TopicNonePassed, new { read, needsLook, minTrust }, requestId, ct);
         if (!telegram.IsConfigured) return;
         try { await telegram.SendMessageAsync(telegram.OwnerChatId, TopicCards.None(workspace.Name, needsLook, read, minTrust), null, ct); }
         catch (HttpRequestException ex) { log.LogWarning(ex, "Telegram \"no topics\" note not sent"); }

@@ -60,6 +60,15 @@ function Services({ workspace }: { workspace: Workspace }) {
   )
 }
 
+/** Actions that aren't part of Echo's own shift log. */
+const OTHER: Record<string, string> = {
+  'auth.login': 'Signed in', 'auth.login_failed': 'A sign-in failed', 'brand_profile.saved': 'Saved the brand profile', 'email.test_sent': 'Sent a test email',
+  'source.added': 'Added a news source', 'source.changed': 'Changed a news source', 'source.deleted': 'Removed a news source', 'topic_settings.saved': 'Saved the topic scoring',
+  'telegram.rejected': 'Ignored a Telegram message from someone else', 'channel.connected': 'Connected a channel', 'channel.disconnected': 'Disconnected a channel',
+  'content_settings.saved': 'Saved the writing settings', 'presenter.saved': 'Saved the presenter', 'pack.schedule_ran': 'Ran a scheduled post', 'echo.settings_saved': "Saved Echo's settings",
+  'echo.auto_post_skipped': 'Left a post for your approval',
+}
+
 function History({ workspace }: { workspace: Workspace }) {
   const [who, setWho] = useState('')
   const [text, setText] = useState('')
@@ -89,7 +98,7 @@ function History({ workspace }: { workspace: Workspace }) {
               <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="w-24 shrink-0 text-muted">{when(a.createdAt, workspace.timezone)}</span>
                 <span className="shrink-0 font-medium">{a.actor === 'echo' ? 'Echo' : a.actor === 'scheduler' ? 'Scheduler' : a.actor}</span>
-                <span className={`min-w-0 flex-1 basis-52 ${a.action.includes('fail') ? 'text-bad' : ''}`}>{a.text ?? (a.action === 'auth.login' ? 'Signed in' : a.action)}</span>
+                <span className={`min-w-0 flex-1 basis-52 ${a.action.includes('fail') ? 'text-bad' : ''}`}>{a.text ?? OTHER[a.action] ?? a.action}</span>
               </summary>
               <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-sunken p-3 text-label">{a.action}{'\n'}{a.details}{a.requestId && `\nrequest ${a.requestId}`}</pre>
             </details>

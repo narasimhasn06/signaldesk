@@ -42,6 +42,23 @@ public class TopicRulesTests
     }
 
     [Fact]
+    public void Two_repositories_stay_apart_but_a_report_can_join_one()
+    {
+        ClusterItem Repo(string title, float[] v, string url) => Item(title, v) with { Repository = TopicClustering.RepositoryOf(url) };
+        ClusterItem[] items =
+        [
+            Repo("alpha: inference engine", Vec(0, 5, 0.10f), "https://github.com/a/alpha"),
+            Repo("beta: GPT training", Vec(0, 6, 0.10f), "https://github.com/b/beta"),
+            Repo("alpha releases 1.1", Vec(0, 7, 0.10f), "https://github.com/A/Alpha/releases/tag/v1.1"),
+        ];
+        var groups = TopicClustering.Cluster(items, 0.8, 0.5);
+        Assert.Equal(2, groups.Count);
+        Assert.Contains(groups, g => g.Count == 2 && g.Contains(0) && g.Contains(2));
+        Assert.Null(TopicClustering.RepositoryOf("https://github.com/features/copilot"));
+        Assert.Null(TopicClustering.RepositoryOf("https://openai.com/index/x"));
+    }
+
+    [Fact]
     public void Without_embeddings_near_same_headlines_are_grouped()
     {
         ClusterItem[] items =

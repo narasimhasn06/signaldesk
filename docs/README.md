@@ -10,7 +10,7 @@ This folder (`D:\ws\Projects\Portfolio-Build\signaldesk\docs`) holds every Signa
 | [status.md](status.md) | Where things stand: day-by-day status, open items, validated notes |
 | [setup-accounts.md](setup-accounts.md) | Every outside account: `.env` names, where keys are made and rotated, ids to note, known limits |
 
-Coming later in the build: `adr/` (architecture decisions), `case-studies/07-signaldesk.md` (Day 12).
+The finished story, with real numbers: [case-studies/07-signaldesk.md](case-studies/07-signaldesk.md).
 
 ## How a day runs
 
@@ -18,5 +18,3 @@ Coming later in the build: `adr/` (architecture decisions), `case-studies/07-sig
 2. Do the **You** steps; say the hand-off phrase in chat so Claude does the **Claude** steps.
 3. Run the day's script, do the screen checks, commit and push.
 4. Say **"validate Day N"** → checklist ticked, note added to `status.md`.
-
-**Today:** Day 2 — start with Step 1 (record base clips + ElevenLabs voice clone) in [day-guides/day-02.md](day-guides/day-02.md).

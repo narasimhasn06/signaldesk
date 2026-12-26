@@ -66,7 +66,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
 
         // 2. Group.
         var groups = TopicClustering.Cluster(
-            items.Select(i => new ClusterItem(i.TitleKey, i.Embedding, i.MaxSourceWeight, i.PublishedAt)).ToList(),
+            items.Select(i => new ClusterItem(i.TitleKey, i.Embedding, i.MaxSourceWeight, i.PublishedAt, TopicClustering.RepositoryOf(i.CanonicalUrl))).ToList(),
             o.ClusterThreshold, o.TitleClusterThreshold);
         var candidates = groups.Select(g =>
         {

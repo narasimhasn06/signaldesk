@@ -27,6 +27,7 @@ public static class ActivityActions
     public const string SourceDeleted = "source.deleted";
     public const string TopicsBuilt = "topics.built";
     public const string TopicCardSent = "topic.card_sent";
+    public const string TopicNonePassed = "topics.none_passed";
     public const string TopicPicked = "topic.picked";
     public const string TopicSkipped = "topic.skipped";
     public const string TopicCombined = "topic.combined";

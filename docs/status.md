@@ -17,7 +17,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 9 | YouTube Shorts publishing | ✅ Validated 23 Dec 2026 (CI #26, `edfa850`) — first Short public via the API with channel-format thumbnail and playlist |
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
 | 11 | Employee layer (Echo) | ✅ Validated 25 Dec 2026 — Echo page, stand-up on Telegram and test report by email live; pause tested in code only |
-| 12 | Metrics loop, hardening, launch pack | 🟡 Part A live 25 Dec 2026; Part B built 25 Dec 2026, to be validated |
+| 12 | Metrics loop, hardening, launch pack | 🟡 Parts A and B validated 26 Dec 2026; Part C (launch pack) in progress |
 
 ## Open items carried between days
 
@@ -30,6 +30,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 30 Dec
 
 ## Log
+
+### 26 Dec 2026 — Day 12 Parts A and B validated, Part C started
+
+- Live checks: test alert on Telegram, services list, LinkedIn paste on two real posts, 08:00 reading, trend lines, backup made and restored (Postgres 18).
+- First morning without a card: 39 new stories, 10 topics read, none reached trust 80, 5 under "Needs a look". The log now records such a morning.
+- Two different code repositories are never joined into one topic; the calendar shows when a Short went public; the Activity page uses plain sentences.
+- README and case study written. 322 tests.
 
 ### 25 Dec 2026 — Day 12 Part B built
 

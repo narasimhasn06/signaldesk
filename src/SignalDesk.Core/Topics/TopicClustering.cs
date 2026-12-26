@@ -3,13 +3,13 @@ using SignalDesk.Core.Radar;
 namespace SignalDesk.Core.Topics;
 
 /// <summary>One news item as the clustering sees it.</summary>
-public sealed record ClusterItem(string TitleKey, float[]? Vector, int Weight, DateTime PublishedAt);
+public sealed record ClusterItem(string TitleKey, float[]? Vector, int Weight, DateTime PublishedAt, string? Repository = null);
 
 /// <summary>
 /// Groups news items that report the same story. Each item joins the most similar existing group when the similarity
 /// reaches the threshold, otherwise it starts a new one. With embeddings the item is compared to the group's mean vector
 /// (cosine); without them, to the group's titles (shared key words). Higher-weight, newer items are placed first so they
-/// seed the groups.
+/// seed the groups. Two different code repositories are never one story, however alike their descriptions read.
 /// </summary>
 public static class TopicClustering
 {
@@ -31,6 +31,7 @@ public static class TopicClustering
             var bestScore = double.MinValue;
             for (var g = 0; g < groups.Count; g++)
             {
+                if (item.Repository is not null && groups[g].Any(m => items[m].Repository is { } r && r != item.Repository)) continue;
                 var score = Similarity(item, groups[g], sums[g], items, vectorThreshold, titleThreshold);
                 if (score > bestScore) { bestScore = score; best = g; }
             }
@@ -48,6 +49,21 @@ public static class TopicClustering
         }
         return groups;
     }
+
+    /// <summary>"github.com/owner/name" when the link points into a repository; null for any other page.</summary>
+    public static string? RepositoryOf(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
+        var host = u.Host.ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
+        if (host is not ("github.com" or "gitlab.com")) return null;
+        var parts = u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || NotOwners.Contains(parts[0])) return null;
+        return $"{host}/{parts[0]}/{parts[1]}".ToLowerInvariant();
+    }
+
+    private static readonly HashSet<string> NotOwners = new(StringComparer.OrdinalIgnoreCase)
+        { "blog", "features", "topics", "trending", "orgs", "marketplace", "sponsors", "collections", "about", "explore" };
 
     /// <summary>Similarity scaled so that 1.0 means "at the threshold": cosine for vectors, title Jaccard otherwise.</summary>
     private static double Similarity(ClusterItem item, List<int> group, float[]? sum, IReadOnlyList<ClusterItem> items,

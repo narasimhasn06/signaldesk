@@ -258,7 +258,7 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
         var rows = await db.ScheduledPosts.AsNoTracking()
             .Where(s => s.WorkspaceId == workspaceId && s.DueAt >= from && s.DueAt < to).ToListAsync(ct);
         var pubs = await db.Publications.AsNoTracking()
-            .Where(p => p.WorkspaceId == workspaceId && p.Succeeded && p.CreatedAt >= from && p.CreatedAt < to
+            .Where(p => p.WorkspaceId == workspaceId && p.Succeeded && (p.PublicAt ?? p.CreatedAt) >= from && (p.PublicAt ?? p.CreatedAt) < to
                 && (p.Channel == ContentChannel.LinkedIn || p.Channel == ContentChannel.YouTube || p.Channel == ContentChannel.Instagram))
             .ToListAsync(ct);
         var packIds = rows.Select(r => r.PackId).Concat(pubs.Select(p => p.PackId)).Distinct().ToList();
@@ -278,7 +278,7 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
                 canCancel && r.Status == ScheduleStatus.Scheduled));
         }
         foreach (var p in pubs.Where(p => !linked.Contains(p.Id)))
-            items.Add(new CalendarItem(null, p.PackId, titles.GetValueOrDefault(p.PackId) ?? "", Name(p.Channel).ToLowerInvariant(), p.CreatedAt,
+            items.Add(new CalendarItem(null, p.PackId, titles.GetValueOrDefault(p.PackId) ?? "", Name(p.Channel).ToLowerInvariant(), p.PublicAt ?? p.CreatedAt,
                 "Done", p.Url, p.CompositionId is null && p.Channel == ContentChannel.YouTube ? "Uploaded by hand" : null, null, false));
         return [.. items.OrderBy(i => i.At)];
     }

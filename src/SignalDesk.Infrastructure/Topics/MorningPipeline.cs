@@ -23,7 +23,7 @@ public sealed class MorningPipeline(SignalDeskDbContext db, TopicBuilder builder
                 if (settings.SendToTelegram)
                 {
                     sent = await decisions.SendCardsAsync(workspace, result.Cards, requestId, ct);
-                    if (result.Cards.Count == 0) await decisions.SendNoneAsync(workspace, result.NeedsLook, result.Checked, settings.MinTrust, ct);
+                    if (result.Cards.Count == 0) await decisions.SendNoneAsync(workspace, result.NeedsLook, result.Checked, settings.MinTrust, requestId, ct);
                 }
             }
             return new PipelineTopics(result.Topics, result.Cards.Count, sent, result.Notes);

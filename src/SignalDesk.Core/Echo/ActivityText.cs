@@ -18,6 +18,7 @@ public static class ActivityText
             ActivityActions.ShiftRun => $"Read the news: {N("itemsNew")} new {(N("itemsNew") == 1 ? "story" : "stories")}{(N("sourcesFailed") > 0 ? $", {N("sourcesFailed")} source{(N("sourcesFailed") == 1 ? "" : "s")} failed" : "")}",
             ActivityActions.TopicsBuilt => "Built topics from the latest news",
             ActivityActions.TopicCardSent => "Sent a topic card to Telegram",
+            ActivityActions.TopicNonePassed => $"No topic passed: {N("read")} read, {N("needsLook")} under Needs a look",
             ActivityActions.TopicPicked => "Picked a topic",
             ActivityActions.TopicSkipped => "Skipped a topic",
             ActivityActions.TopicCombined => "Combined two topics",
