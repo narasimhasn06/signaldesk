@@ -1,6 +1,6 @@
 # Case study: SignalDesk, an AI content employee
 
-**Role:** design, build and operation · **Built:** 17–26 December 2026 · **Live:** [signaldesk.narasimhasn.com](https://signaldesk.narasimhasn.com) · **Code:** [github.com/narasimhasn06/signaldesk](https://github.com/narasimhasn06/signaldesk)
+**Role:** design, build and operation · **Built:** 17–26 December 2026 · **Live:** [signaldesk.narasimhasn.com](https://signaldesk.narasimhasn.com) · **Video:** [2-minute walkthrough](https://youtu.be/SQ6li9jQ6_A) · **Code:** [github.com/narasimhasn06/signaldesk](https://github.com/narasimhasn06/signaldesk)
 
 ## The problem
 

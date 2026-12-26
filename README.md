@@ -2,7 +2,7 @@
 
 **An AI content employee.** Every morning Echo, SignalDesk's AI employee, reads the latest AI news and opens the original sources. It sends you only the stories that are well backed up. Pick one, and Echo writes a LinkedIn post and makes a short video for YouTube and Instagram. It checks every claim against the sources and publishes after you approve.
 
-[**Live app**](https://signaldesk.narasimhasn.com) (press **Try the demo** for a read-only look) · [**Case study**](docs/case-studies/07-signaldesk.md) · [**Build log**](docs/status.md)
+[**Live app**](https://signaldesk.narasimhasn.com) (press **Try the demo** for a read-only look) · [**2-minute walkthrough**](https://youtu.be/SQ6li9jQ6_A) · [**Case study**](docs/case-studies/07-signaldesk.md) · [**Build log**](docs/status.md)
 
 ![A topic card with its interest score, trust score and the facts found in the sources](docs/images/topics.png)
 

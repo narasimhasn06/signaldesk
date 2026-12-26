@@ -37,6 +37,8 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - First morning without a card: 39 new stories, 10 topics read, none reached trust 80, 5 under "Needs a look". The log now records such a morning.
 - Two different code repositories are never joined into one topic; the calendar shows when a Short went public; the Activity page uses plain sentences.
 - README and case study written. 322 tests.
+- Walkthrough video public on YouTube: https://youtu.be/SQ6li9jQ6_A (1:55, chapters, subtitles). Launch texts are in the "SignalDesk Launch Pack" doc.
+- Day 13 agreed: Uploads page, YesterOops workspace, adding channels (`plan/day-13-uploads.md`). Starts after the launch.
 
 ### 25 Dec 2026 — Day 12 Part B built
 
