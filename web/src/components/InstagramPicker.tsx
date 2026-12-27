@@ -39,7 +39,7 @@ function Picker({ workspace, onClose }: { workspace: Workspace; onClose: () => v
       </ul>
       {q.data && (
         <p className="mt-2 text-label text-muted">
-          Not in the list? In Meta Business settings, add the Instagram account to your portfolio and assign it to the system user that SignalDesk uses, then{' '}
+          Not in the list? Add the account to your portfolio in Meta Business settings. Then, in the Meta developer app under Generate access tokens, invite it with “Add account”, accept the invite in Instagram, and click “Generate token” with all your accounts ticked. You don’t need to copy the token: just{' '}
           <button className="underline" onClick={() => void q.refetch()}>read the list again</button>.
         </p>
       )}

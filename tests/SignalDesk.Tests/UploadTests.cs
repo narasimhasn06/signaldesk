@@ -102,6 +102,13 @@ public class UploadRulesTests
         Assert.Null(UploadText.Read(null).Title);
     }
 
+    [Theory]
+    [InlineData("## Title options (vidIQ score)\n1. Why This Country Had A 30 Day February #history #shorts (97) ← CHOSEN\n2. The Day That Never Existed (94)", "Why This Country Had A 30 Day February #history #shorts")]
+    [InlineData("## Titles\n1. First one (97)\n2. **Second one** (90) ← CHOSEN\n3. Third", "Second one")]
+    [InlineData("## Titles\n1. First one (97)\n2. Second one (picked)", "Second one")]
+    [InlineData("## Titles\n1. What the king had chosen (97)\n2. Other", "What the king had chosen")]
+    public void Takes_the_title_that_is_marked_as_chosen(string pack, string title) => Assert.Equal(title, UploadText.Read(pack).Title);
+
     [Fact]
     public void The_browser_gets_the_same_signed_address_that_the_AWS_library_makes()
     {

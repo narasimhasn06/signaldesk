@@ -71,10 +71,11 @@ public static partial class UploadText
         return n is "title" || TitleName().IsMatch(n) ? Field.Title : Field.None;
     }
 
-    /// <summary>The first title of a list, without its number, score or bold marks.</summary>
+    /// <summary>The title marked as chosen in a list, or else the first one, without its number, score, mark or bold.</summary>
     private static string FirstTitle(string text)
     {
-        var line = text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var line = Chosen().Replace(lines.FirstOrDefault(l => Chosen().IsMatch(l)) ?? lines.FirstOrDefault() ?? "", "");
         line = Number().Replace(Bullet().Replace(line, ""), "").Replace("**", "").Replace("`", "");
         return Score().Replace(line, "").Trim().Trim('"', '“', '”').Trim();
     }
@@ -100,6 +101,7 @@ public static partial class UploadText
     [GeneratedRegex(@"^\s*>\s?")] private static partial Regex Quote();
     [GeneratedRegex(@"^\s*[-*•]\s+")] private static partial Regex Bullet();
     [GeneratedRegex(@"^\s*\d{1,2}[a-z]?[.)]\s*")] private static partial Regex Number();
+    [GeneratedRegex(@"\s*(?:(?:←|<-+|✅|✔️?|⭐)\s*\**\(?(?:chosen|picked|final|selected|recommended)?\)?\**|[\[(](?:chosen|picked|selected)[\])])\s*$", RegexOptions.IgnoreCase)] private static partial Regex Chosen();
     [GeneratedRegex(@"\s*\([^)]*\)")] private static partial Regex Brackets();
     [GeneratedRegex(@"\s*(?:[—–|-]\s*|\()(?:score\s*:?\s*)?\d{1,3}(?:\s*/\s*100)?\)?\s*$", RegexOptions.IgnoreCase)] private static partial Regex Score();
 }

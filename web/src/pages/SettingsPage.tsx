@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ChipInput from '../components/ChipInput'
@@ -412,6 +412,8 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
     if (!status) return null
     return { ok: status === 'connected', text: p.get('message') ?? '' }
   })
+  // Read once: another workspace's Settings must not show this sign-in's message.
+  useEffect(() => { if (note) window.history.replaceState(window.history.state, '', window.location.pathname) }, [note])
   const li = q.data?.channels.find(c => c.channel === 'linkedin')
   const yt = q.data?.channels.find(c => c.channel === 'youtube')
   const ig = q.data?.channels.find(c => c.channel === 'instagram')

@@ -32,6 +32,11 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 27 Dec 2026 — Day 13 Part B live
+
+- YesterOops workspace connected to its own YouTube and Instagram. Google needs the account as a test user. Meta: the account was added to the portfolio, invited as an Instagram Tester, and shared through "Generate token" with both accounts ticked; the token already on the server then covered both.
+- Fixed: the title marked "← CHOSEN" in a text file is taken without its score and mark; a sign-in message no longer shows in another workspace.
+
 ### 27 Dec 2026 — Day 13 Part B built
 
 - Settings → Add a workspace: one per channel, with its own YouTube, Instagram, uploads, calendar and numbers. Without the news shift it shows only Uploads, Calendar, Metrics and Settings, collects no news and sends no stand-up or weekly report.
