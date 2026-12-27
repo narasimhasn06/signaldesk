@@ -231,7 +231,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             var confirms = role is PageRole.Original or PageRole.Report
                 && ((known && Quotes.Found(Str(r, "quote"), text[number])) || facts.Any(f => f.Page == number && f.Verified));
             list.Add(new SheetPage(number, page.Url, host, Cut(page.Title, 200), role, true, confirms,
-                role == PageRole.Discussion ? "about something else" : confirms ? "states the main news" : "the main news was not found in its text"));
+                role == PageRole.Discussion ? "about something else" : confirms ? "states the main news" : "the main news was not found in its text") { Repository = page.Repository });
         }
         // A condition counts under the same rule as a fact.
         var limits = Items(root, "limits").Where(e => Int(e, "p") is { } p && text.TryGetValue(p, out var page)

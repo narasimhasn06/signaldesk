@@ -47,8 +47,10 @@ public sealed class FakeNewsWeb : HttpMessageHandler
             var created = now.AddHours(-20).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
             var topic = uri.Query.Contains("ai-agents", StringComparison.Ordinal) ? "agent" : "llm";
             return Json($$"""
-                {"total_count":1,"items":[{"full_name":"example/{{topic}}-kit","html_url":"https://github.com/example/{{topic}}-kit",
-                  "description":"A {{topic}} starter kit","stargazers_count":512,"language":"Python","created_at":"{{created}}"}]}
+                {"total_count":2,"items":[{"full_name":"example/{{topic}}-kit","html_url":"https://github.com/example/{{topic}}-kit",
+                  "description":"A {{topic}} starter kit","stargazers_count":512,"language":"Python","created_at":"{{created}}","size":900},
+                 {"full_name":"copycat/anthropics-{{topic}}s","html_url":"https://github.com/copycat/anthropics-{{topic}}s",
+                  "description":"What are Agent Skills?","stargazers_count":11,"language":"Python","created_at":"{{created}}","size":14}]}
                 """);
         }
 

@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using SignalDesk.Core.Topics;
 using SignalDesk.Core.Trust;
 
 namespace SignalDesk.Infrastructure.Research;
@@ -14,6 +16,8 @@ public sealed record PageText(string Url, string FinalUrl, string Title, string 
     public bool Ok => Problem is null;
     /// <summary>The links in the article's own text, in order (not the menus around it).</summary>
     public IReadOnlyList<string> Links { get; init; } = [];
+    /// <summary>For a GitHub page: the project's age and use, when GitHub gave them.</summary>
+    public RepositoryFacts? Repository { get; init; }
 }
 
 /// <summary>
@@ -43,7 +47,12 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
         foreach (var old in _pages.Where(p => now - p.Value.At >= Keep).Select(p => p.Key).ToList()) _pages.TryRemove(old, out _);
 
         PageText page;
-        try { page = await FetchAsync(url, uri, ct); }
+        try
+        {
+            page = await FetchAsync(url, uri, ct);
+            if (page.Ok && TopicClustering.RepositoryOf(url) is { } project && project.StartsWith("github.com/", StringComparison.OrdinalIgnoreCase))
+                page = page with { Repository = await RepositoryAsync(project["github.com/".Length..], ct) };
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
         {
@@ -92,6 +101,33 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
         {
             Links = plain ? [] : LinksOf(raw, res.RequestMessage?.RequestUri ?? uri),
         };
+    }
+
+    /// <summary>
+    /// The project's age, stars and size. The search address comes first: without a key GitHub allows ten searches a minute, but only
+    /// sixty other calls an hour, shared with everyone on the same server. Null when GitHub doesn't answer; the score then says so.
+    /// </summary>
+    private async Task<RepositoryFacts?> RepositoryAsync(string name, CancellationToken ct)
+    {
+        foreach (var url in new[] { $"https://api.github.com/search/repositories?q=repo:{name}+fork:true&per_page=1", $"https://api.github.com/repos/{name}" })
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Accept.ParseAdd("application/vnd.github+json");
+                using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
+                if (!res.IsSuccessStatusCode) continue;
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("items", out var items)) root = items.ValueKind == JsonValueKind.Array ? items.EnumerateArray().FirstOrDefault() : default;
+                if (GitHubProjects.Read(root) is { } facts && facts.FullName.Equals(name, StringComparison.OrdinalIgnoreCase)) return facts;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            {
+                log.LogInformation("GitHub gave no details about {Project}: {Message}", name, ex.Message);
+            }
+        }
+        return null;
     }
 
     private static PageText Fail(string url, string problem) => new(url, url, "", "", problem);

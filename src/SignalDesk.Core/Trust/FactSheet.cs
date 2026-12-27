@@ -15,7 +15,11 @@ public enum PageRole
 }
 
 /// <summary>A page Echo tried to open. Confirms is true only when a quote proving it was found in the page's own text.</summary>
-public sealed record SheetPage(int Number, string Url, string Site, string Title, PageRole Role, bool Read, bool Confirms, string Note);
+public sealed record SheetPage(int Number, string Url, string Site, string Title, PageRole Role, bool Read, bool Confirms, string Note)
+{
+    /// <summary>For a page on GitHub: the project's age and use, when GitHub gave them.</summary>
+    public RepositoryFacts? Repository { get; init; }
+}
 
 /// <summary>One fact with the source's own words. Verified is set by code (<see cref="Quotes"/>), never by the model.</summary>
 public sealed record SheetFact(string Text, string Quote, int Page, string SaidBy, bool SelfReported, bool Verified);

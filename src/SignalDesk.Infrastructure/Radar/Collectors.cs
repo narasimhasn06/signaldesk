@@ -7,6 +7,8 @@ using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
 using SignalDesk.Core.Radar;
 using SignalDesk.Infrastructure.Integrations;
+using SignalDesk.Core.Trust;
+using SignalDesk.Infrastructure.Research;
 
 namespace SignalDesk.Infrastructure.Radar;
 
@@ -117,6 +119,8 @@ public sealed class GitHubTrendingCollector : INewsCollector
             var name = r.TryGetProperty("full_name", out var n) ? n.GetString() : null;
             var html = r.TryGetProperty("html_url", out var h) ? h.GetString() : null;
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(html)) continue;
+            // Copies with a borrowed name and almost empty projects are made by the dozen: they are no news.
+            if (GitHubProjects.Read(r) is { } facts && RepositoryTrust.IsJunk(facts)) continue;
             var description = r.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
             var stars = r.TryGetProperty("stargazers_count", out var s) && s.TryGetInt32(out var sv) ? sv : 0;
             var language = r.TryGetProperty("language", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;

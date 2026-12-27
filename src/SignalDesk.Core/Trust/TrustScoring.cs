@@ -30,12 +30,9 @@ public static class TrustScoring
         var parts = new List<ScorePart>();
 
         // 1. The original source.
-        var official = read.FirstOrDefault(p => p.Role == PageRole.Original && (SiteRecord.IsOfficial(p.Site) || SiteRecord.IsJournal(p.Site)));
-        var claimed = read.FirstOrDefault(p => p.Role == PageRole.Original);
+        var (original, points, reason) = read.Where(p => p.Role == PageRole.Original).Select(p => Original(p, s.MadeAt)).OrderByDescending(x => x.Points).FirstOrDefault();
         var outlet = read.FirstOrDefault(p => SiteRecord.IsKnownOutlet(p.Site));
-        var original = official ?? claimed;
-        parts.Add(official is not null ? new(OriginalFactor, 35, 35, $"read {official.Site}")
-            : claimed is not null ? new(OriginalFactor, 25, 35, $"read {claimed.Site}, which Echo doesn't know as an official site")
+        parts.Add(original is not null ? new(OriginalFactor, points, 35, reason)
             : outlet is not null ? new(OriginalFactor, ReportOnlyPoints, 35, $"not opened; read the report on {outlet.Site}")
             : new(OriginalFactor, 0, 35, s.Pages.Count > 0 && s.Pages.All(p => !p.Read) ? "no source page could be opened" : "no page Echo read states the main news"));
 
@@ -67,6 +64,19 @@ public static class TrustScoring
         var total = (int)Math.Floor(parts.Sum(p => p.Points) + 1e-9);
         if (s.Conflicts.Count > 0) total = Math.Min(total, ConflictCap);
         return new TopicScore(Math.Clamp(total, 0, 100), parts);
+    }
+
+    /// <summary>What a page the story comes from is worth: a site that speaks for the maker, a GitHub project by its owner and use, or an unknown site.</summary>
+    private static (SheetPage Page, int Points, string Reason) Original(SheetPage p, DateTime now)
+    {
+        if (SiteRecord.Publisher(p.Site) == "github.com")
+        {
+            if (p.Repository is null) return (p, RepositoryTrust.Some, "read it on GitHub, but GitHub gave no details about the project");
+            var (points, reason) = RepositoryTrust.Check(p.Repository, now);
+            return (p, points, reason);
+        }
+        return SiteRecord.IsOfficial(p.Site) || SiteRecord.IsJournal(p.Site) ? (p, 35, $"read {p.Site}")
+            : (p, 25, $"read {p.Site}, which Echo doesn't know as an official site");
     }
 
     private static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";

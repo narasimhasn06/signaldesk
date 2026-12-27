@@ -610,7 +610,9 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             var again = await researcher.ResearchAsync(topic.Title, [.. urls, .. more], ct);
             if (again.Trust.Score > result.Trust.Score || again.Sheet.Conflicts.Count > 0) result = again;
         }
-        if (result.Trust.Score <= before && result.Sheet.Conflicts.Count == 0) return;
+        // A topic scored before GitHub projects were checked takes the new score, also when it is lower.
+        var checkedNow = result.Sheet.Pages.Any(p => p.Repository is not null) && SheetOf(topic)?.Pages.Any(p => p.Repository is not null) == false;
+        if (result.Trust.Score <= before && result.Sheet.Conflicts.Count == 0 && !checkedNow) return;
         db.TopicPages.RemoveRange(await db.TopicPages.Where(p => p.TopicId == topic.Id).ToListAsync(ct));
         TopicBuilder.Attach(topic, result, Now);
         db.TopicPages.AddRange(topic.Pages);

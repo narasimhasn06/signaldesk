@@ -20,7 +20,7 @@
 
 ## Why the content can be trusted
 
-- **Trust score, worked out by code.** Original source read (35), confirmed by another site (25), facts found word for word (25), the outlet's record (10), no contradictions (5). Below your limit, a story does not become a card. The score says how well a story is backed up, not that it is certainly true.
+- **Trust score, worked out by code.** Original source read (35), confirmed by another site (25), facts found word for word (25), the outlet's record (10), no contradictions (5). Below your limit, a story does not become a card. A GitHub project earns the first 35 points only by who owns it and how many people use it: nearly empty projects and copies with a borrowed name get none. The score says how well a story is backed up, not that it is certainly true.
 - **Claims are checked one by one.** Each sentence in a draft is compared with the source pages. An unsupported claim blocks approval.
 - **Nothing is posted without approval** at the default permission level. The owner can pause Echo at any time.
 - **AI-made video is labelled** on YouTube and Instagram.
@@ -57,7 +57,7 @@ flowchart LR
 - Channel tokens are encrypted in the database. Roles: Owner, Editor, Viewer.
 - Every action and every outside call is on the Activity page.
 - A backup script saves the database, then restores the copy to prove it works.
-- CI runs the build, 328 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
+- CI runs the build, 343 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
 
 ![Metrics page with views per channel, AI cost and stories](docs/images/metrics.png)
 

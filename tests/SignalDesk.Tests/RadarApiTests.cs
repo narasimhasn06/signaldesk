@@ -48,6 +48,9 @@ public class RadarApiTests(ApiFactory factory)
         Assert.Equal(news.Count, news.Select(n => UrlCanonicalizer.Canonicalize(n.Url)).Distinct().Count());
         Assert.DoesNotContain(news, n => n.Title.Contains("last week", StringComparison.Ordinal));
         Assert.DoesNotContain(news, n => n.Title.StartsWith("Sponsored", StringComparison.Ordinal));
+        // A real new project is news; a nearly empty copy of a known one isn't.
+        Assert.Contains(news, n => n.Url.Contains("-kit", StringComparison.Ordinal));
+        Assert.DoesNotContain(news, n => n.Url.Contains("copycat", StringComparison.Ordinal));
         Assert.All(news, n => Assert.True(n.PublishedAt > DateTime.UtcNow.AddHours(-49)));
         // One story from OpenAI, TechCrunch (same title) and Hacker News (same link): one item, three sources.
         var nova = Assert.Single(news, n => n.Title.Contains("GPT-9 Nova", StringComparison.Ordinal));

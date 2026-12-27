@@ -199,15 +199,52 @@ public class TrustRulesTests
         Assert.Equal(80, Trust([Page(1, "reuters.com", PageRole.Report), Page(2, "theverge.com", PageRole.Report), Page(3, "x.ai", PageRole.Unread, read: false, confirms: false)], Facts(5)));
     }
 
+    private static SheetPage Repo(string name, int stars, int? sizeKb, double hoursOld, bool fork = false) =>
+        Page(1, "github.com", PageRole.Original) with { Repository = new RepositoryFacts(name, Now.AddHours(-hoursOld), stars, sizeKb, fork) };
+
     [Fact]
     public void A_new_repository_nobody_else_confirmed_is_held_back()
     {
-        var alone = Trust([Page(1, "github.com", PageRole.Original)], Facts(6));
-        Assert.Equal(65, alone);
-        Assert.InRange(alone, TrustScoring.DefaultMinTrust - TrustScoring.LookBand, TrustScoring.DefaultMinTrust - 1);
+        var used = Repo("erfanzar/inferrax", 883, 13_717, 100);
+        Assert.Equal(65, Trust([used], Facts(6)));
         // A forum thread or an unknown site doesn't lift it over the limit.
-        Assert.Equal(65, Trust([Page(1, "github.com", PageRole.Original), Page(2, "news.ycombinator.com", PageRole.Report)], Facts(6)));
-        Assert.Equal(75, Trust([Page(1, "github.com", PageRole.Original), Page(2, "vectorwire.ai", PageRole.Report)], Facts(6)));
+        Assert.Equal(65, Trust([used, Page(2, "news.ycombinator.com", PageRole.Report)], Facts(6)));
+        Assert.Equal(75, Trust([used, Page(2, "vectorwire.ai", PageRole.Report)], Facts(6)));
+        Assert.Equal(100, Trust([used, Page(2, "techcrunch.com", PageRole.Report)], Facts(6)));
+        // GitHub didn't answer: Echo doesn't pretend to know the project.
+        Assert.Equal(55, Trust([Page(1, "github.com", PageRole.Original)], Facts(6)));
+    }
+
+    // Real projects as GitHub described them on 27 Dec 2026.
+    [Theory]
+    [InlineData("binkljinokef/anthropics-skills", 11, 14, 15, 0, true)]      // a copy of anthropics/skills
+    [InlineData("hawerjamon/graphify", 13, 18, 15, 0, true)]                 // from the same batch, no borrowed name
+    [InlineData("yyexee/pyrit", 11, 14, 15, 0, true)]
+    [InlineData("zixinwng/verqua", 32, 11_845, 33, 10, false)]
+    [InlineData("farrashaykar/AnywhereMCP", 106, 767, 40, 25, false)]
+    [InlineData("walidboulanouar/freefall", 44_956, 25_285, 300, 35, false)]
+    [InlineData("anthropics/skills", 212_300, 9_000, 10_000, 35, false)]
+    [InlineData("agentskills/agentskills", 20, 40, 5, 35, false)]            // the maker's own account needs no stars
+    [InlineData("someone/openai-proxy", 60_000, 900, 9_000, 35, false)]      // widely used: the name is earned
+    [InlineData("someone/openaire", 60, 900, 900, 25, false)]                // not a borrowed name
+    [InlineData("openai-tools/kit", 300, 900, 900, 0, true)]                 // a borrowed account name
+    public void A_project_earns_its_points_by_owner_and_use(string name, int stars, int sizeKb, int hours, int points, bool junk)
+    {
+        var facts = new RepositoryFacts(name, Now.AddHours(-hours), stars, sizeKb, false);
+        Assert.Equal(points, RepositoryTrust.Check(facts, Now).Points);
+        Assert.Equal(junk, RepositoryTrust.IsJunk(facts));
+    }
+
+    [Fact]
+    public void A_lookalike_says_in_plain_words_what_is_wrong()
+    {
+        var fake = Repo("binkljinokef/anthropics-skills", 11, 14, 15);
+        Assert.Equal(30, Trust([fake], Facts(6)));                                                       // below "Needs a look" at any usual limit
+        Assert.Equal(40, Trust([fake, Page(2, "vectorwire.ai", PageRole.Report)], Facts(6)));
+        var part = TrustScoring.Score(new FactSheet([fake], Facts(6), [], [], Now)).Parts.Single(p => p.Factor == TrustScoring.OriginalFactor);
+        Assert.Equal("binkljinokef/anthropics-skills is named like a project of Anthropic, but the account isn't theirs (made 15 hours ago, 11 stars)", part.Reason);
+        Assert.Equal(RepositoryTrust.Little, RepositoryTrust.Check(new("me/copy", Now.AddDays(-90), 900, 5_000, true), Now).Points);
+        Assert.False(RepositoryTrust.IsJunk(new("me/small", Now.AddDays(-1), 5, null, false)));           // GitHub gave no size: no accusation
     }
 
     [Fact]
@@ -312,5 +349,37 @@ public class TrustRulesTests
         var check = Text(new PackSignal(false, 65, ["LinkedIn: \"for faster testing\" — No source says this."]));
         Assert.StartsWith("⚠️ <b>Check this</b>", check);
         Assert.Contains("faster testing", check);
+    }
+
+    private sealed class GitHub(bool searchDown, bool allDown = false) : HttpMessageHandler, IHttpClientFactory
+    {
+        public List<string> Asked { get; } = [];
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var url = request.RequestUri!.ToString();
+            Asked.Add(url);
+            const string repo = """{"full_name":"Someone/Kit","created_at":"2026-12-24T06:00:00Z","stargazers_count":77,"size":640,"fork":false}""";
+            var (code, body) = url.Contains("/search/", StringComparison.Ordinal) ? (searchDown || allDown ? 403 : 200, $$"""{"items":[{{repo}}]}""")
+                : url.Contains("api.github.com", StringComparison.Ordinal) ? (allDown ? 403 : 200, repo)
+                : (200, string.Concat(Enumerable.Repeat("This project helps developers run their agents on one machine. ", 6)));
+            return Task.FromResult(new HttpResponseMessage((HttpStatusCode)code) { RequestMessage = request, Content = new StringContent(body, System.Text.Encoding.UTF8, url.Contains("api.") ? "application/json" : "text/plain") });
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]     // the search is over its limit: the project's own address answers
+    [InlineData(true, true, false)]     // GitHub gives nothing: the page is still read
+    public async Task Reading_a_repository_also_asks_GitHub_about_it(bool searchDown, bool allDown, bool known)
+    {
+        var web = new GitHub(searchDown, allDown);
+        var reader = new PageReader(web, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<PageReader>.Instance);
+        var page = await reader.ReadAsync("https://github.com/someone/kit", CancellationToken.None);
+        Assert.True(page.Ok);
+        Assert.Equal(known ? new RepositoryFacts("Someone/Kit", new DateTime(2026, 12, 24, 6, 0, 0, DateTimeKind.Utc), 77, 640, false) : null, page.Repository);
+        var asked = web.Asked.Count;
+        await reader.ReadAsync("https://github.com/someone/kit", CancellationToken.None);
+        Assert.Equal(asked, web.Asked.Count);     // kept for three hours
     }
 }
