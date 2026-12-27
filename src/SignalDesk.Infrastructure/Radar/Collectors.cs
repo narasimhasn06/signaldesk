@@ -174,7 +174,7 @@ public sealed partial class GroundedSearchCollector(IHttpClientFactory http, IOp
         if (answer.SourceCount == 0)
             throw new InvalidOperationException($"Gemini ({gemini.Model}) answered twice without Google Search sources. Is billing on for the key's project?");
 
-        var resolved = await ResolveAsync(answer.GroundingUris, ct);
+        var resolved = await ResolveAsync(http, answer.GroundingUris, ct);
         var stories = GroundedSearchMatcher.Match(ParseStories(answer.Text), [.. resolved.Values]);
         return stories.Count > 0 ? stories : FromSupports(answer, resolved);
     }
@@ -292,7 +292,7 @@ public sealed partial class GroundedSearchCollector(IHttpClientFactory http, IOp
     }
 
     /// <summary>Grounding links point at a Google redirect; the real article link is in its Location header.</summary>
-    private async Task<Dictionary<string, string>> ResolveAsync(List<string> uris, CancellationToken ct)
+    public static async Task<Dictionary<string, string>> ResolveAsync(IHttpClientFactory http, IReadOnlyList<string> uris, CancellationToken ct)
     {
         var client = http.CreateClient(RadarOptions.NoRedirectClient);
         var resolved = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);

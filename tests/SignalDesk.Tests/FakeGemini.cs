@@ -30,6 +30,11 @@ public sealed partial class FakeGemini : HttpMessageHandler
         }
         var prompt = body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
         lock (Prompts) Prompts.Add(prompt);
+        // Google's real links come beside the answer; the address typed in the text is invented, as the model often does.
+        if (prompt.StartsWith("Use Google Search to see who reports", StringComparison.Ordinal))
+            return Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = "Reuters reports it: https://www.reuters.com/invented-address" } } },
+                groundingMetadata = new { groundingChunks = (prompt.Contains("Nova", StringComparison.Ordinal)
+                    ? new[] { "http://localhost/admin", "https://news.ycombinator.com/item?id=1", "https://www.reuters.com/technology/nova" } : []).Select(uri => new { web = new { uri } }) } } } }));
         return Answer(Reply(prompt));
     }
 
@@ -37,9 +42,6 @@ public sealed partial class FakeGemini : HttpMessageHandler
 
     private string Reply(string p)
     {
-        if (p.StartsWith("Use Google Search. For each story", StringComparison.Ordinal))
-            return JsonSerializer.Serialize(Story().Matches(p).Where(m => m.Value.Contains("Nova", StringComparison.Ordinal))
-                .Select(m => new { i = m.Groups["i"].Value, urls = new[] { "https://www.reuters.com/technology/nova", "https://news.ycombinator.com/item?id=1", "http://localhost/admin" } }));
         if (p.StartsWith("Use Google Search to find", StringComparison.Ordinal) || p.StartsWith("Search Google", StringComparison.Ordinal)) return "[]";
         if (p.StartsWith("You rate AI news topics", StringComparison.Ordinal))
             return JsonSerializer.Serialize(Story().Matches(p).Select(m => new { i = m.Groups["i"].Value, story = m.Groups["s"].Value, depth = 5, why = "a new model" }));

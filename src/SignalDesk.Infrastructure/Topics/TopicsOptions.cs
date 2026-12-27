@@ -20,6 +20,8 @@ public sealed class TopicsOptions
     public int ResearchCandidates { get; set; } = 10;
     /// <summary>How many of those may be plain GitHub repositories.</summary>
     public int ResearchRepositories { get; set; } = 3;
+    /// <summary>How many topics per build may get a Google Search for other reports (Google gives 5,000 searches a month free).</summary>
+    public int SearchCandidates { get; set; } = 6;
     /// <summary>The longest that reading may take per workspace (n8n waits five minutes for all of them).</summary>
     public int ResearchSeconds { get; set; } = 70;
     /// <summary>Topics kept per build besides the cards, for the "all candidates" view.</summary>

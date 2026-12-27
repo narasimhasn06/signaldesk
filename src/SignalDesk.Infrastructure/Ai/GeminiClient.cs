@@ -34,8 +34,11 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
         return text.ToString();
     }
 
-    /// <summary>Asks with Google Search switched on and returns the answer's text (JSON mode can't be combined with search).</summary>
-    public async Task<string> SearchAsync(string prompt, CancellationToken ct)
+    /// <summary>
+    /// Asks with Google Search switched on and returns the pages Google really found, in its order. Addresses the model types
+    /// itself are often wrong, so they are not used.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SearchLinksAsync(string prompt, CancellationToken ct)
     {
         var body = new
         {
@@ -43,7 +46,9 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
             tools = new[] { new { google_search = new { } } },
         };
         using var doc = await PostAsync($"{Uri.EscapeDataString(Model)}:generateContent", body, ct);
-        return GroundedSearchCollector.ReadAnswer(doc.RootElement.GetRawText()).Text;
+        var uris = GroundedSearchCollector.ReadAnswer(doc.RootElement.GetRawText()).GroundingUris;
+        var resolved = await GroundedSearchCollector.ResolveAsync(http, uris, ct);
+        return uris.Where(resolved.ContainsKey).Select(u => resolved[u]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>One embedding per text (batches of 100), in the same order.</summary>

@@ -30,35 +30,33 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
     public bool IsConfigured => gemini.IsConfigured;
 
     /// <summary>
-    /// One Google Search call for several stories: links to independent reports. The links are only candidates; a page
-    /// counts after Echo has opened it and found the facts in it.
+    /// One Google Search per story: the pages Google found for it, official pages, journals and known outlets first. They are only
+    /// candidates; a page counts after Echo has opened it and found the facts in it.
     /// </summary>
     public async Task<Dictionary<int, List<string>>> FindReportsAsync(IReadOnlyList<string> titles, CancellationToken ct)
     {
-        var found = new Dictionary<int, List<string>>();
-        if (titles.Count == 0) return found;
-        var prompt = "Use Google Search. For each story below find up to 3 pages published in the last week that report the same facts: first the original "
-            + "announcement or repository, then independent news outlets. Skip forums, social media, video sites and copies of a press release.\n"
-            + "Reply with a JSON array only: objects {\"i\": the story's number, \"urls\": [\"https://...\"]}. Leave out a story when you find nothing.\n\n"
-            + string.Join("\n", titles.Select((t, i) => $"{i}. {t}"));
-        try
+        var found = new System.Collections.Concurrent.ConcurrentDictionary<int, List<string>>();
+        await Parallel.ForEachAsync(titles.Select((t, i) => (Title: t, Index: i)), new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (x, token) =>
         {
-            using var doc = GeminiClient.ParseJson(await gemini.SearchAsync(prompt, ct));
-            if (doc?.RootElement.ValueKind != JsonValueKind.Array) return found;
-            foreach (var e in doc.RootElement.EnumerateArray())
+            try { found[x.Index] = Candidates(await gemini.SearchLinksAsync(SearchPrompt(x.Title), token)); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException && !token.IsCancellationRequested)
             {
-                if (e.ValueKind != JsonValueKind.Object || Int(e, "i") is not { } i || i < 0 || i >= titles.Count) continue;
-                if (!e.TryGetProperty("urls", out var urls) || urls.ValueKind != JsonValueKind.Array) continue;
-                found[i] = urls.EnumerateArray().Where(u => u.ValueKind == JsonValueKind.String).Select(u => u.GetString()!)
-                    .Where(u => PageReader.TryPublic(u, out _)).Take(3).ToList();
+                log.LogWarning("Search for other reports of \"{Title}\" failed: {Message}", x.Title, ex.Message);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException && !ct.IsCancellationRequested)
-        {
-            log.LogWarning("Search for independent reports failed: {Message}", ex.Message);
-        }
-        return found;
+        });
+        return new Dictionary<int, List<string>>(found);
     }
+
+    public static string SearchPrompt(string title) =>
+        "Use Google Search to see who reports this news story of the last two weeks. Search first; do not answer from memory.\n"
+        + $"STORY: {title}\n"
+        + "Look for the original (the maker's announcement, the paper, or the page of the university or company behind it) and for independent news outlets "
+        + "that report the same facts. Then write one line for each page you found: who published it and what it says. No forums, social media or video sites.";
+
+    /// <summary>What Google found, best kind of site first, one page per publisher.</summary>
+    public static List<string> Candidates(IEnumerable<string> urls) => urls
+        .Where(u => PageReader.TryPublic(u, out var x) && !SiteRecord.IsDiscussion(x.Host) && x.AbsolutePath.Length > 1)
+        .OrderByDescending(u => SiteRecord.HasRecord(new Uri(u).Host)).DistinctBy(u => SiteRecord.Publisher(new Uri(u).Host)).Take(MaxPages).ToList();
 
     public async Task<ResearchResult> ResearchAsync(string title, IReadOnlyList<string> urls, CancellationToken ct)
     {
@@ -118,7 +116,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         return urls.Where(u => PageReader.TryPublic(u, out var x) && !SiteRecord.IsDiscussion(x.Host))
             .Select((u, i) => (Url: u, Index: i, Host: new Uri(u).Host))
-            .OrderBy(x => SiteRecord.IsOfficial(x.Host) ? 0 : SiteRecord.IsKnownOutlet(x.Host) ? 1 : 2).ThenBy(x => x.Index)
+            .OrderBy(x => SiteRecord.IsOfficial(x.Host) || SiteRecord.IsJournal(x.Host) ? 0 : SiteRecord.HasRecord(x.Host) ? 1 : 2).ThenBy(x => x.Index)
             .Where(x => seen.Add(SiteRecord.Publisher(x.Host))).Take(MaxPages).Select(x => x.Url).ToList();
     }
 
@@ -134,11 +132,12 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var body = Compact(string.Join(" ", reports.Select(r => r.Text)));
         var known = reports.Select(r => SiteRecord.Publisher(Host(r))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return reports.SelectMany(r => r.Links).Select((u, i) => (Url: u, Index: i, Uri: new Uri(u)))
-            .Where(x => x.Uri.AbsolutePath.Length > 1 && !SiteRecord.IsDiscussion(x.Uri.Host) && !SiteRecord.IsKnownOutlet(x.Uri.Host)
+            .Where(x => x.Uri.AbsolutePath.Length > 1 && !SiteRecord.IsDiscussion(x.Uri.Host) && (!SiteRecord.IsKnownOutlet(x.Uri.Host) || SiteRecord.IsPaper(x.Uri))
                 && !known.Contains(SiteRecord.Publisher(x.Uri.Host)))
             .Select(x => (x.Url, x.Index, Publisher: SiteRecord.Publisher(x.Uri.Host), Word: Compact(SiteRecord.Publisher(x.Uri.Host).Split('.')[0])))
-            .Where(x => x.Word.Length >= 3 && body.Contains(x.Word, StringComparison.Ordinal))
-            .OrderByDescending(x => head.Contains(x.Word, StringComparison.Ordinal)).ThenByDescending(x => Count(body, x.Word)).ThenBy(x => x.Index)
+            .Where(x => SiteRecord.IsPaper(new Uri(x.Url)) || (x.Word.Length >= 3 && body.Contains(x.Word, StringComparison.Ordinal)))
+            // A linked paper is the original of a story about a study.
+            .OrderByDescending(x => SiteRecord.IsPaper(new Uri(x.Url))).ThenByDescending(x => head.Contains(x.Word, StringComparison.Ordinal)).ThenByDescending(x => Count(body, x.Word)).ThenBy(x => x.Index)
             .DistinctBy(x => x.Publisher).Select(x => x.Url).ToList();
     }
 
@@ -177,6 +176,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             "report" = someone else writing about it; "other" = about something else, such as a rival product or a linked page that doesn't mention this story. quote = one sentence copied from that page that
             states the main news of this story, or "" when the page doesn't state it.
             facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions.
+            A result that was measured on only some of the things studied names them: "82% of 360 conversations with three models", never just "82%".
             text = the fact in plain words. It says nothing that its own quote doesn't say: no detail from elsewhere on the page, no name or
             word like "new", "beta" or "all" that the quote lacks. quote = the exact words from page p that prove it, copied character for
             character, 6 to 40 words, including every number in the fact. Pick a sentence that says it all rather than a heading.
@@ -216,14 +216,15 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var list = new List<SheetPage>();
         foreach (var (number, page) in pages)
         {
-            var host = Host(page);
+            // A doi.org link ends at the journal: the site that was really read counts.
+            var host = page.Ok && Uri.TryCreate(page.FinalUrl, UriKind.Absolute, out var final) && SiteRecord.IsJournal(final.Host) ? final.Host : Host(page);
             if (!page.Ok) { list.Add(new SheetPage(number, page.Url, host, page.Title, PageRole.Unread, false, false, page.Problem!)); continue; }
             var known = roles.TryGetValue(number, out var r);
             var role = known ? Str(r, "role").ToLowerInvariant() switch { "original" => PageRole.Original, "report" => PageRole.Report, _ => PageRole.Discussion } : PageRole.Report;
             // A news outlet's page is a report even when the model calls it the original.
-            if (role == PageRole.Original && SiteRecord.IsKnownOutlet(host)) role = PageRole.Report;
+            if (role == PageRole.Original && SiteRecord.IsKnownOutlet(host) && !SiteRecord.IsJournal(host)) role = PageRole.Report;
             // Only the maker's own site is the original. A page on another unknown site is at most a report about it.
-            if (role == PageRole.Original && !SiteRecord.IsOfficial(host) && !IsMakersSite(host, maker)) role = PageRole.Report;
+            if (role == PageRole.Original && !SiteRecord.IsOfficial(host) && !SiteRecord.IsJournal(host) && !SiteRecord.IsUniversity(host) && !IsMakersSite(host, maker)) role = PageRole.Report;
             // A page that never names the maker is about something else, however well it fits the words of the headline.
             if (named.Count > 0 && (role is PageRole.Original or PageRole.Report) && !named.Contains(number) && !IsMakersSite(host, maker))
                 role = PageRole.Discussion;

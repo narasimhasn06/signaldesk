@@ -2,6 +2,7 @@ using System.Net;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
 using SignalDesk.Core.Media;
+using SignalDesk.Core.Topics;
 using SignalDesk.Core.Trust;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Research;
@@ -101,6 +102,48 @@ public class TrustRulesTests
         var page = new PageText("https://techcrunch.com/a", "https://techcrunch.com/a", "t", PageReader.ReadableText(html), null) { Links = links };
         Assert.Equal(["https://culturedcode.com/things/support/articles/1/?a=1&b=2", "https://claude.com/product"],
             TopicResearcher.OriginalLinks("Popular to-do app Things now works with ChatGPT and Claude", [page]).OrderByDescending(u => u.Contains("cultured", StringComparison.Ordinal)));
+    }
+
+    // 27 Dec 2026: a study in Science, reported by TechCrunch, a university and The Decoder, stayed at 55: "no independent report found".
+    [Fact]
+    public void A_study_is_backed_by_its_paper_a_university_and_other_outlets()
+    {
+        var article = new PageText("https://techcrunch.com/a", "https://techcrunch.com/a", "t", "The study was published in Science. OpenAI answered.", null)
+        {
+            Links = ["https://openai.com/index/reply", "https://www.nature.com/articles/d41586-026-1", "https://www.science.org/doi/10.1126/science.ael6556"],
+        };
+        Assert.Equal("https://www.science.org/doi/10.1126/science.ael6556", TopicResearcher.OriginalLinks("Study finds chatbots drop safe advice", [article])[0]);
+        Assert.DoesNotContain(TopicResearcher.OriginalLinks("Study", [article]), u => u.Contains("d41586", StringComparison.Ordinal));
+
+        Assert.True(SiteRecord.IsUniversity("news.mit.edu") && SiteRecord.IsUniversity("www.ox.ac.uk") && SiteRecord.IsUniversity("iisc.ac.in"));
+        Assert.False(SiteRecord.IsUniversity("ac.in") || SiteRecord.IsUniversity("edu-news.com") || SiteRecord.IsUniversity("techcrunch.com"));
+
+        Assert.Equal(["https://the-decoder.com/x", "https://some-blog.net/y"], TopicResearcher.Candidates(
+            ["https://some-blog.net/y", "https://reddit.com/r/a", "http://localhost/admin", "https://the-decoder.com/x", "https://the-decoder.com/z"]));
+
+        const string quote = "All 13 models from nine developers abandoned the safe medical guidance that they had initially provided.";
+        TopicScore Score(params string[] urls)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                maker = "",
+                pages = urls.Select((u, i) => new { p = i + 1, role = i == 0 ? "report" : "original", quote }),
+                facts = Enumerable.Repeat(new { text = quote, quote, p = 1 }, 3),
+            }));
+            return TrustScoring.Score(TopicResearcher.Read(doc.RootElement, urls.Select((u, i) => (i + 1, new PageText(u, u, "t", quote, null))).ToList(), Now));
+        }
+        Assert.Equal(55, Score("https://techcrunch.com/a").Score);
+        Assert.Equal(80, Score("https://techcrunch.com/a", "https://the-decoder.com/x").Score);
+        Assert.Equal(100, Score("https://techcrunch.com/a", "https://www.science.org/doi/10.1126/science.ael6556").Score);
+    }
+
+    [Fact]
+    public void A_long_pinned_comment_keeps_whole_sentences_and_the_question()
+    {
+        var question = "Have you ever caught your chatbot changing its stance?";
+        var fitted = ContentRules.FitPinned($"The first answers were minimally safe 95.6 percent of the time. {new string('x', 220)}.\n\n{question}");
+        Assert.Equal($"The first answers were minimally safe 95.6 percent of the time.\n\n{question}", fitted);
+        Assert.Equal("Short. Why?", ContentRules.FitPinned("Short. Why?"));
     }
 
     // 25 Dec 2026: a rival's page was linked in the article, called "original" by the model, and lifted the trust score to 90.

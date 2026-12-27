@@ -188,6 +188,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         }
         sb.AppendLine(input.Settings.AllowEmoji ? "A few emoji are fine." : "Do not use any emoji.");
         sb.AppendLine();
+        sb.AppendLine("Keep a figure with what it was measured on: when a source gives a number for one test, group, product or period, name that one and never let it read as true for all of them.");
         sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
         sb.AppendLine("quotes that are not in them, even if the instruction asks for them. Opinions and advice are fine.");
         sb.AppendLine(AdviceRules.PromptRule);
@@ -204,9 +205,9 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
                 "{\"body\":\"...\"}"),
             ContentChannel.Script => ("the spoken Short script: hook, three beats and a call to action separated by blank lines, 120-150 words in total; "
                 + "plus 3-4 on-screen headlines under 45 characters each.", "{\"body\":\"...\",\"lines\":[\"...\"]}"),
-            ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links), 8-12 tags and the pinned comment (under 300 characters, no links).",
+            ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links), 8-12 tags and the pinned comment (under 240 characters, no links).",
                 "{\"title\":\"...\",\"body\":\"...\",\"tags\":[\"...\"],\"comment\":\"...\"}"),
-            _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters; and the pinned comment (under 300 characters, no links).", "{\"body\":\"...\",\"comment\":\"...\"}"),
+            _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters; and the pinned comment (under 240 characters, no links).", "{\"body\":\"...\",\"comment\":\"...\"}"),
         };
         sb.AppendLine($"THE DRAFT is {what}");
         if (current.Title.Length > 0) sb.AppendLine($"Title: {current.Title}");
@@ -236,6 +237,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         }
         sb.AppendLine(input.Settings.AllowEmoji ? "A few emoji are fine." : "Do not use any emoji.");
         sb.AppendLine();
+        sb.AppendLine("Keep a figure with what it was measured on: when a source gives a number for one test, group, product or period, name that one and never let it read as true for all of them.");
         sb.AppendLine("FACTS RULE: use only facts stated in the SOURCES below. Do not add numbers, prices, dates, names, features or");
         sb.AppendLine("quotes that are not in them. If a detail is not in the sources, leave it out. Opinions and advice are fine, but advice must not");
         sb.AppendLine("promise a benefit (faster, cheaper, more accurate, lower latency) that no source states. When a source says a figure is the");
@@ -282,7 +284,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
             YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.
             Instagram: caption of 2-4 short sentences that names the sources; 5-8 hashtags.
-            Pinned comment: the first comment under the Short and the Reel, under 300 characters. One or two sentences with a true detail
+            Pinned comment: the first comment under the Short and the Reel, under 240 characters. One or two sentences with a true detail
             or limit that the script leaves out (who measured a figure, a condition, an end date), a blank line, then one easy question
             viewers can answer from their own experience. No links, no hashtags, no request to follow or like.
             Hashtags and tags are single words without spaces or the # sign.

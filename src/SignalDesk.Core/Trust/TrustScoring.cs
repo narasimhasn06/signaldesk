@@ -30,7 +30,7 @@ public static class TrustScoring
         var parts = new List<ScorePart>();
 
         // 1. The original source.
-        var official = read.FirstOrDefault(p => p.Role == PageRole.Original && SiteRecord.IsOfficial(p.Site));
+        var official = read.FirstOrDefault(p => p.Role == PageRole.Original && (SiteRecord.IsOfficial(p.Site) || SiteRecord.IsJournal(p.Site)));
         var claimed = read.FirstOrDefault(p => p.Role == PageRole.Original);
         var outlet = read.FirstOrDefault(p => SiteRecord.IsKnownOutlet(p.Site));
         var original = official ?? claimed;

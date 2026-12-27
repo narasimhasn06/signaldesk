@@ -101,6 +101,7 @@ public static partial class ContentRules
 
         // Links in comments under Shorts and Reels can't be tapped, so none are kept.
         var pinned = BlankLinesRegex().Replace(LinkRegex().Replace(Clean(w.PinnedComment), ""), "\n\n").Trim();
+        pinned = FitPinned(pinned);
 
         return
         [
@@ -110,6 +111,27 @@ public static partial class ContentRules
             new(ContentChannel.Instagram, "", ig.ToString(), pinned, [], []),
         ];
     }
+
+    /// <summary>
+    /// A pinned comment that came out too long keeps its closing question and as many whole sentences before it as fit. Never cut inside
+    /// a sentence: half a fact can say something else.
+    /// </summary>
+    public static string FitPinned(string comment)
+    {
+        if (comment.Length <= PinnedCommentMax) return comment;
+        var sentences = SentenceEndRegex().Split(comment).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        var question = sentences.LastOrDefault(s => s.EndsWith('?')) ?? "";
+        var kept = new StringBuilder();
+        foreach (var s in sentences.Where(s => s != question))
+        {
+            if (kept.Length + s.Length + question.Length + 3 > PinnedCommentMax) break;
+            kept.Append(kept.Length > 0 ? " " : "").Append(s);
+        }
+        var fitted = $"{kept}\n\n{question}".Trim();
+        return fitted.Length is > 0 and <= PinnedCommentMax ? fitted : comment;   // one endless sentence: the owner sees the warning
+    }
+
+    [GeneratedRegex(@"(?<=[.!?])\s+")] private static partial Regex SentenceEndRegex();
 
     /// <summary>Warnings shown next to a draft. They don't block approval; see <see cref="BlockingIssues"/>.</summary>
     public static List<string> Issues(ContentChannel channel, string title, string body, IReadOnlyList<string> tags,

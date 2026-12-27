@@ -595,10 +595,12 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
 
     /// <summary>
     /// Reads the topic's sources in full if that hasn't happened yet (an older topic, one picked from the candidates, or merged cards).
+    /// A topic picked below the limit is read once more: hours later there are often more reports. A weaker second result is not used.
     /// </summary>
     private async Task EnsureResearchAsync(Topic topic, CancellationToken ct)
     {
-        if (topic.FactSheet is not null || !researcher.IsConfigured) return;
+        int? before = topic.FactSheet is null ? null : topic.Trust ?? 0;
+        if (before >= TrustScoring.DefaultMinTrust || !researcher.IsConfigured) return;
         var items = await db.TopicSources.AsNoTracking().Where(s => s.TopicId == topic.Id).Select(s => s.NewsItem!).ToListAsync(ct);
         var urls = items.OrderByDescending(i => i.MaxSourceWeight).SelectMany(i => new[] { i.Url }.Concat(i.AlsoUrls)).Concat(topic.Links).ToList();
         var result = await researcher.ResearchAsync(topic.Title, urls, ct);
@@ -608,6 +610,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             var again = await researcher.ResearchAsync(topic.Title, [.. urls, .. more], ct);
             if (again.Trust.Score > result.Trust.Score || again.Sheet.Conflicts.Count > 0) result = again;
         }
+        if (result.Trust.Score <= before && result.Sheet.Conflicts.Count == 0) return;
         db.TopicPages.RemoveRange(await db.TopicPages.Where(p => p.TopicId == topic.Id).ToListAsync(ct));
         TopicBuilder.Attach(topic, result, Now);
         db.TopicPages.AddRange(topic.Pages);

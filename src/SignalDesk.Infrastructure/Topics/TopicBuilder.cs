@@ -192,8 +192,8 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
     private static string Clean(string s) => s.Replace("\0", "", StringComparison.Ordinal);
 
     /// <summary>
-    /// Reads the finalists' sources, a few topics at a time. Topics that lack only an independent report then share one search for
-    /// other reports, and are read again with those. A time limit keeps the morning call short; a topic not finished by then simply isn't a card.
+    /// Reads the finalists' sources, a few topics at a time. Topics that lack only an independent report then get a search of their own
+    /// for other reports, and are read again with those. A time limit keeps the morning call short; a topic not finished by then simply isn't a card.
     /// </summary>
     private async Task ResearchAsync(List<Candidate> finalists, TopicSettings settings, List<string> notes, CancellationToken ct)
     {
@@ -208,7 +208,8 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             var pace = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = limit.Token };
             await Parallel.ForEachAsync(finalists, pace, async (c, token) => c.Research = await researcher.ResearchAsync(c.Lead.Title, Urls(c), token));
 
-            var alone = finalists.Where(c => c.Research is { } r && TopicResearcher.WorthSearching(r, settings.MinTrust)).ToList();
+            var alone = finalists.Where(c => c.Research is { } r && TopicResearcher.WorthSearching(r, settings.MinTrust))
+                .Take(options.Value.SearchCandidates).ToList();
             var reports = await researcher.FindReportsAsync(alone.Select(c => c.Lead.Title).ToList(), limit.Token);
             await Parallel.ForEachAsync(alone.Select((c, i) => (c, i)).Where(x => reports.TryGetValue(x.i, out var urls) && urls.Count > 0), pace, async (x, token) =>
             {

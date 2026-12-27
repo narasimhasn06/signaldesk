@@ -18,7 +18,14 @@ public static class SiteRecord
         "theguardian.com", "cnbc.com", "axios.com", "politico.com", "theverge.com", "techcrunch.com", "arstechnica.com", "technologyreview.com",
         "wired.com", "theregister.com", "zdnet.com", "venturebeat.com", "theinformation.com", "404media.co", "theatlantic.com", "engadget.com",
         "infoq.com", "spectrum.ieee.org", "nature.com", "science.org", "simonwillison.net", "thehindu.com", "indianexpress.com", "livemint.com",
-        "economictimes.indiatimes.com", "business-standard.com", "9to5google.com", "9to5mac.com", "bleepingcomputer.com",
+        "economictimes.indiatimes.com", "business-standard.com", "9to5google.com", "9to5mac.com", "bleepingcomputer.com", "the-decoder.com",
+    };
+
+    /// <summary>Journals: for a story about a study, the paper there is the original source.</summary>
+    private static readonly HashSet<string> Journals = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "science.org", "nature.com", "pnas.org", "cell.com", "thelancet.com", "nejm.org", "jamanetwork.com", "bmj.com", "dl.acm.org",
+        "ieeexplore.ieee.org", "journals.plos.org",
     };
 
     private static readonly HashSet<string> Discussions = new(StringComparer.OrdinalIgnoreCase)
@@ -31,10 +38,29 @@ public static class SiteRecord
     private static readonly HashSet<string> OpenHosts = new(StringComparer.OrdinalIgnoreCase) { "github.com", "gitlab.com", "huggingface.co", "arxiv.org" };
 
     /// <summary>An official site or an established outlet whose name stands behind what it publishes.</summary>
-    public static bool HasRecord(string host) => (IsOfficial(host) || IsKnownOutlet(host)) && !Matches(OpenHosts, host);
+    public static bool HasRecord(string host) => (IsOfficial(host) || IsKnownOutlet(host) || IsJournal(host) || IsUniversity(host)) && !Matches(OpenHosts, host);
 
     public static bool IsOfficial(string host) => Matches(Official, host);
     public static bool IsKnownOutlet(string host) => Matches(Outlets, host);
+    public static bool IsJournal(string host) => Matches(Journals, host);
+
+    /// <summary>"mit.edu", "ox.ac.uk", "iisc.ac.in": only universities and colleges get these names.</summary>
+    public static bool IsUniversity(string host)
+    {
+        var l = Clean(host).Split('.');
+        return l.Length >= 2 && (l[^1] == "edu" || (l.Length >= 3 && l[^1].Length == 2 && l[^2] is "ac" or "edu"));
+    }
+
+    /// <summary>The address of a scientific paper, not of a journal's news page.</summary>
+    public static bool IsPaper(Uri uri)
+    {
+        var host = Clean(uri.Host);
+        var path = uri.AbsolutePath;
+        return host is "doi.org" || (host is "arxiv.org" && path.StartsWith("/abs/", StringComparison.Ordinal))
+            || (IsJournal(host) && !path.Contains("/d41586", StringComparison.Ordinal) && !path.Contains("/content/article/", StringComparison.Ordinal)
+                && (path.Contains("/doi/", StringComparison.Ordinal) || path.Contains("/article", StringComparison.Ordinal) || path.Contains("/document/", StringComparison.Ordinal)));
+    }
+
     public static bool IsDiscussion(string host) => Matches(Discussions, host);
 
     /// <summary>"blogs.nvidia.com" and "nvidia.com" are one publisher: only different publishers confirm each other.</summary>
