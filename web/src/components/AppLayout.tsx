@@ -11,6 +11,7 @@ const nav = [
   { to: '/news', label: 'News', day: 3 },
   { to: '/topics', label: 'Topics', day: 4 },
   { to: '/studio', label: 'Studio', day: 5 },
+  { to: '/uploads', label: 'Uploads', day: 13 },
   { to: '/calendar', label: 'Calendar', day: 10 },
   { to: '/echo', label: 'Echo', day: 11 },
   { to: '/metrics', label: 'Metrics', day: 12 },
@@ -46,7 +47,7 @@ function Shell() {
   const side = ({ isActive }: { isActive: boolean }) =>
     `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
   const bottom = ({ isActive }: { isActive: boolean }) =>
-    `truncate px-0.5 py-3 text-center text-[11px] leading-tight ${isActive ? 'font-semibold text-brand' : 'text-muted'}`
+    `min-w-15 flex-1 truncate px-1 py-3 text-center text-[11px] leading-tight ${isActive ? 'font-semibold text-brand' : 'text-muted'}`
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
@@ -76,8 +77,7 @@ function Shell() {
         </header>
         <main className="min-w-0 flex-1 p-4 md:p-6"><Outlet /></main>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 grid border-t border-line bg-surface md:hidden"
-        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+      <nav className="fixed inset-x-0 bottom-0 flex overflow-x-auto border-t border-line bg-surface md:hidden">
         {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={bottom}>{n.label}</NavLink>)}
       </nav>
     </div>

@@ -62,6 +62,19 @@ public sealed class FakeStorage : IMediaStorage
 
     public Task<byte[]> GetAsync(string key, CancellationToken ct) =>
         Files.TryGetValue(key, out var f) ? Task.FromResult(f.Bytes) : throw new ProviderException($"R2 download of {key} failed: HTTP 404", 404);
+    public string PublicUrl(string key) => $"https://media.test/{key}";
+    public string UploadUrl(string key, string contentType, TimeSpan life) => $"https://r2.test/{key}?type={Uri.EscapeDataString(contentType)}";
+    public Task<long?> SizeAsync(string key, CancellationToken ct) => Task.FromResult(Files.TryGetValue(key, out var f) ? f.Bytes.LongLength : (long?)null);
+    public async Task<(Stream Content, long Bytes)> OpenAsync(string key, CancellationToken ct)
+    {
+        var bytes = await GetAsync(key, ct);
+        return (new MemoryStream(bytes), bytes.LongLength);
+    }
+    public Task DeleteAsync(string key, CancellationToken ct)
+    {
+        Files.TryRemove(key, out _);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>ffprobe/ffmpeg stand-in: every base clip is 60 s long and a trim writes a small file.</summary>
@@ -78,6 +91,8 @@ public sealed class FakeVideoTools : IVideoTools
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         await File.WriteAllBytesAsync(output, Encoding.ASCII.GetBytes("fake " + Path.GetFileName(output)), ct);
     }
+    public VideoInfo Info { get; set; } = new(64, 1080, 1920);
+    public Task<VideoInfo> ProbeAsync(string pathOrUrl, CancellationToken ct) => Task.FromResult(Info);
     public Task<double> DurationAsync(string path, CancellationToken ct) => Task.FromResult(60.0);
     public async Task TrimAsync(string source, double start, double length, string target, CancellationToken ct)
     {

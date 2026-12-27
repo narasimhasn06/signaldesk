@@ -72,4 +72,10 @@ public static class ActivityActions
     public const string MetricsLogged = "metrics.logged";
     public const string WeightsReviewed = "weights.reviewed";
     public const string WeightsReset = "weights.reset";
+    public const string UploadAdded = "upload.added";
+    public const string UploadApproved = "upload.approved";
+    public const string UploadPublished = "upload.published";
+    public const string UploadFailed = "upload.publish_failed";
+    public const string UploadCancelled = "upload.schedule_cancelled";
+    public const string UploadDeleted = "upload.deleted";
 }

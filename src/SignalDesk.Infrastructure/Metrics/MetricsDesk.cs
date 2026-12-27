@@ -6,7 +6,8 @@ using SignalDesk.Infrastructure.Persistence;
 
 namespace SignalDesk.Infrastructure.Metrics;
 
-public sealed record PostNumbers(Guid Id, Guid PackId, string Title, string Channel, string? Url, DateTime LiveAt, long? Views, long? Reach, long? Likes, long? Comments,
+/// <summary>PackId is null for the owner's own videos.</summary>
+public sealed record PostNumbers(Guid Id, Guid? PackId, string Title, string Channel, string? Url, DateTime LiveAt, long? Views, long? Reach, long? Likes, long? Comments,
     long? Shares, long? Saves, double? Engagement, DateTime? ReadAt, bool ByHand);
 public sealed record DayViews(DateOnly Day, long Views);
 public sealed record ChannelNumbers(string Channel, int Posts, int Measured, long Views, long? Likes, long? Comments, double? Engagement, long? Followers, long? FollowerChange,
@@ -77,6 +78,9 @@ public sealed class MetricsDesk(SignalDeskDbContext db, EchoDesk desk, TimeProvi
                           join k in db.ContentPacks.AsNoTracking() on p.PackId equals k.Id
                           join t in db.Topics.AsNoTracking() on k.TopicId equals t.Id
                           select new { p.Id, p.PackId, p.Channel, p.Url, LiveAt = p.PublicAt ?? p.CreatedAt, t.Title }).ToListAsync(ct);
+        rows.AddRange(await (from p in desk.Live(w.Id, start, end)
+                             join u in db.Uploads.AsNoTracking() on p.UploadId equals u.Id
+                             select new { p.Id, p.PackId, p.Channel, p.Url, LiveAt = p.PublicAt ?? p.CreatedAt, Title = u.Title != "" ? u.Title : u.FileName }).ToListAsync(ct));
         var ids = rows.Select(r => r.Id).ToList();
         var latest = (await db.MetricReadings.AsNoTracking().Where(m => ids.Contains(m.PublicationId)).ToListAsync(ct)).GroupBy(m => m.PublicationId).ToDictionary(g => g.Key, g => g.MaxBy(m => m.ReadAt)!);
         return rows.Select(r =>

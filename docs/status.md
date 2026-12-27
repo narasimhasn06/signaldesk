@@ -18,6 +18,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
 | 11 | Employee layer (Echo) | ✅ Validated 25 Dec 2026 — Echo page, stand-up on Telegram and test report by email live; pause tested in code only |
 | 12 | Metrics loop, hardening, launch pack | 🟡 Parts A and B validated 26 Dec 2026; Part C (launch pack) in progress |
+| 13 | Uploads page, YesterOops, more channels | 🟡 Part A built 27 Dec 2026, live checks next; Parts B and C planned |
 
 ## Open items carried between days
 
@@ -30,6 +31,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 31 Dec
 
 ## Log
+
+### 27 Dec 2026 — Day 13 Part A built
+
+- Uploads page: drop a project folder or files, the card fills in from the text file, one approval sends the video to YouTube and Instagram, now or at a time. Plan: `plan/day-13-uploads.md`.
+- Files go from the browser straight to R2 with a one-hour link, so the bucket needs the CORS rule in the plan. The CSP now allows `*.r2.cloudflarestorage.com` for this.
+- A YouTube video with a time goes up at once as private and YouTube makes it public itself; Instagram waits in the scheduler. Echo's own figures leave uploads out; Calendar and Metrics show them.
+- Migration `Day13Uploads` adds the table `uploads`, `upload_id` on `publications` and `scheduled_posts`, and `publish_at` on `scheduled_posts`; `pack_id` becomes optional. 351 tests, outside services simulated.
 
 ### 26 Dec 2026 — Day 12 Parts A and B validated, Part C started
 

@@ -1307,7 +1307,7 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("numbers_asked_at");
 
-                    b.Property<Guid>("PackId")
+                    b.Property<Guid?>("PackId")
                         .HasColumnType("uuid")
                         .HasColumnName("pack_id");
 
@@ -1337,6 +1337,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("thumbnail_set");
 
+                    b.Property<Guid?>("UploadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("upload_id");
+
                     b.Property<string>("Url")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -1351,6 +1355,9 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PackId")
                         .HasDatabaseName("ix_publications_pack_id");
+
+                    b.HasIndex("UploadId")
+                        .HasDatabaseName("ix_publications_upload_id");
 
                     b.HasIndex("WorkspaceId", "CreatedAt")
                         .HasDatabaseName("ix_publications_workspace_id_created_at");
@@ -1485,7 +1492,7 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(600)")
                         .HasColumnName("note");
 
-                    b.Property<Guid>("PackId")
+                    b.Property<Guid?>("PackId")
                         .HasColumnType("uuid")
                         .HasColumnName("pack_id");
 
@@ -1497,6 +1504,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PublicationId")
                         .HasColumnType("uuid")
                         .HasColumnName("publication_id");
+
+                    b.Property<DateTime?>("PublishAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_at");
 
                     b.Property<bool>("ShareToFeed")
                         .HasColumnType("boolean")
@@ -1512,6 +1523,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("UploadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("upload_id");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
@@ -1524,6 +1539,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "DueAt")
                         .HasDatabaseName("ix_scheduled_posts_status_due_at");
+
+                    b.HasIndex("UploadId", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_scheduled_posts_upload_id_channel")
+                        .HasFilter("upload_id IS NOT NULL AND status IN ('Scheduled', 'Publishing')");
 
                     b.HasIndex("WorkspaceId", "DueAt")
                         .HasDatabaseName("ix_scheduled_posts_workspace_id_due_at");
@@ -1969,6 +1989,161 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("topic_sources", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Core.Domain.Upload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool?>("AiContent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ai_content");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("approved_by");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bytes");
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("caption");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<bool>("MadeForKids")
+                        .HasColumnType("boolean")
+                        .HasColumnName("made_for_kids");
+
+                    b.Property<string>("PinnedComment")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("pinned_comment");
+
+                    b.Property<string>("PlaylistId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("playlist_id");
+
+                    b.Property<string>("PlaylistTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("playlist_title");
+
+                    b.Property<string>("Privacy")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("privacy");
+
+                    b.Property<bool>("Ready")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ready");
+
+                    b.Property<bool>("ShareToFeed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("share_to_feed");
+
+                    b.PrimitiveCollection<List<string>>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("tags");
+
+                    b.Property<string>("ThumbnailKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("thumbnail_key");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<bool>("ToInstagram")
+                        .HasColumnType("boolean")
+                        .HasColumnName("to_instagram");
+
+                    b.Property<bool>("ToYouTube")
+                        .HasColumnType("boolean")
+                        .HasColumnName("to_you_tube");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VideoKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("video_key");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_uploads");
+
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_uploads_workspace_id_created_at");
+
+                    b.ToTable("uploads", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Core.Domain.WeightReview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2327,8 +2502,13 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PackId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
                         .HasConstraintName("fk_publications_content_packs_pack_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Upload", null)
+                        .WithMany()
+                        .HasForeignKey("UploadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_publications_uploads_upload_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Render", b =>
@@ -2347,8 +2527,13 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PackId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
                         .HasConstraintName("fk_scheduled_posts_content_packs_pack_id");
+
+                    b.HasOne("SignalDesk.Core.Domain.Upload", null)
+                        .WithMany()
+                        .HasForeignKey("UploadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_scheduled_posts_uploads_upload_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.Shift", b =>
@@ -2425,6 +2610,16 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_topic_sources_topics_topic_id");
 
                     b.Navigation("NewsItem");
+                });
+
+            modelBuilder.Entity("SignalDesk.Core.Domain.Upload", b =>
+                {
+                    b.HasOne("SignalDesk.Core.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_uploads_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("SignalDesk.Core.Domain.WeightReview", b =>

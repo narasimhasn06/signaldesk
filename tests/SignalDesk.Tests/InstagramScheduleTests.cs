@@ -29,7 +29,7 @@ public class InstagramScheduleTests(ApiFactory factory)
     private sealed record TopicsLite(List<TopicLite> Topics);
     private sealed record SummaryLite(Guid Id, string Status);
     private sealed record PackListLite(List<SummaryLite> Packs);
-    private sealed record ItemLite(Guid? ScheduleId, Guid PackId, string Channel, DateTime At, string Status, string? Url, string? Note, string? Warning, bool CanCancel);
+    private sealed record ItemLite(Guid? ScheduleId, Guid? PackId, string Channel, DateTime At, string Status, string? Url, string? Note, string? Warning, bool CanCancel);
     private sealed record CalendarLite(DateTime From, DateTime To, List<ItemLite> Items, bool CanSchedule);
 
     private const string Ws = DemoSeeder.NarasimhaSn;

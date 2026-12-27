@@ -52,7 +52,7 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
     {
         var (since, checkedBefore) = (Now.AddDays(-14), Now - PrivateCheck);
         var rows = await db.Publications.Where(p => p.WorkspaceId == w.Id && p.Channel == ContentChannel.YouTube && p.Succeeded && p.ExternalId != null
-            && p.PublicAt == null && p.CreatedAt >= since && (p.CheckedAt == null || p.CheckedAt < checkedBefore)).ToListAsync(ct);
+            && p.PublicAt == null && (p.CreatedAt >= since || p.ScheduledAt >= since) && (p.CheckedAt == null || p.CheckedAt < checkedBefore)).ToListAsync(ct);
         if (rows.Count == 0) return;
         foreach (var r in rows) r.CheckedAt = Now;   // also when it fails: the next try is in half an hour, not in a minute
         await db.SaveChangesAsync(ct);

@@ -72,9 +72,9 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         var picked = await db.Topics.CountAsync(t => t.WorkspaceId == w.Id && t.Status == TopicStatus.Picked && t.DecidedAt >= a && t.DecidedAt < b, ct);
         var drafted = await db.ContentPacks.CountAsync(p => p.WorkspaceId == w.Id && p.CreatedAt >= a && p.CreatedAt < b && p.Status != PackStatus.Failed && p.Status != PackStatus.Writing, ct);
         var shorts = await db.Compositions.Where(c => c.WorkspaceId == w.Id && c.Status == RenderStatus.Ready && c.FinishedAt >= a && c.FinishedAt < b).Select(c => c.PackId).Distinct().CountAsync(ct);
-        var posts = await db.Publications.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.CreatedAt >= a && p.CreatedAt < b)
+        var posts = await db.Publications.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.PackId != null && p.CreatedAt >= a && p.CreatedAt < b)
             .OrderBy(p => p.CreatedAt).Select(p => new { p.PackId, p.Channel, p.Succeeded, p.PublicAt }).ToListAsync(ct);
-        var done = await Live(w.Id, a, b).OrderBy(p => p.PublicAt ?? p.CreatedAt).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
+        var done = await Live(w.Id, a, b).Where(p => p.PackId != null).OrderBy(p => p.PublicAt ?? p.CreatedAt).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
         var uploaded = posts.Where(p => p.Succeeded && p.Channel == ContentChannel.YouTube && p.PublicAt is null).Select(p => p.PackId).Distinct().Count();
         var failed = posts.Where(p => !p.Succeeded && !posts.Any(d => d.Succeeded && d.PackId == p.PackId && d.Channel == p.Channel)).DistinctBy(p => (p.PackId, p.Channel));
         return new DayWork(shifts.Sum(s => s.ItemsNew), shortlisted, picked, drafted, shorts,
@@ -106,8 +106,8 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         var ids = packs.Select(p => p.Id).ToList();
         var shorts = (await db.Compositions.AsNoTracking().Where(c => ids.Contains(c.PackId) && c.Status == RenderStatus.Ready)
             .Select(c => new { c.Id, c.PackId, c.FinishedAt }).ToListAsync(ct)).GroupBy(c => c.PackId).ToDictionary(g => g.Key, g => g.MaxBy(c => c.FinishedAt)!.Id);
-        var pubs = await db.Publications.AsNoTracking().Where(p => ids.Contains(p.PackId)).Select(p => new { p.PackId, p.Channel, p.Succeeded, p.Privacy, p.ScheduledAt }).ToListAsync(ct);
-        var planned = await db.ScheduledPosts.AsNoTracking().Where(s => ids.Contains(s.PackId) && (s.Status == ScheduleStatus.Scheduled || s.Status == ScheduleStatus.Publishing))
+        var pubs = await db.Publications.AsNoTracking().Where(p => p.PackId != null && ids.Contains(p.PackId.Value)).Select(p => new { p.PackId, p.Channel, p.Succeeded, p.Privacy, p.ScheduledAt }).ToListAsync(ct);
+        var planned = await db.ScheduledPosts.AsNoTracking().Where(s => s.PackId != null && ids.Contains(s.PackId.Value) && (s.Status == ScheduleStatus.Scheduled || s.Status == ScheduleStatus.Publishing))
             .Select(s => new { s.PackId, s.Channel }).ToListAsync(ct);
         var connected = await db.ChannelConnections.AsNoTracking().Where(c => c.WorkspaceId == w.Id).ToListAsync(ct);
 
@@ -201,7 +201,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
         lines = [.. lines.OrderByDescending(l => l.StartedAt)];
         var totals = lines.GroupBy(l => l.Task).Select(g => new TimesheetTotal(g.Key, g.Count(), Math.Round(g.Sum(l => l.Minutes), 1), g.Sum(l => l.Credits), g.Sum(l => l.Usd)))
             .OrderByDescending(t => t.Usd).ThenByDescending(t => t.Minutes).ToList();
-        var stories = await Live(w.Id, a, b).Select(p => p.PackId).Distinct().CountAsync(ct);
+        var stories = await Live(w.Id, a, b).Where(p => p.PackId != null).Select(p => p.PackId).Distinct().CountAsync(ct);
         var usd = lines.Sum(l => l.Usd);
         return new Timesheet(week, lines, totals, Math.Round(lines.Sum(l => l.Minutes), 1), lines.Sum(l => l.Credits), usd, stories, stories == 0 ? null : Math.Round(usd / stories, 3));
     }
@@ -211,7 +211,7 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
     public async Task<EchoKpis> KpisAsync(Workspace w, int days, CancellationToken ct)
     {
         var since = Now.AddDays(-days);
-        var posts = await Live(w.Id, since, Now.AddDays(1)).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
+        var posts = await Live(w.Id, since, Now.AddDays(1)).Where(p => p.PackId != null).Select(p => new { p.PackId, p.Channel }).ToListAsync(ct);
         var packs = await db.ContentPacks.AsNoTracking().Where(p => p.WorkspaceId == w.Id && p.CreatedAt >= since && p.ApprovedAt != null)
             .Select(p => new { p.Id, From = p.SentAt ?? p.CreatedAt, To = p.ApprovedAt!.Value, p.ApprovedBy }).ToListAsync(ct);
         var ids = packs.Select(p => p.Id).ToList();

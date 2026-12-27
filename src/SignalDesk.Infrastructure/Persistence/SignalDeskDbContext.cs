@@ -23,6 +23,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
     public DbSet<ContentClaim> Claims => Set<ContentClaim>();
     public DbSet<ChannelConnection> ChannelConnections => Set<ChannelConnection>();
     public DbSet<Publication> Publications => Set<Publication>();
+    public DbSet<Upload> Uploads => Set<Upload>();
     public DbSet<ScheduledPost> ScheduledPosts => Set<ScheduledPost>();
     public DbSet<ContentSettings> ContentSettings => Set<ContentSettings>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
@@ -288,7 +289,30 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(p => p.PlaylistId).HasMaxLength(64);
             e.HasIndex(p => p.PackId);
             e.HasIndex(p => new { p.WorkspaceId, p.CreatedAt });
+            e.HasIndex(p => p.UploadId);
             e.HasOne<ContentPack>().WithMany().HasForeignKey(p => p.PackId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Upload>().WithMany().HasForeignKey(p => p.UploadId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Day 13: the owner's own videos.
+        b.Entity<Upload>(e =>
+        {
+            e.ToTable("uploads");
+            e.HasKey(u => u.Id);
+            e.Property(u => u.FileName).HasMaxLength(200);
+            e.Property(u => u.ContentType).HasMaxLength(40);
+            e.Property(u => u.VideoKey).HasMaxLength(200);
+            e.Property(u => u.ThumbnailKey).HasMaxLength(200);
+            e.Property(u => u.Title).HasMaxLength(200);
+            e.Property(u => u.PlaylistId).HasMaxLength(64);
+            e.Property(u => u.PlaylistTitle).HasMaxLength(200);
+            e.Property(u => u.CategoryId).HasMaxLength(4);
+            e.Property(u => u.Privacy).HasMaxLength(20);
+            e.Property(u => u.PinnedComment).HasMaxLength(600);
+            e.Property(u => u.CreatedBy).HasMaxLength(64);
+            e.Property(u => u.ApprovedBy).HasMaxLength(64);
+            e.HasIndex(u => new { u.WorkspaceId, u.CreatedAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(u => u.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ScheduledPost>(e =>
@@ -303,7 +327,10 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasIndex(s => new { s.Status, s.DueAt });
             e.HasIndex(s => new { s.WorkspaceId, s.DueAt });
             e.HasIndex(s => s.PackId);
+            // One open schedule per video and channel, whatever is clicked twice.
+            e.HasIndex(s => new { s.UploadId, s.Channel }).IsUnique().HasFilter("upload_id IS NOT NULL AND status IN ('Scheduled', 'Publishing')");
             e.HasOne<ContentPack>().WithMany().HasForeignKey(s => s.PackId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Upload>().WithMany().HasForeignKey(s => s.UploadId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ContentSettings>(e =>

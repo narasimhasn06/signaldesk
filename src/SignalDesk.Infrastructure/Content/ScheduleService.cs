@@ -12,7 +12,8 @@ namespace SignalDesk.Infrastructure.Content;
 public sealed record ScheduleRequest(string? Channel, DateTime? At, string? Privacy, bool? ShareToFeed);
 
 /// <summary>One line of the calendar: a scheduled post (Scheduled, Publishing, Failed, Cancelled) or a published one (Done).</summary>
-public sealed record CalendarItem(Guid? ScheduleId, Guid PackId, string TopicTitle, string Channel, DateTime At, string Status, string? Url,
+/// <summary>PackId for Echo's posts, UploadId for the owner's own videos.</summary>
+public sealed record CalendarItem(Guid? ScheduleId, Guid? PackId, Guid? UploadId, string TopicTitle, string Channel, DateTime At, string Status, string? Url,
     string? Note, string? Warning, bool CanCancel);
 
 /// <summary>Wakes the scheduler early (Instagram's Publish now) instead of waiting for its next 30-second tick.</summary>
@@ -40,7 +41,7 @@ public sealed class ChannelPublishers(YouTubePublisher youTube, InstagramPublish
 /// approval stops the post. One open schedule per pack and channel; scheduling again moves it.
 /// </summary>
 public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService packs, YouTubePublisher youTube, InstagramPublisher instagram,
-    SchedulerSignal signal, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<ScheduleService> log)
+    SchedulerSignal signal, TelegramClient telegram, IActivityLogger activity, TimeProvider clock, ILogger<ScheduleService> log, Uploads.UploadPublisher uploads)
 {
     public static readonly ContentChannel[] Channels = [ContentChannel.LinkedIn, ContentChannel.YouTube, ContentChannel.Instagram];
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -189,10 +190,23 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
     {
         db.ChangeTracker.Clear();
         var row = await db.ScheduledPosts.SingleAsync(s => s.Id == id, ct);
-        var pack = await packs.FindAsync(row.PackId, ct);
+        var pack = row.PackId is { } packId ? await packs.FindAsync(packId, ct) : null;
         PackResult result;
         var cancelled = false;
-        if (pack is null) { result = new(false, "The pack no longer exists.", null); cancelled = true; }
+        if (row.UploadId is not null)
+        {
+            try
+            {
+                var r = await uploads.RunAsync(row, ct);
+                result = new(r.Ok, r.Message, null);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or DbUpdateException)
+            {
+                log.LogError(ex, "Scheduled upload {ScheduleId} failed", id);
+                result = new(false, ex.Message, null);
+            }
+        }
+        else if (pack is null) { result = new(false, "The pack no longer exists.", null); cancelled = true; }
         else
         {
             try
@@ -233,13 +247,13 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
         row.Note = result.Message.Length > 600 ? result.Message[..600] : result.Message;
         row.FinishedAt = Now;
         row.PublicationId = await db.Publications.AsNoTracking()
-            .Where(p => p.PackId == row.PackId && p.Channel == row.Channel)
+            .Where(p => p.PackId == row.PackId && p.UploadId == row.UploadId && p.Channel == row.Channel)
             .OrderByDescending(p => p.CreatedAt).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(CancellationToken.None);
         await db.SaveChangesAsync(CancellationToken.None);
         await activity.LogAsync(row.WorkspaceId, "scheduler", ActivityActions.ScheduleRan,
-            new { packId = row.PackId, channel = Name(row.Channel), status = row.Status.ToString(), row.Note }, null, CancellationToken.None);
+            new { packId = row.PackId, uploadId = row.UploadId, channel = Name(row.Channel), status = row.Status.ToString(), row.Note }, null, CancellationToken.None);
         // YouTube and Instagram tell Telegram themselves; LinkedIn and posts that never started get a line here.
-        if (!result.Ok && (row.Channel == ContentChannel.LinkedIn || cancelled)) await TellTelegramAsync(row, pack, CancellationToken.None);
+        if (!result.Ok && row.UploadId is null && (row.Channel == ContentChannel.LinkedIn || cancelled)) await TellTelegramAsync(row, pack, CancellationToken.None);
     }
 
     private async Task TellTelegramAsync(ScheduledPost row, ContentPack? pack, CancellationToken ct)
@@ -255,31 +269,44 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
     /// <summary>Everything planned or posted between from and to: schedules (any status) and publications without one.</summary>
     public async Task<List<CalendarItem>> CalendarAsync(Guid workspaceId, DateTime from, DateTime to, bool canCancel, CancellationToken ct)
     {
+        var now = Now;
+        // A video that YouTube makes public itself stands at that time, also while it is still private.
         var rows = await db.ScheduledPosts.AsNoTracking()
-            .Where(s => s.WorkspaceId == workspaceId && s.DueAt >= from && s.DueAt < to).ToListAsync(ct);
+            .Where(s => s.WorkspaceId == workspaceId && (s.PublishAt ?? s.DueAt) >= from && (s.PublishAt ?? s.DueAt) < to).ToListAsync(ct);
         var pubs = await db.Publications.AsNoTracking()
-            .Where(p => p.WorkspaceId == workspaceId && p.Succeeded && (p.PublicAt ?? p.CreatedAt) >= from && (p.PublicAt ?? p.CreatedAt) < to
+            .Where(p => p.WorkspaceId == workspaceId && p.Succeeded && (p.PublicAt ?? p.ScheduledAt ?? p.CreatedAt) >= from && (p.PublicAt ?? p.ScheduledAt ?? p.CreatedAt) < to
                 && (p.Channel == ContentChannel.LinkedIn || p.Channel == ContentChannel.YouTube || p.Channel == ContentChannel.Instagram))
             .ToListAsync(ct);
-        var packIds = rows.Select(r => r.PackId).Concat(pubs.Select(p => p.PackId)).Distinct().ToList();
+        var packIds = rows.Select(r => r.PackId).Concat(pubs.Select(p => p.PackId)).OfType<Guid>().Distinct().ToList();
         var titles = await db.ContentPacks.AsNoTracking().Where(p => packIds.Contains(p.Id))
             .Join(db.Topics.AsNoTracking(), p => p.TopicId, t => t.Id, (p, t) => new { p.Id, t.Title }).ToDictionaryAsync(x => x.Id, x => x.Title, ct);
+        var uploadIds = rows.Select(r => r.UploadId).Concat(pubs.Select(p => p.UploadId)).OfType<Guid>().Distinct().ToList();
+        foreach (var u in await db.Uploads.AsNoTracking().Where(u => uploadIds.Contains(u.Id)).Select(u => new { u.Id, u.Title, u.FileName }).ToListAsync(ct))
+            titles[u.Id] = u.Title.Length > 0 ? u.Title : u.FileName;
+        string Title(Guid? pack, Guid? upload) => titles.GetValueOrDefault(pack ?? upload ?? Guid.Empty) ?? "";
         var linked = rows.Where(r => r.PublicationId is not null).Select(r => r.PublicationId!.Value).ToHashSet();
-        var pubUrls = await db.Publications.AsNoTracking().Where(p => linked.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Url, ct);
+        var results = await db.Publications.AsNoTracking().Where(p => linked.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
 
         var items = new List<CalendarItem>();
         foreach (var r in rows)
         {
             string? warning = null;
-            if (r.Status == ScheduleStatus.Scheduled && await packs.FindAsync(r.PackId, ct) is { } pack) warning = await WarningAsync(r, pack, ct);
-            var url = r.Status == ScheduleStatus.Done && r.PublicationId is { } pid ? pubUrls.GetValueOrDefault(pid) : null;
-            items.Add(new CalendarItem(r.Id, r.PackId, titles.GetValueOrDefault(r.PackId) ?? "", Name(r.Channel).ToLowerInvariant(),
-                r.Status == ScheduleStatus.Done ? r.FinishedAt ?? r.DueAt : r.DueAt, r.Status.ToString(), url, r.Note, warning,
+            if (r.Status == ScheduleStatus.Scheduled && r.PackId is { } pid && await packs.FindAsync(pid, ct) is { } pack) warning = await WarningAsync(r, pack, ct);
+            var result = r.Status == ScheduleStatus.Done && r.PublicationId is { } id ? results.GetValueOrDefault(id) : null;
+            var waits = result is not null && result.PublicAt is null && result.ScheduledAt > now;
+            items.Add(new CalendarItem(r.Id, r.PackId, r.UploadId, Title(r.PackId, r.UploadId), Name(r.Channel).ToLowerInvariant(),
+                waits ? result!.ScheduledAt!.Value : r.Status == ScheduleStatus.Done ? r.PublishAt ?? r.FinishedAt ?? r.DueAt : r.PublishAt ?? r.DueAt,
+                waits ? nameof(ScheduleStatus.Scheduled) : r.Status.ToString(), result?.Url,
+                waits ? "On YouTube as private; YouTube makes it public at this time." : r.Note, warning,
                 canCancel && r.Status == ScheduleStatus.Scheduled));
         }
         foreach (var p in pubs.Where(p => !linked.Contains(p.Id)))
-            items.Add(new CalendarItem(null, p.PackId, titles.GetValueOrDefault(p.PackId) ?? "", Name(p.Channel).ToLowerInvariant(), p.PublicAt ?? p.CreatedAt,
-                "Done", p.Url, p.CompositionId is null && p.Channel == ContentChannel.YouTube ? "Uploaded by hand" : null, null, false));
+        {
+            var waits = p.PublicAt is null && p.ScheduledAt > now;
+            items.Add(new CalendarItem(null, p.PackId, p.UploadId, Title(p.PackId, p.UploadId), Name(p.Channel).ToLowerInvariant(), p.PublicAt ?? p.ScheduledAt ?? p.CreatedAt,
+                waits ? nameof(ScheduleStatus.Scheduled) : "Done", p.Url, waits ? "On YouTube as private; YouTube makes it public at this time."
+                    : p.CompositionId is null && p.UploadId is null && p.Channel == ContentChannel.YouTube ? "Uploaded by hand" : null, null, false));
+        }
         return [.. items.OrderBy(i => i.At)];
     }
 }

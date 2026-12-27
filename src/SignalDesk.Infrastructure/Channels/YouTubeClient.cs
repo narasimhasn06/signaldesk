@@ -100,7 +100,11 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
     }
 
     /// <summary>Uploads one video with the resumable protocol (start the session, then send the file). Returns the video id.</summary>
-    public async Task<(string Id, string? Privacy)> UploadAsync(string accessToken, YouTubeMetadata m, byte[] video, CancellationToken ct)
+    public Task<(string Id, string? Privacy)> UploadAsync(string accessToken, YouTubeMetadata m, byte[] video, CancellationToken ct) =>
+        UploadAsync(accessToken, m, new ByteArrayContent(video), video.Length, "video/mp4", ct);
+
+    /// <summary>The same for a file of any size: it is passed on as it is read, so it never fills the server's memory.</summary>
+    public async Task<(string Id, string? Privacy)> UploadAsync(string accessToken, YouTubeMetadata m, HttpContent video, long bytes, string contentType, CancellationToken ct)
     {
         var body = new
         {
@@ -117,22 +121,24 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
             {
                 privacyStatus = m.Privacy,
                 publishAt = m.PublishAt?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-                selfDeclaredMadeForKids = false,
+                selfDeclaredMadeForKids = m.MadeForKids,
                 containsSyntheticMedia = m.ContainsSyntheticMedia,
                 embeddable = true,
             },
         };
         var client = http.CreateClient(HttpClientName);
+        client.Timeout = TimeSpan.FromMinutes(30);   // up to 500 MB
         using var start = Api(HttpMethod.Post, "/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", accessToken);
         start.Content = new StringContent(JsonSerializer.Serialize(body, Json), Encoding.UTF8, "application/json");
-        start.Headers.Add("X-Upload-Content-Type", "video/mp4");
-        start.Headers.Add("X-Upload-Content-Length", video.Length.ToString(CultureInfo.InvariantCulture));
+        start.Headers.Add("X-Upload-Content-Type", contentType);
+        start.Headers.Add("X-Upload-Content-Length", bytes.ToString(CultureInfo.InvariantCulture));
         using var session = await client.SendAsync(start, ct);
         if (!session.IsSuccessStatusCode) throw await ErrorAsync(session, "upload start", ct);
         var location = session.Headers.Location ?? throw new HttpRequestException("YouTube upload start: no upload address came back.");
 
-        using var put = new HttpRequestMessage(HttpMethod.Put, location) { Content = new ByteArrayContent(video) };
-        put.Content.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+        using var put = new HttpRequestMessage(HttpMethod.Put, location) { Content = video };
+        put.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        put.Content.Headers.ContentLength = bytes;
         put.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var res = await client.SendAsync(put, ct);
         if (!res.IsSuccessStatusCode) throw await ErrorAsync(res, "upload", ct);

@@ -81,6 +81,7 @@ app.MapContentEndpoints();
 app.MapMediaEndpoints();
 app.MapEchoEndpoints();
 app.MapMetricsEndpoints();
+app.MapUploadEndpoints();
 
 // Locally (Docker) the API applies migrations and seeds the demo data on start. Tests do this themselves.
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))

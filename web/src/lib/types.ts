@@ -254,7 +254,9 @@ export type ScheduledPost = {
 
 export type CalendarItem = {
   scheduleId: string | null
-  packId: string
+  packId: string | null
+  /** Set for the owner's own videos. */
+  uploadId: string | null
   topicTitle: string
   channel: ScheduleChannel
   at: string
@@ -451,7 +453,7 @@ export type Timesheet = {
 // Day 12: metrics and learning
 
 export type PostNumbers = {
-  id: string; packId: string; title: string; channel: string; url: string | null; liveAt: string
+  id: string; packId: string | null; title: string; channel: string; url: string | null; liveAt: string
   views: number | null; reach: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null
   engagement: number | null; readAt: string | null; byHand: boolean
 }
@@ -479,3 +481,31 @@ export type ServiceCall = {
   id: number; at: string; provider: string; method: string; target: string; status: number | null; milliseconds: number; attempts: number; error: string | null; requestId: string | null
 }
 export type PasteResult = { numbers: { views: number | null; likes: number | null; comments: number | null; shares: number | null }; warning: string | null }
+
+// Day 13: the owner's own videos
+export type UploadChannel = {
+  channel: 'youtube' | 'instagram'
+  state: 'Off' | 'NotReady' | 'Ready' | 'Scheduled' | 'Publishing' | 'Published' | 'Failed'
+  account: string | null
+  problems: string[]
+  note: string | null
+  url: string | null
+  studioUrl: string | null
+  at: string | null
+  publicAt: string | null
+  privacy: YouTubePrivacy | null
+  scheduleId: string | null
+}
+export type UploadFields = {
+  title: string; description: string; tags: string[]; playlistId: string | null; playlistTitle: string | null; categoryId: string
+  madeForKids: boolean; privacy: YouTubePrivacy; aiContent: boolean | null; toYouTube: boolean; toInstagram: boolean
+  caption: string; shareToFeed: boolean; pinnedComment: string
+}
+export type Upload = UploadFields & {
+  id: string; fileName: string; ready: boolean; bytes: number; durationSeconds: number; width: number; height: number; isShort: boolean
+  videoUrl: string | null; thumbnailUrl: string | null; createdAt: string; approvedAt: string | null; canEdit: boolean
+  channels: UploadChannel[]; hints: string[]
+}
+export type UploadList = { uploads: Upload[]; canEdit: boolean; canApprove: boolean; notHere: string | null; maxBytes: number; categories: { id: string; name: string }[] }
+export type UploadAction = { message: string; upload: Upload | null; uploadUrl: string | null; contentType: string | null; warning: string | null }
+export type UploadTexts = { title: string | null; description: string | null; tags: string[] | null; pinnedComment: string | null; caption: string | null }

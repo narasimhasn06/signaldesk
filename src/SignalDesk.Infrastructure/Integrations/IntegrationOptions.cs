@@ -113,6 +113,8 @@ public sealed class YouTubeOptions
     public int RefreshTokenDays { get; set; } = 7;
     /// <summary>Guard: API uploads per workspace in any 24 hours, so a mistake can't flood the channel (the project allows 100 a day).</summary>
     public int MaxUploadsPerDay { get; set; } = 3;
+    /// <summary>Day 13: the same guard for the owner's own videos, which are approved one by one.</summary>
+    public int MaxOwnUploadsPerDay { get; set; } = 10;
     public string CategoryId { get; set; } = "28";
     /// <summary>
     /// False until Google's YouTube API audit passes: YouTube then keeps every API upload private, whatever is asked.

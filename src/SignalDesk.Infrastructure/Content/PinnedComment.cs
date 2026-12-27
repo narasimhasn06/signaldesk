@@ -16,7 +16,8 @@ public sealed class PinnedComment(SignalDeskDbContext db, TelegramClient telegra
     public async Task SendAsync(Publication p, CancellationToken ct = default)
     {
         if (!telegram.IsConfigured || !p.Succeeded || p.Channel is not (ContentChannel.YouTube or ContentChannel.Instagram)) return;
-        var text = await db.Drafts.AsNoTracking().Where(d => d.PackId == p.PackId && d.Channel == p.Channel && d.IsCurrent)
+        var text = p.UploadId is { } own ? await db.Uploads.AsNoTracking().Where(u => u.Id == own).Select(u => u.PinnedComment).FirstOrDefaultAsync(ct)
+            : await db.Drafts.AsNoTracking().Where(d => d.PackId == p.PackId && d.Channel == p.Channel && d.IsCurrent)
             .Select(d => d.Comment).FirstOrDefaultAsync(ct);
         if (string.IsNullOrWhiteSpace(text)) return;
         try { await telegram.SendMessageAsync(telegram.OwnerChatId, Message(p.Channel, text, p.Url), null, ct); }
@@ -26,7 +27,7 @@ public sealed class PinnedComment(SignalDeskDbContext db, TelegramClient telegra
     public static string Message(ContentChannel channel, string comment, string? url)
     {
         var (name, how) = channel == ContentChannel.YouTube
-            ? ("YouTube", "Tap the text to copy it, post it under the Short, then ⋮ → Pin.")
+            ? ("YouTube", "Tap the text to copy it, post it under the video, then ⋮ → Pin.")
             : ("Instagram", "Tap the text to copy it, post it under the Reel, then press and hold it and tap the pin.");
         return $"📌 <b>Comment to pin on {name}</b>\n<code>{WebUtility.HtmlEncode(comment)}</code>\n\n{how}\n{url}";
     }

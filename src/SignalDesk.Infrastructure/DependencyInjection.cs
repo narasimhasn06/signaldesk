@@ -117,7 +117,11 @@ public static class DependencyInjection
         services.AddScoped<InstagramClient>();
         services.AddScoped<InstagramConnector>();
         services.AddScoped<PinnedComment>();
+        services.AddScoped<ReelSender>();
         services.AddScoped<InstagramPublisher>();
+        // Day 13: the owner's own videos.
+        services.AddScoped<Uploads.UploadService>();
+        services.AddScoped<Uploads.UploadPublisher>();
         services.AddScoped<ChannelHealth>();
         services.AddScoped<ScheduleService>();
         services.AddScoped<ChannelPublishers>();

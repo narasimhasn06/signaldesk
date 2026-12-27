@@ -5,7 +5,10 @@ namespace SignalDesk.Core.Content;
 
 /// <summary>What is sent to videos.insert: snippet (title, description, tags, category, language) and status.</summary>
 public sealed record YouTubeMetadata(string Title, string Description, IReadOnlyList<string> Tags, string CategoryId, string? Language,
-    string Privacy, DateTime? PublishAt, bool ContainsSyntheticMedia);
+    string Privacy, DateTime? PublishAt, bool ContainsSyntheticMedia)
+{
+    public bool MadeForKids { get; init; }
+}
 
 /// <summary>
 /// Day 9: the rules for a Short on YouTube. YouTube refuses titles over 100 characters, descriptions over 5,000 bytes,
@@ -33,11 +36,11 @@ public static partial class YouTubeRules
     /// every Short has a cloned voice, and on some channels a lip-synced face.
     /// </summary>
     public static YouTubeMetadata Build(string title, string description, IReadOnlyList<string> tags, string? language,
-        string privacy, DateTime? publishAt, string categoryId = DefaultCategory)
+        string privacy, DateTime? publishAt, string categoryId = DefaultCategory, bool addShortsTag = true)
     {
         var t = Truncate(Collapse(Strip(title)), TitleMax);
         var d = Strip(description).Trim();
-        if (!d.Contains(ShortsTag, StringComparison.OrdinalIgnoreCase) && !t.Contains(ShortsTag, StringComparison.OrdinalIgnoreCase))
+        if (addShortsTag && !d.Contains(ShortsTag, StringComparison.OrdinalIgnoreCase) && !t.Contains(ShortsTag, StringComparison.OrdinalIgnoreCase))
         {
             const string tail = "\n\n" + ShortsTag;
             d = d.Length == 0 ? ShortsTag : TruncateBytes(d, DescriptionMaxBytes - Encoding.UTF8.GetByteCount(tail)) + tail;

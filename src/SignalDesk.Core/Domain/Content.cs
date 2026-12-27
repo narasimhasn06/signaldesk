@@ -144,7 +144,10 @@ public sealed class Publication
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkspaceId { get; set; }
-    public Guid PackId { get; set; }
+    /// <summary>Echo's pack, or null for the owner's own video.</summary>
+    public Guid? PackId { get; set; }
+    /// <summary>Day 13: the owner's own video, or null for a pack.</summary>
+    public Guid? UploadId { get; set; }
     public Guid DraftId { get; set; }
     public ContentChannel Channel { get; set; }
     public bool Succeeded { get; set; }
@@ -225,9 +228,13 @@ public sealed class ScheduledPost
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkspaceId { get; set; }
-    public Guid PackId { get; set; }
+    public Guid? PackId { get; set; }
+    /// <summary>Day 13: the owner's own video, or null for a pack.</summary>
+    public Guid? UploadId { get; set; }
     public ContentChannel Channel { get; set; }
     public DateTime DueAt { get; set; }
+    /// <summary>Day 13 (YouTube): the video goes up at DueAt as private, and YouTube makes it public at this time.</summary>
+    public DateTime? PublishAt { get; set; }
     public ScheduleStatus Status { get; set; } = ScheduleStatus.Scheduled;
     /// <summary>YouTube: private, unlisted or public.</summary>
     public string? Privacy { get; set; }

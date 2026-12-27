@@ -106,7 +106,7 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
   const [editing, setOpen] = useState<string | null>(params.get('post'))
   const setEditing = (id: string | null) => { setOpen(id); if (params.has('post')) setParams({}, { replace: true }) }
   const byPack = new Map<string, PostNumbers[]>()
-  for (const p of m.overview.posts) byPack.set(p.packId, [...(byPack.get(p.packId) ?? []), p])
+  for (const p of m.overview.posts) byPack.set(p.packId ?? p.title, [...(byPack.get(p.packId ?? p.title) ?? []), p])
   const stories = [...byPack.values()].map(posts => ({
     posts: posts.sort((x, y) => ORDER.indexOf(x.channel) - ORDER.indexOf(y.channel)),
     // YouTube's views are shown in their own row and never added to another channel's.
@@ -117,9 +117,9 @@ function Posts({ m, base, days, onSaved }: { m: Metrics; base: string; days: num
       {stories.length === 0 ? <p className="text-sm text-muted">Nothing was published in this period.</p> : (
         <ul className="space-y-4 text-sm">
           {stories.map(({ posts, views }) => (
-            <li key={posts[0].packId} className="rounded-lg border border-line">
+            <li key={posts[0].packId ?? posts[0].title} className="rounded-lg border border-line">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line bg-sunken px-4 py-3">
-                <Link to={`/studio?pack=${posts[0].packId}`} className="min-w-0 font-semibold hover:underline">{posts[0].title}</Link>
+                <Link to={posts[0].packId ? `/studio?pack=${posts[0].packId}` : '/uploads'} className="min-w-0 font-semibold hover:underline">{posts[0].title}</Link>
                 <span className="text-muted">{views === null ? '' : `${count(views)} ${views === 1 ? 'view' : 'views'}${posts.some(p => p.channel === 'YouTube') ? ' without YouTube' : ''}`}</span>
               </div>
               <ul className="divide-y divide-line px-4">

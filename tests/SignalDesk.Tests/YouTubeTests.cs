@@ -123,7 +123,9 @@ public class YouTubeTests(ApiFactory factory)
         var startsBefore = factory.YouTube.UploadStarts.Count();
         var thumbsBefore = factory.YouTube.Thumbnails.Count();
         var playlistBefore = factory.YouTube.PlaylistInserts.Count();
+        factory.YouTube.ForcePrivate = true;
         var res = await owner.PostAsJsonAsync(Url(pack, "/youtube"), new { privacy = "public" });
+        factory.YouTube.ForcePrivate = false;
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
         var done = (await res.Content.ReadFromJsonAsync<ActionLite>())!.Pack;
         Assert.Equal("Uploaded", done.YouTube.State);

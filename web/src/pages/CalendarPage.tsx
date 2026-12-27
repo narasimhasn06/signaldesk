@@ -42,7 +42,7 @@ function CalendarView({ workspace }: { workspace: Workspace }) {
   })
   const queryClient = useQueryClient()
   const cancel = useMutation({
-    mutationFn: (i: CalendarItem) => api(`/api/workspaces/${workspace.slug}/packs/${i.packId}/schedule/${i.scheduleId}`, { method: 'DELETE' }),
+    mutationFn: (i: CalendarItem) => api(`/api/workspaces/${workspace.slug}/${i.uploadId ? `uploads/${i.uploadId}` : `packs/${i.packId}`}/schedule/${i.scheduleId}`, { method: 'DELETE' }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['calendar', workspace.slug] }),
   })
   const days = Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
@@ -73,7 +73,7 @@ function CalendarView({ workspace }: { workspace: Workspace }) {
         </div>
         <p className="mt-2 text-label text-muted">
           Schedule a post from its pack in the <Link to="/studio" className="underline">Studio</Link>: LinkedIn after approving the post, YouTube and Instagram after approving the Short.
-          Echo checks the approval again at the time, so an edit stops a scheduled post.
+          Echo checks the approval again at the time, so an edit stops a scheduled post. Your own videos come from <Link to="/uploads" className="underline">Uploads</Link>.
         </p>
       </Card>
       {q.error && <ErrorNote message={(q.error as Error).message} />}
@@ -93,13 +93,13 @@ function CalendarView({ workspace }: { workspace: Workspace }) {
                 {items.length === 0 && <p className="text-label text-muted">Nothing planned.</p>}
                 <ul className="space-y-2">
                   {items.map(i => (
-                    <li key={(i.scheduleId ?? '') + i.packId + i.channel + i.at} className={`rounded-lg border-l-4 bg-sunken px-2 py-1.5 text-sm ${channelTone[i.channel]}`}>
+                    <li key={(i.scheduleId ?? '') + (i.packId ?? i.uploadId) + i.channel + i.at} className={`rounded-lg border-l-4 bg-sunken px-2 py-1.5 text-sm ${channelTone[i.channel]}`}>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium tabular-nums">{time(i.at)}</span>
                         <span className="text-label">{scheduleChannelLabel[i.channel]}</span>
                         <Chip tone={i.warning ? 'warn' : statusTone[i.status]}>{statusLabel[i.status]}</Chip>
                       </div>
-                      <Link to={`/studio?pack=${i.packId}`} className="mt-0.5 line-clamp-2 hover:text-brand hover:underline">{i.topicTitle}</Link>
+                      <Link to={i.uploadId ? `/uploads#${i.uploadId}` : `/studio?pack=${i.packId}`} className="mt-0.5 line-clamp-2 hover:text-brand hover:underline">{i.topicTitle}</Link>
                       {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">open ↗</a>}
                       {i.warning && <p className="text-label text-warn">{i.warning}</p>}
                       {!i.warning && i.note && i.status !== 'Done' && <p className="text-label text-muted line-clamp-3">{i.note}</p>}

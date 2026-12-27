@@ -26,6 +26,8 @@ public sealed class FakeYouTube : HttpMessageHandler
         string? UploadLength);
 
     public ConcurrentQueue<Call> Calls { get; } = new();
+    /// <summary>Plays the time before November 2026, when YouTube kept uploads of unaudited apps private.</summary>
+    public bool ForcePrivate { get; set; }
     /// <summary>What videos.list reports as the privacy (switch it to "public" to play "made public in YouTube Studio").</summary>
     public string PrivacyNow { get; set; } = "private";
     /// <summary>Day 12: the time YouTube Studio was told to make the video public, and its numbers.</summary>
@@ -81,7 +83,7 @@ public sealed class FakeYouTube : HttpMessageHandler
                 return start;
             case "/upload/session/1":
                 return authorized
-                    ? Json(HttpStatusCode.OK, $$$"""{"id":"{{{VideoId}}}","status":{"uploadStatus":"uploaded","privacyStatus":"private"}}""")
+                    ? Json(HttpStatusCode.OK, $$$"""{"id":"{{{VideoId}}}","status":{"uploadStatus":"uploaded","privacyStatus":"{{{Requested()}}}"}}""")
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
             case "/upload/youtube/v3/thumbnails/set":
                 return authorized && uri.Query.Contains("videoId=", StringComparison.Ordinal)
@@ -100,6 +102,9 @@ public sealed class FakeYouTube : HttpMessageHandler
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
+
+    /// <summary>The privacy the last upload asked for, as YouTube answers it.</summary>
+    private string Requested() => ForcePrivate ? "private" : System.Text.Json.JsonDocument.Parse(UploadStarts.Last().Body).RootElement.GetProperty("status").GetProperty("privacyStatus").GetString()!;
 
     private static HttpResponseMessage Json(HttpStatusCode code, string body) =>
         new(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

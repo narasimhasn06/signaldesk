@@ -14,6 +14,16 @@ public interface IMediaStorage
     Task<string> PutAsync(string key, byte[] content, string contentType, CancellationToken ct);
     /// <summary>Day 7: reads a stored file back (the composer needs the render's files on disk).</summary>
     Task<byte[]> GetAsync(string key, CancellationToken ct);
+    /// <summary>Day 13: the public address of a stored file.</summary>
+    string PublicUrl(string key);
+    /// <summary>Day 13: an address the browser may PUT exactly this file to, with this content type, until it expires.</summary>
+    string UploadUrl(string key, string contentType, TimeSpan life);
+    /// <summary>Day 13: the stored file's size, or null when it isn't there.</summary>
+    Task<long?> SizeAsync(string key, CancellationToken ct);
+    /// <summary>Day 13: the file as a stream, for videos too large to hold in memory.</summary>
+    Task<(Stream Content, long Bytes)> OpenAsync(string key, CancellationToken ct);
+    /// <summary>Day 13: removes a file; one that isn't there is fine.</summary>
+    Task DeleteAsync(string key, CancellationToken ct);
 }
 
 /// <summary>
@@ -71,6 +81,77 @@ public sealed class R2Storage(IHttpClientFactory http, IOptions<R2Options> optio
         return await res.Content.ReadAsByteArrayAsync(ct);
     }
 
+    public string PublicUrl(string key) => $"{options.Value.PublicBaseUrl.TrimEnd('/')}/{key}";
+
+    private string Host => $"{options.Value.AccountId}.r2.cloudflarestorage.com";
+    private string PathOf(string key) => "/" + Encode(options.Value.Bucket) + "/" + string.Join("/", key.Split('/').Select(Encode));
+
+    public string UploadUrl(string key, string contentType, TimeSpan life)
+    {
+        if (!IsConfigured) throw new ProviderException("Cloudflare R2 is not set up.", 400);
+        var o = options.Value;
+        return Presign("PUT", Host, PathOf(key), contentType, o.AccessKeyId, o.SecretAccessKey, clock.GetUtcNow().UtcDateTime, life);
+    }
+
+    public async Task<long?> SizeAsync(string key, CancellationToken ct)
+    {
+        using var res = await SendAsync(HttpMethod.Head, key, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        if (!res.IsSuccessStatusCode) throw new ProviderException($"R2 could not look up {key}: HTTP {(int)res.StatusCode}", (int)res.StatusCode);
+        return res.Content.Headers.ContentLength;
+    }
+
+    public async Task<(Stream Content, long Bytes)> OpenAsync(string key, CancellationToken ct)
+    {
+        var res = await SendAsync(HttpMethod.Get, key, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength is not { } bytes)
+        {
+            var status = (int)res.StatusCode;
+            res.Dispose();
+            throw new ProviderException($"R2 download of {key} failed: HTTP {status}", status);
+        }
+        return (await res.Content.ReadAsStreamAsync(ct), bytes);
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct)
+    {
+        using var res = await SendAsync(HttpMethod.Delete, key, HttpCompletionOption.ResponseContentRead, ct);
+        if (!res.IsSuccessStatusCode && res.StatusCode != System.Net.HttpStatusCode.NotFound)
+            throw new ProviderException($"R2 could not delete {key}: HTTP {(int)res.StatusCode}", (int)res.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string key, HttpCompletionOption until, CancellationToken ct)
+    {
+        var o = options.Value;
+        if (!IsConfigured) throw new ProviderException("Cloudflare R2 is not set up.", 400);
+        using var req = new HttpRequestMessage(method, $"https://{Host}{PathOf(key)}");
+        foreach (var (name, value) in Sign(method.Method, Host, PathOf(key), [], o.AccessKeyId, o.SecretAccessKey, clock.GetUtcNow().UtcDateTime))
+            req.Headers.TryAddWithoutValidation(name, value);
+        return await http.CreateClient(HttpClientName).SendAsync(req, until, ct);
+    }
+
+    /// <summary>
+    /// An S3 SigV4 address with the signature in the query, so the browser needs no key. The content type is signed too: the link
+    /// works for one file, one method and one type, until it expires.
+    /// </summary>
+    public static string Presign(string method, string host, string path, string contentType, string accessKey, string secretKey, DateTime utcNow, TimeSpan life)
+    {
+        var amzDate = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+        var scope = $"{amzDate[..8]}/auto/s3/aws4_request";
+        const string signedHeaders = "content-type;host";
+        var query = $"X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={Encode($"{accessKey}/{scope}")}&X-Amz-Date={amzDate}"
+            + $"&X-Amz-Expires={(int)life.TotalSeconds}&X-Amz-SignedHeaders={Encode(signedHeaders)}";
+        var canonical = $"{method}\n{path}\n{query}\ncontent-type:{contentType}\nhost:{host}\n\n{signedHeaders}\nUNSIGNED-PAYLOAD";
+        return $"https://{host}{path}?{query}&X-Amz-Signature={Signature(secretKey, amzDate, scope, canonical)}";
+    }
+
+    private static string Signature(string secretKey, string amzDate, string scope, string canonical)
+    {
+        var toSign = $"AWS4-HMAC-SHA256\n{amzDate}\n{scope}\n{Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))}";
+        var kDate = Hmac(Encoding.UTF8.GetBytes("AWS4" + secretKey), amzDate[..8]);
+        return Hex(Hmac(Hmac(Hmac(Hmac(kDate, "auto"), "s3"), "aws4_request"), toSign));
+    }
+
     /// <summary>The x-amz-* and Authorization headers of an S3 SigV4 request (region "auto", service "s3").</summary>
     public static List<(string Name, string Value)> Sign(string method, string host, string path, byte[] payload,
         string accessKey, string secretKey, DateTime utcNow)
@@ -81,10 +162,7 @@ public sealed class R2Storage(IHttpClientFactory http, IOptions<R2Options> optio
         const string signedHeaders = "host;x-amz-content-sha256;x-amz-date";
         var canonical = $"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{payloadHash}\nx-amz-date:{amzDate}\n\n{signedHeaders}\n{payloadHash}";
         var scope = $"{day}/auto/s3/aws4_request";
-        var toSign = $"AWS4-HMAC-SHA256\n{amzDate}\n{scope}\n{Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))}";
-        var kDate = Hmac(Encoding.UTF8.GetBytes("AWS4" + secretKey), day);
-        var kSigning = Hmac(Hmac(Hmac(kDate, "auto"), "s3"), "aws4_request");
-        var signature = Hex(Hmac(kSigning, toSign));
+        var signature = Signature(secretKey, amzDate, scope, canonical);
         return
         [
             ("x-amz-date", amzDate),
