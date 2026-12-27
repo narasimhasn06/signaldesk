@@ -53,7 +53,7 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
             ["scope"] = o.Scopes,
             ["state"] = state,
             ["access_type"] = "offline",
-            ["prompt"] = "consent",
+            ["prompt"] = "select_account consent",
             ["include_granted_scopes"] = "true",
         };
         return $"{o.AuthBaseUrl.TrimEnd('/')}/o/oauth2/v2/auth?" + string.Join("&", q.Select(kv => $"{kv.Key}={Uri.EscapeDataString(kv.Value)}"));

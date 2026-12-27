@@ -57,7 +57,7 @@ flowchart LR
 - Channel tokens are encrypted in the database. Roles: Owner, Editor, Viewer.
 - Every action and every outside call is on the Activity page.
 - A backup script saves the database, then restores the copy to prove it works.
-- CI runs the build, 351 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
+- CI runs the build, 354 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
 
 ![Metrics page with views per channel, AI cost and stories](docs/images/metrics.png)
 

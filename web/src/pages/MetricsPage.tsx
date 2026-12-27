@@ -51,7 +51,7 @@ function Numbers({ workspace }: { workspace: Workspace }) {
           <Totals m={m} />
           {m.overview.channels.length > 0 && <div className="grid gap-4 lg:grid-cols-3">{m.overview.channels.map(c => <ChannelCard key={c.channel} c={c} />)}</div>}
           <Posts m={m} base={base} days={days} onSaved={show} />
-          <Learning m={m} base={base} days={days} onChanged={show} />
+          {workspace.newsShift && <Learning m={m} base={base} days={days} onChanged={show} />}
         </div>
       )}
     </>

@@ -54,6 +54,8 @@ public static class ActivityText
             ActivityActions.MetricsLogged => "Logged a post's numbers",
             ActivityActions.WeightsReviewed => S("changed") == "True" || S("changed") == "true" ? "Adjusted the topic scoring to what did well" : "Reviewed the topic scoring, nothing changed",
             ActivityActions.WeightsReset => "Put the topic scoring back to your own weights",
+            ActivityActions.WorkspaceAdded => $"Added the workspace {S("name")}",
+            ActivityActions.WorkspaceChanged => $"Changed the workspace settings of {S("name")}",
             ActivityActions.UploadAdded => $"Added the video “{S("file")}”",
             ActivityActions.UploadApproved => $"Approved the video “{S("title")}”",
             ActivityActions.UploadPublished => $"Sent the video “{S("title")}” to {Name(S("channel"))}",

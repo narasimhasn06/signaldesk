@@ -51,9 +51,9 @@ public static class RadarEndpoints
                 return Results.Problem("Missing or wrong X-Echo-Key header.", statusCode: StatusCodes.Status401Unauthorized);
 
             var targets = await db.Workspaces.AsNoTracking()
-                .Where(w => workspace == null || w.Slug == workspace)
+                .Where(w => w.NewsShift && (workspace == null || w.Slug == workspace))
                 .OrderBy(w => w.Name).ToListAsync(ct);
-            if (targets.Count == 0) return Results.Problem($"No workspace '{workspace}'.", statusCode: StatusCodes.Status404NotFound);
+            if (targets.Count == 0) return Results.Problem(workspace is null ? "No workspace has a news shift." : $"No workspace '{workspace}' with a news shift.", statusCode: StatusCodes.Status404NotFound);
             // Day 11: a paused workspace has no morning shift. That is not a failure n8n should warn about.
             var paused = targets.Where(w => w.PausedAt is not null).Select(w => w.Slug).ToList();
             targets.RemoveAll(w => w.PausedAt is not null);
@@ -112,6 +112,7 @@ public static class RadarEndpoints
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
             if (!RoleRules.CanRunShift(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can start a shift.");
+            if (!access.Workspace.NewsShift) return Results.Problem("This workspace has no news shift. Turn it on in Settings.", statusCode: StatusCodes.Status409Conflict);
             try
             {
                 var shift = await runner.RunAsync(access.Workspace, ShiftTrigger.Manual, principal.UserId().ToString(), ct: ct);

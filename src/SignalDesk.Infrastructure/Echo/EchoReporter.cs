@@ -33,7 +33,7 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsD
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var sent = 0;
-        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.Kind == WorkspaceKind.Real).ToListAsync(ct))
+        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.Kind == WorkspaceKind.Real && w.NewsShift).ToListAsync(ct))
         {
             var s = await desk.SettingsAsync(w.Id, ct);
             var today = desk.Today(w);

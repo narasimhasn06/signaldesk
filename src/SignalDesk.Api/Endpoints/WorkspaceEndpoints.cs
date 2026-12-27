@@ -7,11 +7,13 @@ using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Email;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Providers;
+using SignalDesk.Infrastructure.Workspaces;
 
 namespace SignalDesk.Api.Endpoints;
 
-public sealed record WorkspaceDto(Guid Id, string Slug, string Name, string Kind, string Role, string PermissionLevel, string Timezone);
-public sealed record MeDto(Guid Id, string Email, string Name, bool IsDemo, IReadOnlyList<WorkspaceDto> Workspaces);
+public sealed record WorkspaceDto(Guid Id, string Slug, string Name, string Kind, string Role, string PermissionLevel, string Timezone,
+    bool NewsShift, string AccentColor, string Language);
+public sealed record MeDto(Guid Id, string Email, string Name, bool IsDemo, IReadOnlyList<WorkspaceDto> Workspaces, bool CanAddWorkspace);
 public sealed record BrandProfileDto(
     string Voice, string Audience, int ToneFormal, int ToneTechnical, int ToneOpinion,
     IReadOnlyList<string> BannedWords, IReadOnlyList<string> DefaultHashtags, IReadOnlyList<string> Languages,
@@ -30,18 +32,37 @@ public static class WorkspaceEndpoints
 
     public static void MapWorkspaceEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/me", async (ClaimsPrincipal principal, SignalDeskDbContext db) =>
+        app.MapGet("/api/me", async (ClaimsPrincipal principal, SignalDeskDbContext db, WorkspaceService workspaces, CancellationToken ct) =>
         {
             var userId = principal.UserId();
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId);
             if (user is null) return Results.Unauthorized();
-            return Results.Ok(new MeDto(user.Id, user.Email, user.DisplayName, user.IsDemo, await MyWorkspaces(db, userId)));
+            return Results.Ok(new MeDto(user.Id, user.Email, user.DisplayName, user.IsDemo, await MyWorkspaces(db, userId), await workspaces.MayAddAsync(userId, ct)));
         });
+
+        // Day 13: one workspace per channel brand.
+        app.MapPost("/api/workspaces", async (WorkspaceInput input, ClaimsPrincipal principal, WorkspaceService workspaces, HttpContext http, CancellationToken ct) =>
+        {
+            var userId = principal.UserId();
+            if (!await workspaces.MayAddAsync(userId, ct)) return WorkspaceAccess.Forbidden("Only the owner of a real workspace can add workspaces.");
+            var r = await workspaces.AddAsync(userId, input, http.TraceIdentifier, ct);
+            return r.Errors.Count > 0 ? Results.ValidationProblem(r.Errors, "Please fix the items below.")
+                : r.Refused is { } no ? Results.Problem(no, statusCode: StatusCodes.Status409Conflict) : Results.Ok(new { r.Workspace!.Slug });
+        }).RequireAuthorization();
 
         app.MapGet("/api/workspaces", async (ClaimsPrincipal principal, SignalDeskDbContext db) =>
             Results.Ok(await MyWorkspaces(db, principal.UserId())));
 
         var ws = app.MapGroup("/api/workspaces/{slug}");
+
+        ws.MapPut("", async (string slug, WorkspaceInput input, ClaimsPrincipal principal, SignalDeskDbContext db, WorkspaceService workspaces, HttpContext http, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (access.Role != Role.Owner) return WorkspaceAccess.Forbidden("Only the workspace owner can change it.");
+            var r = await workspaces.ChangeAsync(access.Workspace, input, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            return r.Errors.Count > 0 ? Results.ValidationProblem(r.Errors, "Please fix the items below.") : Results.Ok(new { slug });
+        });
 
         ws.MapGet("/brand-profile", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db) =>
         {
@@ -167,13 +188,14 @@ public static class WorkspaceEndpoints
     {
         var rows = await db.WorkspaceMembers.AsNoTracking()
             .Where(m => m.UserId == userId)
-            .Select(m => new { m.Workspace, m.Role })
+            .Select(m => new { m.Workspace, m.Role, Color = m.Workspace!.BrandProfile!.AccentColor, Language = m.Workspace.BrandProfile.ShortLanguage })
             .ToListAsync();
         return rows
             .Where(r => r.Workspace is not null)
             .OrderBy(r => r.Workspace!.Name)
             .Select(r => new WorkspaceDto(r.Workspace!.Id, r.Workspace.Slug, r.Workspace.Name, r.Workspace.Kind.ToString(),
-                r.Role.ToString(), r.Workspace.PermissionLevel.ToString(), r.Workspace.Timezone))
+                r.Role.ToString(), r.Workspace.PermissionLevel.ToString(), r.Workspace.Timezone,
+                r.Workspace.NewsShift, string.IsNullOrEmpty(r.Color) ? "#0F766E" : r.Color, string.IsNullOrEmpty(r.Language) ? "en" : r.Language))
             .ToList();
     }
 

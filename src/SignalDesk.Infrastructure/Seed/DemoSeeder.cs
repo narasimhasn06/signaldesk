@@ -45,7 +45,9 @@ public sealed class DemoSeeder(SignalDeskDbContext db, IPasswordHasher<AppUser> 
         }
         await db.SaveChangesAsync(ct);
 
-        var bySlug = await db.Workspaces.ToDictionaryAsync(w => w.Slug, w => w.Id, ct);
+        // Only the seeded ones: a workspace the owner added (Day 13) gets no news sources, voice or colours from here.
+        var seeded = Workspaces().Select(w => w.Slug).ToList();
+        var bySlug = await db.Workspaces.Where(w => seeded.Contains(w.Slug)).ToDictionaryAsync(w => w.Slug, w => w.Id, ct);
 
         // Day 3: a workspace without any news source gets the default list (an owner's edits are left alone).
         foreach (var workspaceId in bySlug.Values)

@@ -24,7 +24,7 @@ public sealed class WeightCoach(SignalDeskDbContext db, EchoDesk desk, IActivity
 
     public async Task RunDueAsync(CancellationToken ct)
     {
-        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.Kind == WorkspaceKind.Real).ToListAsync(ct))
+        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.Kind == WorkspaceKind.Real && w.NewsShift).ToListAsync(ct))
         {
             try
             {

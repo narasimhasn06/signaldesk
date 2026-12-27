@@ -44,6 +44,8 @@ public sealed record YouTubeUploadInput(string? Privacy, DateTime? PublishAt);
 public sealed record InstagramDto(string State, string Reason, bool Connected, string? Account, bool CanPublish, string? MediaId, string? Url,
     DateTime? PublishedAt, string? PublishedByName, string? LastError, bool CoverSet, DateTime? ScheduledFor);
 
+/// <summary>Day 13: which account, and a token of its own when the server's doesn't cover it. The token is never sent back or logged.</summary>
+public sealed record InstagramConnectInput(string? AccountId, string? Token);
 public sealed record InstagramPublishInput(bool? ShareToFeed);
 
 /// <summary>Day 10: a waiting (or running) post of this pack. Warning says why it would not go out as things stand.</summary>
@@ -313,7 +315,17 @@ public static class ContentEndpoints
         });
 
         // Day 10: Instagram uses the system-user token from .env (no sign-in page): Connect checks it and stores it for this workspace.
-        ws.MapPost("/channels/instagram/connect", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, InstagramConnector instagram,
+        ws.MapPost("/channels/instagram/accounts", async (string slug, InstagramConnectInput? input, ClaimsPrincipal principal, SignalDeskDbContext db, InstagramConnector instagram, CancellationToken ct) =>
+        {
+            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+            if (access is null) return WorkspaceAccess.NotFound();
+            if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can connect channels.");
+            if (instagram.CannotConnect(access.Workspace) is { } why) return Results.Problem(why, statusCode: StatusCodes.Status409Conflict);
+            try { return Results.Ok(await instagram.ChoicesAsync(access.Workspace, input?.Token, ct)); }
+            catch (HttpRequestException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway); }
+        });
+
+        ws.MapPost("/channels/instagram/connect", async (string slug, InstagramConnectInput? input, ClaimsPrincipal principal, SignalDeskDbContext db, InstagramConnector instagram,
             HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
@@ -321,7 +333,7 @@ public static class ContentEndpoints
             if (!RoleRules.CanConnectChannels(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can connect channels.");
             var why = instagram.CannotConnect(access.Workspace);
             if (why is not null) return Results.Problem(why, statusCode: StatusCodes.Status409Conflict);
-            var result = await instagram.ConnectAsync(access.Workspace, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            var result = await instagram.ConnectAsync(access.Workspace, input?.AccountId, input?.Token, principal.UserId().ToString(), http.TraceIdentifier, ct);
             return result.Ok ? Results.Ok(new { message = result.Message }) : Results.Problem(result.Message, statusCode: StatusCodes.Status502BadGateway);
         });
 

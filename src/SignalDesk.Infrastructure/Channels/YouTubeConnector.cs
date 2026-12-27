@@ -66,6 +66,11 @@ public sealed class YouTubeConnector(SignalDeskDbContext db, YouTubeClient youTu
             return new(false, workspace.Slug, ex.Message);
         }
 
+        // Each channel belongs to one workspace, so a video can never go to the other one by mistake.
+        if (await db.ChannelConnections.Where(c => c.Channel == Channel && c.AccountId == channel.Id && c.WorkspaceId != workspaceId)
+                .Join(db.Workspaces, c => c.WorkspaceId, w => w.Id, (_, w) => w.Name).FirstOrDefaultAsync(ct) is { } other)
+            return new(false, workspace.Slug, $"{channel.Title} is already connected to {other}. Connect again and choose the Google account and channel of {workspace.Name}.");
+
         var now = Now;
         var days = youTube.Options.RefreshTokenDays;
         var row = await db.ChannelConnections.SingleOrDefaultAsync(c => c.WorkspaceId == workspaceId && c.Channel == Channel, ct);

@@ -26,6 +26,8 @@ public sealed class FakeYouTube : HttpMessageHandler
         string? UploadLength);
 
     public ConcurrentQueue<Call> Calls { get; } = new();
+    /// <summary>Day 13: the channel of the Google account that signs in.</summary>
+    public string Channel { get; set; } = ChannelId;
     /// <summary>Day 13: how far YouTube is with the last upload.</summary>
     public string Processing { get; set; } = "succeeded";
     /// <summary>Plays the time before November 2026, when YouTube kept uploads of unaudited apps private.</summary>
@@ -76,7 +78,7 @@ public sealed class FakeYouTube : HttpMessageHandler
                 return Json(HttpStatusCode.OK, "{}");
             case "/youtube/v3/channels":
                 return authorized
-                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{ChannelId}}}","snippet":{"title":"Narasimha Test Channel","customUrl":"@narasimha-test"},"statistics":{"subscriberCount":"41","hiddenSubscriberCount":false}}]}""")
+                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{Channel}}}","snippet":{"title":"Narasimha Test Channel","customUrl":"@narasimha-test"},"statistics":{"subscriberCount":"41","hiddenSubscriberCount":false}}]}""")
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials","errors":[{"reason":"authError"}]}}""");
             case "/upload/youtube/v3/videos":
                 if (!authorized) return Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");

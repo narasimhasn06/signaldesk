@@ -49,6 +49,14 @@ public sealed class InstagramClient(IHttpClientFactory http, IOptions<InstagramO
             r.TryGetProperty("media_count", out var m) && m.ValueKind == JsonValueKind.Number ? m.GetInt32() : null);
     }
 
+    /// <summary>Day 13: the ids of every Instagram account this system-user token may use (one token covers all accounts shared with it).</summary>
+    public async Task<List<string>> AssignedAccountsAsync(string token, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, Url("me/assigned_instagram_accounts", "id"), token, null, ct);
+        return doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+            ? [.. data.EnumerateArray().Select(a => Str(a, "id")).OfType<string>().Distinct().Take(20)] : [];
+    }
+
     /// <summary>Posts published through the API in the last 24 hours, and the allowance (100 for most accounts).</summary>
     public async Task<InstagramLimit> PublishingLimitAsync(string token, string igUserId, CancellationToken ct)
     {

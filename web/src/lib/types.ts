@@ -10,9 +10,13 @@ export type Workspace = {
   role: Role
   permissionLevel: 'L1' | 'L2' | 'L3'
   timezone: string
+  /** Off: only the owner's own videos, without News, Topics, Studio and Echo. */
+  newsShift: boolean
+  accentColor: string
+  language: string
 }
 
-export type Me = User & { workspaces: Workspace[] }
+export type Me = User & { workspaces: Workspace[]; canAddWorkspace: boolean }
 
 export type BrandProfile = {
   voice: string

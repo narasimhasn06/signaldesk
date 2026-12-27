@@ -18,7 +18,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 | 10 | Instagram Reels, scheduler, deploy — **Gate 3** | 🟡 Part A validated 23 Dec 2026 (CI #28, `23f8ad3`) — first API Reel live with AI label; Part B (deploy) in progress |
 | 11 | Employee layer (Echo) | ✅ Validated 25 Dec 2026 — Echo page, stand-up on Telegram and test report by email live; pause tested in code only |
 | 12 | Metrics loop, hardening, launch pack | 🟡 Parts A and B validated 26 Dec 2026; Part C (launch pack) in progress |
-| 13 | Uploads page, YesterOops, more channels | 🟡 Part A built 27 Dec 2026, live checks next; Parts B and C planned |
+| 13 | Uploads page, YesterOops, more channels | 🟡 Part A live 27 Dec 2026 (public, Instagram and timed upload still to check); Part B built; Part C planned |
 
 ## Open items carried between days
 
@@ -31,6 +31,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Google sign-in for YouTube lasts 7 days while the app is in Testing: reconnect by 31 Dec
 
 ## Log
+
+### 27 Dec 2026 — Day 13 Part B built
+
+- Settings → Add a workspace: one per channel, with its own YouTube, Instagram, uploads, calendar and numbers. Without the news shift it shows only Uploads, Calendar, Metrics and Settings, collects no news and sends no stand-up or weekly report.
+- Instagram accounts are picked from the list Meta gives for the system-user token; a separate token is possible. An account can be connected to one workspace only.
+- Google's sign-in now always asks which account to use.
+- Seeding leaves added workspaces alone. Migration `Day13Workspaces` adds `workspaces.news_shift`. 354 tests, outside services simulated.
 
 ### 27 Dec 2026 — Day 13 Part A built
 

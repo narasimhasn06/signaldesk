@@ -63,7 +63,7 @@ public class YouTubeTests(ApiFactory factory)
         var url = new Uri((await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!);
         Assert.Equal("https://accounts.google.test/o/oauth2/v2/auth", url.GetLeftPart(UriPartial.Path));
         var q = System.Web.HttpUtility.ParseQueryString(url.Query);
-        Assert.Equal((ApiFactory.GoogleClientId, "offline", "consent"), (q["client_id"], q["access_type"], q["prompt"]));
+        Assert.Equal((ApiFactory.GoogleClientId, "offline", "select_account consent"), (q["client_id"], q["access_type"], q["prompt"]));
         Assert.Contains("youtube.upload", q["scope"]);
         var state = q["state"]!;
 

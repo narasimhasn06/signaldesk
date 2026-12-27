@@ -50,6 +50,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.Property(w => w.Slug).HasMaxLength(60);
             e.Property(w => w.Name).HasMaxLength(120);
             e.Property(w => w.Timezone).HasMaxLength(60);
+            e.Property(w => w.NewsShift).HasDefaultValue(true).HasSentinel(true);
             e.Property(w => w.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(w => w.PermissionLevel).HasConversion<string>().HasMaxLength(4);
             e.HasOne(w => w.BrandProfile).WithOne(p => p.Workspace)

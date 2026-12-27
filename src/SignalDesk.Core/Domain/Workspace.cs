@@ -12,6 +12,9 @@ public sealed class Workspace
     /// <summary>Day 11: set while the owner has Echo paused here: no morning shift, and nothing is published.</summary>
     public DateTime? PausedAt { get; set; }
 
+    /// <summary>Day 13: Echo reads the news here every morning. Off = only the owner's own videos (Uploads, Calendar, Metrics).</summary>
+    public bool NewsShift { get; set; } = true;
+
     public BrandProfile? BrandProfile { get; set; }
     public List<WorkspaceMember> Members { get; set; } = [];
 }

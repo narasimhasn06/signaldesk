@@ -7,6 +7,9 @@ import { ApiError, api, apiDelete, apiPost, apiPut } from '../lib/api'
 import { ago, runTone, when } from '../lib/format'
 import type { BrandProfile, BrandProfileInput, ChannelList, ChannelState, ContentSettings, NewsSource, Presenter, SourceCategory, SourceList, TopicSettings, Workspace, YouTubePlaylists } from '../lib/types'
 import { useWorkspace } from '../lib/workspaceContext'
+import { AddWorkspaceCard, WorkspaceCard } from '../components/WorkspaceSettings'
+import { InstagramPicker } from '../components/InstagramPicker'
+import { useAuth } from '../lib/session'
 
 const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -24,19 +27,23 @@ const MAX_TEXT = 300
 
 export default function SettingsPage() {
   const { current } = useWorkspace()
+  const { me } = useAuth()
   if (!current) return null
+  const news = current.newsShift
   return (
     <>
       <PageHeader title="Settings" subtitle={current.name}
         actions={current.role === 'Owner' && <Link to="/activity" className="text-sm font-medium text-brand hover:underline">Activity and services</Link>} />
       {/* key: switching workspace starts a fresh form */}
-      <BrandProfileForm key={current.slug} workspace={current} />
+      {current.role === 'Owner' && <WorkspaceCard key={`workspace-${current.slug}`} workspace={current} />}
+      {news && <div className="mt-4"><BrandProfileForm key={current.slug} workspace={current} /></div>}
       <ChannelsCard key={`channels-${current.slug}`} workspace={current} />
-      <WritingCard key={`writing-${current.slug}`} workspace={current} />
+      {news && <><WritingCard key={`writing-${current.slug}`} workspace={current} />
       <PresenterCard key={`presenter-${current.slug}`} workspace={current} />
       <SourcesCard key={`sources-${current.slug}`} workspace={current} />
       <TopicScoring key={`topics-${current.slug}`} workspace={current} />
-      {current.role === 'Owner' && <TestEmail workspace={current} />}
+      {current.role === 'Owner' && <TestEmail workspace={current} />}</>}
+      {me?.canAddWorkspace && <AddWorkspaceCard />}
     </>
   )
 }
@@ -416,7 +423,7 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
       {q.error && <ErrorNote message={(q.error as Error).message} />}
       {!q.data && !q.error && <Skeleton className="h-12 w-full" />}
       <div className="space-y-4">
-        {li && <ChannelRow workspace={workspace} channel={li} label="LinkedIn" canManage={!!q.data?.canManage}
+        {li && (workspace.newsShift || li.connected) && <ChannelRow workspace={workspace} channel={li} label="LinkedIn" canManage={!!q.data?.canManage}
           disconnectNote="Echo will stop publishing here until you reconnect." />}
         {yt && (
           <div>
@@ -427,7 +434,8 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
               <ul className="mt-2 space-y-1 text-label text-muted">
                 {!ytInfo.audited && <li>Uploads go up as <strong>private</strong>: make them public in YouTube Studio. Until Google's YouTube API audit passes, YouTube may lock an upload private; then upload it by hand and paste the link in the Studio.</li>}
                 {ytInfo.refreshTokenDays > 0 && <li>While the Google app is in Testing, the connection lasts {ytInfo.refreshTokenDays} days: reconnect weekly.</li>}
-                <li>At most {ytInfo.maxUploadsPerDay} uploads in any 24 hours, so a mistake can't flood the channel (hand uploads don't count).</li>
+                <li>Sign in with the Google account that owns {workspace.name}’s channel. While the Google app is in Testing, that account must be one of its test users.</li>
+                {workspace.newsShift && <li>At most {ytInfo.maxUploadsPerDay} uploads by Echo in any 24 hours, so a mistake can't flood the channel (your own videos don't count).</li>}
               </ul>
             )}
           </div>
@@ -437,10 +445,10 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
             <ChannelRow workspace={workspace} channel={ig} label="Instagram" canManage={!!q.data?.canManage}
               disconnectNote="SignalDesk forgets its copy of the token. Reels already published stay on Instagram; revoke the token itself in Meta Business settings." />
             {ig.connected && <InstagramLimit workspace={workspace} />}
+            {ig.canConnect && q.data?.canManage && <InstagramPicker workspace={workspace} connected={ig.connected} />}
             {ig.canConnect && (
               <ul className="mt-2 space-y-1 text-label text-muted">
-                <li>Uses the system-user token from .env (Meta's API setup with Unified login): Connect checks it against the account and stores it encrypted.</li>
-                <li>Shorts go out as Reels with the channel thumbnail as the cover and Instagram's AI info label. Instagram allows 100 API posts in 24 hours.</li>
+                <li>Videos go out as Reels with their thumbnail as the cover. Instagram allows 100 API posts in 24 hours.</li>
               </ul>
             )}
           </div>
@@ -518,7 +526,7 @@ function ChannelRow({ workspace, channel: c, label, canManage, disconnectNote }:
           {c.expired ? 'Reconnect to publish again.' : `Valid until ${when(c.expiresAt, workspace.timezone)}${c.expiresSoon ? ' · reconnect soon' : ''}`}
         </span>
       )}
-      {canManage && c.canConnect && (
+      {canManage && c.canConnect && (c.connected || c.channel !== 'instagram') && (
         <Button variant={c.connected ? 'quiet' : 'primary'} onClick={() => connect.mutate()} disabled={connect.isPending}>
           {connect.isPending ? (label === 'Instagram' ? 'Checking the token…' : `Opening ${label === 'YouTube' ? 'Google' : label}…`) : c.connected ? 'Reconnect' : `Connect ${label}`}
         </Button>

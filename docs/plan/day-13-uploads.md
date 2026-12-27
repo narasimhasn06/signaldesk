@@ -60,9 +60,12 @@ R2 dashboard → the media bucket → Settings → CORS Policy → Add:
 
 1. **Add a workspace** in Settings: name, language, colour, news shift on or off. Without a news shift the News, Topics, Studio and Echo pages are hidden, and no news is collected.
 2. **YesterOops** is created this way, with its own YouTube and Instagram accounts.
-3. **Instagram per workspace:** its own account id, and its own token where the shared one doesn't cover the account. The owner types it into SignalDesk; it is stored encrypted and never shown again.
+3. **Instagram per workspace:** Meta's system-user token covers every account assigned to that system user, so Settings lists those accounts and the owner picks one. An account of another Meta business can get its own token, typed into SignalDesk, stored encrypted and never shown again.
 4. **YouTube:** the owner's YesterOops Google account is added as a test user of the Google app, then connected in Settings. It needs the weekly reconnect too, with a Telegram reminder the day before.
-5. Seeding touches only the three original workspaces, so a new one never gets news sources by itself.
+5. An account belongs to one workspace: SignalDesk refuses to connect it to a second one, so a video can't go to the wrong channel.
+6. Seeding touches only the three original workspaces, so a new one never gets news sources by itself.
+
+**Status 27 Dec 2026:** built and tested with simulated services (354 tests). Waiting for the live checks below.
 
 **Validate Part B**
 

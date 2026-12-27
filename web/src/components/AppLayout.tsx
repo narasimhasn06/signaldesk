@@ -1,4 +1,4 @@
-import { Link, Navigate, NavLink, Outlet } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../lib/session'
 import { useTheme, type Theme } from '../lib/theme'
 import { WorkspaceProvider } from '../lib/workspace'
@@ -6,16 +6,17 @@ import { useWorkspace } from '../lib/workspaceContext'
 import { roleTone } from '../lib/format'
 import { Chip } from './ui'
 
-const nav = [
-  { to: '/', label: 'Today', day: 3 },
-  { to: '/news', label: 'News', day: 3 },
-  { to: '/topics', label: 'Topics', day: 4 },
-  { to: '/studio', label: 'Studio', day: 5 },
-  { to: '/uploads', label: 'Uploads', day: 13 },
-  { to: '/calendar', label: 'Calendar', day: 10 },
-  { to: '/echo', label: 'Echo', day: 11 },
-  { to: '/metrics', label: 'Metrics', day: 12 },
-  { to: '/settings', label: 'Settings', day: 1 },
+// news: only where Echo has a news shift.
+const pages = [
+  { to: '/', label: 'Today', news: true },
+  { to: '/news', label: 'News', news: true },
+  { to: '/topics', label: 'Topics', news: true },
+  { to: '/studio', label: 'Studio', news: true },
+  { to: '/uploads', label: 'Uploads', news: false },
+  { to: '/calendar', label: 'Calendar', news: false },
+  { to: '/echo', label: 'Echo', news: true },
+  { to: '/metrics', label: 'Metrics', news: false },
+  { to: '/settings', label: 'Settings', news: false },
 ]
 
 export default function AppLayout() {
@@ -44,6 +45,10 @@ function Shell() {
   const { me, logout } = useAuth()
   const { theme, setTheme } = useTheme()
   const { current } = useWorkspace()
+  const { pathname } = useLocation()
+  const nav = pages.filter(p => current?.newsShift !== false || !p.news)
+  // Switching to a workspace without news while on one of its hidden pages.
+  const hidden = pages.some(p => p.to === pathname) && !nav.some(p => p.to === pathname)
   const side = ({ isActive }: { isActive: boolean }) =>
     `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
   const bottom = ({ isActive }: { isActive: boolean }) =>
@@ -60,6 +65,7 @@ function Shell() {
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
+            {current && <span aria-hidden className="h-3 w-3 rounded-full" style={{ backgroundColor: current.accentColor }} />}
             <WorkspaceSwitcher />
             {current && <Chip tone={roleTone(current.role)}>{current.role}</Chip>}
             {current?.kind === 'Fictional' && <Chip tone="warn">Fictional demo workspace</Chip>}
@@ -75,7 +81,7 @@ function Shell() {
             <button onClick={logout} className="rounded-lg px-2 py-1 text-sm hover:bg-sunken">Sign out</button>
           </div>
         </header>
-        <main className="min-w-0 flex-1 p-4 md:p-6"><Outlet /></main>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{hidden ? <Navigate to="/uploads" replace /> : <Outlet />}</main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 flex overflow-x-auto border-t border-line bg-surface md:hidden">
         {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={bottom}>{n.label}</NavLink>)}

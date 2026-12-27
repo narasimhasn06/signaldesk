@@ -14,6 +14,10 @@ public sealed class FakeInstagram : HttpMessageHandler
 {
     public const string Token = "fake-ig-system-user-token-0001";
     public const string UserId = "17841400000000001";
+    /// <summary>Day 13: a second account the same token covers.</summary>
+    public const string SecondId = "17841400000000002";
+    /// <summary>A token typed in for one workspace; it covers the second account only.</summary>
+    public const string OwnToken = "fake-ig-own-token-0002";
     public const string Username = "narasimha.test";
     public const string MediaId = "18050000000000001";
     public const string Permalink = "https://www.instagram.com/reel/FAKEreel01/";
@@ -45,10 +49,17 @@ public sealed class FakeInstagram : HttpMessageHandler
         }
         var bearer = request.Headers.Authorization?.Parameter;
         Calls.Enqueue(new Call(request.Method.Method, uri.AbsolutePath, uri.Query, form, bearer));
-        if (bearer != Token)
+        if (bearer != Token && bearer != OwnToken)
             return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}""");
 
         var path = uri.AbsolutePath;
+        if (path == "/v25.0/me/assigned_instagram_accounts")
+            return Json(HttpStatusCode.OK, $$$"""{"data":[{{{(bearer == Token ? $"{{\"id\":\"{UserId}\"}}," : "")}}}{"id":"{{{SecondId}}}"}]}""");
+        if (request.Method == HttpMethod.Get && path == $"/v25.0/{SecondId}")
+            return Json(HttpStatusCode.OK, $$"""{"id":"{{SecondId}}","username":"yesteroops.test","name":"YesterOops","media_count":5,"followers_count":7}""");
+        if (bearer == OwnToken && path.StartsWith($"/v25.0/{UserId}", StringComparison.Ordinal))
+            return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Unsupported get request. Object does not exist","code":100,"error_subcode":33}}""");
+        path = path.Replace(SecondId, UserId, StringComparison.Ordinal);
         if (AccountGone && path.StartsWith($"/v25.0/{UserId}", StringComparison.Ordinal))
             return Json(HttpStatusCode.BadRequest, """{"error":{"message":"Unsupported get request. Object does not exist","code":100,"error_subcode":33}}""");
         if (request.Method == HttpMethod.Get && path == $"/v25.0/{UserId}")
