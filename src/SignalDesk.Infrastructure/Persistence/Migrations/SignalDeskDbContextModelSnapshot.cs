@@ -1337,6 +1337,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("thumbnail_set");
 
+                    b.Property<DateTime?>("ThumbnailWaitingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("thumbnail_waiting_since");
+
                     b.Property<Guid?>("UploadId")
                         .HasColumnType("uuid")
                         .HasColumnName("upload_id");

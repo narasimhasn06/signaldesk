@@ -82,12 +82,8 @@ public sealed class UploadPublisher(SignalDeskDbContext db, IMediaStorage storag
         account.LastUsedAt = Now;
 
         // The video is up: from here on a problem is a note, never a failed upload.
-        if (u.ThumbnailKey is { } key)
-            await TryAsync("Thumbnail not set", async () =>
-            {
-                await youTube.SetThumbnailAsync(token, publication.ExternalId!, await storage.GetAsync(key, ct), "image/jpeg", ct);
-                publication.ThumbnailSet = true;
-            });
+        // YouTube keeps a thumbnail only once the video is processed; ThumbnailFollowUp sends it then.
+        if (u.ThumbnailKey is not null) publication.ThumbnailWaitingSince = Now;
         if (u.PlaylistId is { } playlist)
         {
             if (!YouTubeOptions.CanManage(account.Scopes)) notes.Add("Not added to the playlist: reconnect YouTube in Settings to allow playlists.");
@@ -111,6 +107,7 @@ public sealed class UploadPublisher(SignalDeskDbContext db, IMediaStorage storag
         var zone = await db.Workspaces.Where(w => w.Id == u.WorkspaceId).Select(w => new { w.Name, w.Timezone }).SingleAsync(ct);
         var name = UploadService.Name(channel);
         var state = p.ScheduledAt is { } at && p.Privacy == "private" ? $"private now, public {TopicCards.WhenText(at, zone.Timezone)}" : p.Privacy ?? "";
+        if (p.ThumbnailWaitingSince is not null) state += "; the thumbnail follows when YouTube has processed it";
         var text = p.Succeeded
             ? $"{(channel == ContentChannel.YouTube ? "▶️" : "📸")} <b>Your video is on {name}</b> ({state})\n<i>{WebUtility.HtmlEncode(UploadService.Label(u))}</i> · {WebUtility.HtmlEncode(zone.Name)}\n{p.Url}"
               + (notes.Count > 0 ? "\n⚠️ " + WebUtility.HtmlEncode(string.Join(" ", notes)) : "")

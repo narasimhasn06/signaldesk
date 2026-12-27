@@ -38,6 +38,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Files go from the browser straight to R2 with a one-hour link, so the bucket needs the CORS rule in the plan. The CSP now allows `*.r2.cloudflarestorage.com` for this.
 - A YouTube video with a time goes up at once as private and YouTube makes it public itself; Instagram waits in the scheduler. Echo's own figures leave uploads out; Calendar and Metrics show them.
 - Migration `Day13Uploads` adds the table `uploads`, `upload_id` on `publications` and `scheduled_posts`, and `publish_at` on `scheduled_posts`; `pack_id` becomes optional. 351 tests, outside services simulated.
+- First live upload worked except the thumbnail: YouTube keeps one for a Short only after processing the video. It now waits for that (checked every 30 seconds, up to a day) and can be sent again from the card. Migration `Day13Thumbnails`.
 
 ### 26 Dec 2026 — Day 12 Parts A and B validated, Part C started
 

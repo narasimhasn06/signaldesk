@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
+using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Media;
 using SignalDesk.Infrastructure.Metrics;
@@ -143,7 +144,7 @@ public class UploadRulesTests
 [Collection(ApiCollection.Name)]
 public class UploadApiTests(ApiFactory factory)
 {
-    private sealed record ChannelLite(string Channel, string State, string? Account, List<string> Problems, string? Note, string? Url, string? StudioUrl, DateTime? At, DateTime? PublicAt, string? Privacy, Guid? ScheduleId);
+    private sealed record ChannelLite(string Channel, string State, string? Account, List<string> Problems, string? Note, string? Url, string? StudioUrl, DateTime? At, DateTime? PublicAt, string? Privacy, Guid? ScheduleId, string? Thumbnail);
     private sealed record UploadLite(Guid Id, string FileName, bool Ready, long Bytes, double DurationSeconds, bool IsShort, string? VideoUrl, string? ThumbnailUrl, string Title, string CategoryId, bool? AiContent,
         bool MadeForKids, string? PlaylistId, bool CanEdit, List<ChannelLite> Channels);
     private sealed record ActionLite(string Message, UploadLite? Upload, string? UploadUrl, string? ContentType, string? Warning);
@@ -183,6 +184,8 @@ public class UploadApiTests(ApiFactory factory)
     }
 
     private Task RunSchedulerAsync() => InAsync(async s => await s.GetRequiredService<ScheduleService>().RunDueAsync(CancellationToken.None));
+
+    private Task FollowUpAsync() => InAsync(s => s.GetRequiredService<ThumbnailFollowUp>().RunAsync(CancellationToken.None));
 
     private static async Task<ActionLite> OkAsync(HttpResponseMessage res)
     {
@@ -228,6 +231,7 @@ public class UploadApiTests(ApiFactory factory)
         factory.Storage.Files[key] = ("jpeg"u8.ToArray(), "image/jpeg");
         Assert.EndsWith(key, (await OkAsync(await owner.PostAsJsonAsync($"{Base}/{u.Id}/thumbnail/arrived", new { key }))).Upload!.ThumbnailUrl);
 
+        await FollowUpAsync();   // pictures other tests left waiting
         var (starts, containers, thumbs, playlists) = (factory.YouTube.UploadStarts.Count(), factory.Instagram.Containers.Count(), factory.YouTube.Thumbnails.Count(), factory.YouTube.PlaylistInserts.Count());
         var approved = await OkAsync(await owner.PostAsJsonAsync($"{Base}/{u.Id}/approve", new { }));
         Assert.StartsWith("Approved: it is going out now", approved.Message);
@@ -250,7 +254,24 @@ public class UploadApiTests(ApiFactory factory)
         var body = JsonDocument.Parse(start.Body).RootElement;
         Assert.Equal(("He guarded potatoes", "24"), (body.GetProperty("snippet").GetProperty("title").GetString(), body.GetProperty("snippet").GetProperty("categoryId").GetString()));
         Assert.Equal(["history", "potato"], body.GetProperty("snippet").GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
-        Assert.Equal((thumbs + 1, playlists + 1), (factory.YouTube.Thumbnails.Count(), factory.YouTube.PlaylistInserts.Count()));
+        Assert.Equal((thumbs, playlists + 1), (factory.YouTube.Thumbnails.Count(), factory.YouTube.PlaylistInserts.Count()));
+
+        // The thumbnail waits until YouTube has processed the video, and is then sent once.
+        Assert.Equal("Waiting", Of(done, "youtube").Thumbnail);
+        factory.YouTube.Processing = "processing";
+        await FollowUpAsync();
+        Assert.Equal(thumbs, factory.YouTube.Thumbnails.Count());
+        factory.YouTube.Processing = "succeeded";
+        await FollowUpAsync();
+        await FollowUpAsync();
+        Assert.Equal(thumbs + 1, factory.YouTube.Thumbnails.Count());
+        Assert.Equal("Set", Of(await GetAsync(owner, u.Id), "youtube").Thumbnail);
+        // Asked for again, and YouTube can't use the video: said plainly, no endless tries.
+        Assert.Equal("Waiting", Of((await OkAsync(await owner.PostAsync($"{Base}/{u.Id}/thumbnail/again", null))).Upload!, "youtube").Thumbnail);
+        factory.YouTube.Processing = "failed";
+        await FollowUpAsync();
+        factory.YouTube.Processing = "succeeded";
+        Assert.Equal("NotSet", Of(await GetAsync(owner, u.Id), "youtube").Thumbnail);
         var reel = Assert.Single(factory.Instagram.Containers.Skip(containers)).Form;
         Assert.Equal(("REELS", "Guarded by day. #history"), (reel["media_type"], reel["caption"]));
         Assert.EndsWith(key, reel["cover_url"]);

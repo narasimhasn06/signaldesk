@@ -182,6 +182,15 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
         return list;
     }
 
+    /// <summary>Day 13: "processing", "succeeded", "failed" or "terminated"; null when the video isn't there.</summary>
+    public async Task<string?> ProcessingAsync(string accessToken, string videoId, CancellationToken ct)
+    {
+        using var req = Api(HttpMethod.Get, $"/youtube/v3/videos?part=processingDetails&id={Uri.EscapeDataString(videoId)}", accessToken);
+        using var doc = await SendAsync(req, "processing", ct);
+        if (!doc.RootElement.TryGetProperty("items", out var items) || items.GetArrayLength() == 0) return null;
+        return items[0].TryGetProperty("processingDetails", out var d) ? Str(d, "processingStatus") ?? "processing" : "processing";
+    }
+
     /// <summary>Day 12: the signed-in channel's subscribers (YouTube rounds large counts), or null when they are hidden.</summary>
     public async Task<long?> SubscribersAsync(string accessToken, CancellationToken ct)
     {

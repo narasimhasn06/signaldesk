@@ -495,6 +495,7 @@ export type UploadChannel = {
   publicAt: string | null
   privacy: YouTubePrivacy | null
   scheduleId: string | null
+  thumbnail: 'Waiting' | 'Set' | 'NotSet' | null
 }
 export type UploadFields = {
   title: string; description: string; tags: string[]; playlistId: string | null; playlistTitle: string | null; categoryId: string

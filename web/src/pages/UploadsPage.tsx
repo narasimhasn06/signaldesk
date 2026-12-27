@@ -32,7 +32,7 @@ function Uploads({ workspace }: { workspace: Workspace }) {
   const q = useQuery({
     queryKey: key,
     queryFn: () => api<UploadList>(base),
-    refetchInterval: s => (s.state.data?.uploads.some(u => u.channels.some(c => c.state === 'Publishing' || (c.state === 'Scheduled' && new Date(c.at ?? 0).getTime() < Date.now() + 60_000))) ? 4_000 : 60_000),
+    refetchInterval: s => (s.state.data?.uploads.some(u => u.channels.some(c => c.state === 'Publishing' || c.thumbnail === 'Waiting' || (c.state === 'Scheduled' && new Date(c.at ?? 0).getTime() < Date.now() + 60_000))) ? 4_000 : 60_000),
   })
   const [sending, setSending] = useState<Sending | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -103,6 +103,7 @@ function Uploads({ workspace }: { workspace: Workspace }) {
                   <li key={u.id} id={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                     <span className="min-w-0 flex-1 basis-60 font-medium">{u.title || u.fileName}</span>
                     {u.channels.filter(c => c.state === 'Published').map(c => <ChannelLine key={c.channel} c={c} zone={workspace.timezone} />)}
+                    {list.canApprove && <ThumbnailLine c={u.channels.find(c => c.channel === 'youtube')} url={`${base}/${u.id}`} slug={workspace.slug} />}
                   </li>
                 ))}
               </ul>
@@ -163,6 +164,19 @@ function ChannelLine({ c, zone, children }: { c: UploadChannel; zone: string; ch
       {c.url && <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">open ↗</a>}
       {c.studioUrl && <a href={c.studioUrl} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">YouTube Studio ↗</a>}
       {children}
+    </span>
+  )
+}
+
+/** YouTube keeps a thumbnail only after it has processed the video, so it goes out a little later. */
+function ThumbnailLine({ c, url, slug }: { c?: UploadChannel; url: string; slug: string }) {
+  const queryClient = useQueryClient()
+  const again = useMutation({ mutationFn: () => apiPost(`${url}/thumbnail/again`), onSettled: () => queryClient.invalidateQueries({ queryKey: ['uploads', slug] }) })
+  if (!c?.thumbnail) return null
+  if (c.thumbnail === 'Waiting') return <span className="text-label text-muted">Thumbnail: waiting for YouTube to process the video…</span>
+  return (
+    <span className="text-label text-muted">Thumbnail: {c.thumbnail === 'Set' ? 'sent' : 'not set'} · <button className="underline hover:text-brand" disabled={again.isPending} onClick={() => again.mutate()}>Send again</button>
+      {again.error && <span className="text-bad"> {(again.error as Error).message}</span>}
     </span>
   )
 }

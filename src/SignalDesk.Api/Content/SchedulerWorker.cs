@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using SignalDesk.Infrastructure.Channels;
 using SignalDesk.Infrastructure.Content;
 
 namespace SignalDesk.Api.Content;
@@ -42,6 +43,7 @@ public sealed class SchedulerWorker(IServiceScopeFactory scopes, SchedulerSignal
                 }
                 var ran = await schedules.RunDueAsync(stop);
                 if (ran > 0) log.LogInformation("Scheduler ran {Count} post(s)", ran);
+                await scope.ServiceProvider.GetRequiredService<ThumbnailFollowUp>().RunAsync(stop);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {

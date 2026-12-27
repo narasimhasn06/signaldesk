@@ -26,6 +26,8 @@ public sealed class FakeYouTube : HttpMessageHandler
         string? UploadLength);
 
     public ConcurrentQueue<Call> Calls { get; } = new();
+    /// <summary>Day 13: how far YouTube is with the last upload.</summary>
+    public string Processing { get; set; } = "succeeded";
     /// <summary>Plays the time before November 2026, when YouTube kept uploads of unaudited apps private.</summary>
     public bool ForcePrivate { get; set; }
     /// <summary>What videos.list reports as the privacy (switch it to "public" to play "made public in YouTube Studio").</summary>
@@ -95,6 +97,8 @@ public sealed class FakeYouTube : HttpMessageHandler
                 return authorized
                     ? Json(HttpStatusCode.OK, """{"id":"item1","snippet":{"playlistId":"x"}}""")
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
+            case "/youtube/v3/videos" when uri.Query.Contains("part=processingDetails", StringComparison.Ordinal):
+                return Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","processingDetails":{"processingStatus":"{{{Processing}}}"}}]}""");
             case "/youtube/v3/videos":
                 return uri.Query.Contains(VideoId, StringComparison.Ordinal) && !Deleted.ContainsKey(VideoId)
                     ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","status":{"uploadStatus":"processed","privacyStatus":"{{{PrivacyNow}}}"{{{(PublishAt is null ? "" : $",\"publishAt\":\"{PublishAt}\"")}}}},"snippet":{"publishedAt":"{{{PublishedAt}}}"},"statistics":{"viewCount":"{{{Views}}}","likeCount":"6"}}]}""")

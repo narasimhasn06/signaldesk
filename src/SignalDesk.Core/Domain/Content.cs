@@ -171,6 +171,8 @@ public sealed class Publication
     public DateTime? CheckedAt { get; set; }
     /// <summary>Day 9 (YouTube): the Short's thumbnail was sent to YouTube.</summary>
     public bool ThumbnailSet { get; set; }
+    /// <summary>Day 13 (YouTube): since when the thumbnail waits for YouTube to finish processing the video; null = nothing is waiting.</summary>
+    public DateTime? ThumbnailWaitingSince { get; set; }
     /// <summary>Day 9 (YouTube): the playlist the video was added to.</summary>
     public string? PlaylistId { get; set; }
 

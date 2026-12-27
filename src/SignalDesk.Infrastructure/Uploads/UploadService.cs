@@ -18,9 +18,10 @@ public sealed record UploadResult(bool Ok, string Message, Upload? Upload = null
 
 /// <summary>
 /// Where a video stands on one channel. State: Off, NotReady (Problems say why), Ready, Scheduled, Publishing, Published or Failed (Note says why).
+/// Thumbnail (a published YouTube video): Waiting, Set or NotSet; null when there is no picture.
 /// </summary>
 public sealed record UploadChannel(string Channel, string State, string? Account, IReadOnlyList<string> Problems, string? Note, string? Url, string? StudioUrl,
-    DateTime? At, DateTime? PublicAt, string? Privacy, Guid? ScheduleId);
+    DateTime? At, DateTime? PublicAt, string? Privacy, Guid? ScheduleId, string? Thumbnail = null);
 
 /// <summary>Day 13: the cards on the Uploads page: adding a video, its texts, and the owner's one approval.</summary>
 public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, YouTubeClient youTube, InstagramClient instagram,
@@ -169,7 +170,8 @@ public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage,
         if (done is not null)
         {
             var waits = done.Privacy == "private" && done.ScheduledAt > Now;
-            return S("Published", null) with { At = waits ? done.ScheduledAt : null };
+            return S("Published", null) with { At = waits ? done.ScheduledAt : null,
+                Thumbnail = channel != ContentChannel.YouTube || u.ThumbnailKey is null ? null : done.ThumbnailWaitingSince is not null ? "Waiting" : done.ThumbnailSet ? "Set" : "NotSet" };
         }
         if (plan?.Status == ScheduleStatus.Publishing) return S("Publishing");
         if (plan is not null) return S("Scheduled", w.PausedAt is null ? null : "Held: Echo is paused here. It goes out after you resume.");
@@ -217,6 +219,18 @@ public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage,
         await activity.LogAsync(w.Id, actor, ActivityActions.UploadApproved, new { uploadId = u.Id, title = Label(u), channels = open.Select(s => s.Channel), at }, requestId, ct);
         signal.Kick();
         return new(true, at <= now.AddSeconds(5) ? "Approved: it is going out now. You can close this page." : $"Approved for {Telegram.TopicCards.WhenText(at, w.Timezone)}.", u);
+    }
+
+    /// <summary>Sends the thumbnail to YouTube once more; the scheduler does it when the video is processed.</summary>
+    public async Task<UploadResult> ThumbnailAgainAsync(Upload u, CancellationToken ct)
+    {
+        if (u.ThumbnailKey is null) return new(false, "This video has no thumbnail in SignalDesk.", u);
+        var p = await db.Publications.Where(x => x.UploadId == u.Id && x.Channel == ContentChannel.YouTube && x.Succeeded).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+        if (p?.ExternalId is null) return new(false, "This video is not on YouTube yet.", u);
+        p.ThumbnailWaitingSince = Now;
+        await db.SaveChangesAsync(ct);
+        signal.Kick();
+        return new(true, "The thumbnail is being sent to YouTube.", u);
     }
 
     public async Task<UploadResult> CancelAsync(Upload u, Guid scheduleId, string actor, string? requestId, CancellationToken ct)

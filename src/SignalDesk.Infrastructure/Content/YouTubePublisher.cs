@@ -193,6 +193,8 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
                     {
                         await youTube.SetThumbnailAsync(token, id, image, key.EndsWith(".jpg", StringComparison.Ordinal) ? "image/jpeg" : "image/png", ct);
                         pub.ThumbnailSet = true;
+                        // Right after an upload YouTube may drop it: it is sent once more when the video is processed.
+                        if (!remake) pub.ThumbnailWaitingSince = Now;
                         notes.Add("Thumbnail set.");
                     }
                 }

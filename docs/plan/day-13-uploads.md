@@ -54,6 +54,8 @@ R2 dashboard → the media bucket → Settings → CORS Policy → Add:
 - [ ] One video approved for a time shows on the Calendar and goes out on time
 - [ ] CI green, Render and Vercel live
 
+**First live test (27 Dec):** a private upload arrived with the right texts, playlist, category and AI label, but YouTube dropped the thumbnail, because it was sent before the video was processed. The thumbnail now waits for YouTube (`ThumbnailFollowUp`), also for Echo's own Shorts, and "Send again" on the card repeats it.
+
 ## Part B — YesterOops and "Add a channel"
 
 1. **Add a workspace** in Settings: name, language, colour, news shift on or off. Without a news shift the News, Topics, Studio and Echo pages are hidden, and no news is collected.
