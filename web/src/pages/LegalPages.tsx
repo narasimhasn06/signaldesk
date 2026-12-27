@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 // Day 9: public pages that Google's YouTube API audit and the Google sign-in screen link to.
 // They describe what SignalDesk actually does; keep them in step with the code.
 
-const updated = '26 December 2026'
+const updated = '27 December 2026'
 const contact = 'hello@narasimhasn.com'
 const youTubeTerms = 'https://www.youtube.com/t/terms'
 const googlePrivacy = 'https://policies.google.com/privacy'
@@ -59,8 +59,8 @@ export function PrivacyPage() {
       <p>
         SignalDesk stores the channel id and name, a Google refresh token, for each upload the video id, link, privacy setting and times,
         and the daily numbers listed above. The token is encrypted in the database and never shown in the app or sent to the browser.
-        SignalDesk shows YouTube's numbers as YouTube gives them: it does not add them to other channels' numbers or work out new figures
-        from them. It does not read the text of comments, who the subscribers are, YouTube Analytics or any other channel's data. It does not
+        SignalDesk shows YouTube's numbers as YouTube gives them for each video, and adds up the views, likes and comments of the videos
+        published from it. It does not mix them with other platforms' numbers or work out rates, scores or estimates from them. It does not read the text of comments, who the subscribers are, YouTube Analytics or any other channel's data. It does not
         use YouTube data for advertising or to train AI models, and does not sell it. The data is stored with SignalDesk's hosting and
         database providers, and reports go to the owner through Telegram and email. SignalDesk's use of information received from Google APIs adheres to the <A href={userDataPolicy}>Google API Services
         User Data Policy</A>, including the Limited Use requirements.
