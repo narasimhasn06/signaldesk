@@ -138,6 +138,22 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Two_reports_of_one_story_become_one_card()
+    {
+        var (app, gemini, pages) = WithGemini();
+        using var _ = app;
+        // The announcement itself and an outlet's report: different headlines, the same sentences.
+        gemini.Found.Add(("Dedicated safeguards for the Nova family", "https://www.anthropic.com/news/nova-safeguards"));
+        gemini.Found.Add(("Lab says it is adding guardrails", "https://www.theverge.com/news/nova-guardrails"));
+        pages.Published["https://www.anthropic.com/news/nova-safeguards"] = DateTime.UtcNow.AddHours(-20);
+        pages.Published["https://www.theverge.com/news/nova-guardrails"] = DateTime.UtcNow.AddHours(-15);
+        var topics = await ShiftAsync(await OwnerAsync(app));
+        // The Nova card of the other tests uses these sentences too: all three are one story.
+        var card = Assert.Single(topics, t => t.Status is "Card" or "NeedsLook" && t.Links.Any(l => l.Contains("nova", StringComparison.Ordinal)));
+        Assert.Equal("Card", card.Status);
+    }
+
+    [Fact]
     public async Task Card_text_never_lands_on_another_story_when_Gemini_renumbers()
     {
         var (app, gemini, _) = WithGemini();

@@ -125,7 +125,7 @@ public sealed class FakePages : HttpMessageHandler
         if (uri.Host == "techcrunch.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
         var text = uri.ToString().Contains("nova", StringComparison.OrdinalIgnoreCase)
             ? "OpenAI released GPT-9 Nova with a persistent mode for developers today. The model can keep working on one task for 24 hours without a restart. Access starts with paid plans and reaches the API later this month."
-            : $"This is a short article published on the site {uri.Host} about a small product. The writers describe a feature that was added to it this week. They also say that more details will follow at a later date.";
+            : $"This is a short article published on the site {uri.Host} about a small product. The writers describe a feature that was added to{uri.AbsolutePath.Replace('/', ' ')} this week. They also say that more details about{uri.AbsolutePath.Replace('/', ' ')} will follow at a later date.";
         var date = Published.TryGetValue(uri.ToString(), out var on) ? $"<meta property=\"article:published_time\" content=\"{on:yyyy-MM-ddTHH:mm:ssZ}\">" : "";
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {

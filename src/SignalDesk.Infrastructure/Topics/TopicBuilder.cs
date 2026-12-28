@@ -32,7 +32,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         public required List<NewsItem> Items { get; init; }
         public required string TitleKey { get; init; }
         public float[]? Vector { get; init; }
-        public required List<string> Links { get; init; }
+        public required List<string> Links { get; set; }
         public List<string> SourceNames => Items.SelectMany(i => i.SourceNames).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         public NewsItem Lead => Items.OrderByDescending(i => i.MaxSourceWeight).ThenByDescending(i => i.SourceCount).ThenBy(i => i.PublishedAt).First();
         public double Penalty { get; set; }
@@ -122,11 +122,20 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 .Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
             await ResearchAsync(finalists, settings, notes, ct);
             researched = finalists.Count(c => c.Research is not null);
-            // Only the search found it, and a page that tells the story is older than the window: the story isn't new, whatever the link's own date.
-            var late = finalists.Where(c => c.Items.All(i => i.Origin == SourceKind.GroundedSearch)
-                && c.Research?.Sheet.Pages.Where(p => p.Confirms && p.Published is not null).Min(p => p.Published) < since).ToList();
+            var late = finalists.Where(c => IsOldNews(c, since, now)).ToList();
             if (late.Count > 0) notes.Add($"{late.Count} older stories left out: {string.Join("; ", late.Select(c => Short(c.Lead.Title)))}");
             finalists = finalists.Except(late).ToList();
+            // An announcement and the reports about it can look like different stories until their pages are read.
+            var same = MergeSameStories(finalists);
+            if (same.Count > 0)
+            {
+                notes.Add($"{same.Count} cards about the same story joined");
+                candidates.RemoveAll(same.Contains);
+                ranked = ranked.Except(same).ToList();
+                ScoreAll();
+                finalists = finalists.Except(same).OrderByDescending(c => c.Score.Score).ToList();
+                ranked = ranked.OrderByDescending(c => c.Score.Score).ThenByDescending(c => c.NewestAt).ToList();
+            }
             int Trust(Candidate c) => c.Research?.Trust.Score ?? 0;
             var passed = finalists.Where(c => Trust(c) >= settings.MinTrust).ToList();
             cards = passed.Take(cardCount).ToList();
@@ -185,6 +194,46 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             workspace.Slug, items.Count, candidates.Count, researched, cards.Count, look.Count, string.Join("; ", notes));
         return new TopicBuildResult(shiftId, items.Count, candidates.Count,
             stored.Where(t => t.Status == TopicStatus.Card).OrderBy(t => t.Rank).ToList(), notes, look.Count, researched);
+    }
+
+    /// <summary>
+    /// The pages behind the story show it isn't new. When only the search found it, one such page older than the window is enough. Any other
+    /// story may lean on an earlier page, but not when every dated page is over a week old: a day-old list of links about a language
+    /// announced seven weeks ago is not news about that language (28 Dec 2026).
+    /// </summary>
+    private static bool IsOldNews(Candidate c, DateTime since, DateTime now)
+    {
+        var dates = c.Research?.Sheet.Pages.Where(p => p.Confirms && p.Published is not null).Select(p => p.Published!.Value).ToList() ?? [];
+        if (dates.Count == 0) return false;
+        return c.Items.All(i => i.Origin == SourceKind.GroundedSearch) ? dates.Min() < since : dates.Max() < now.AddDays(-7);
+    }
+
+    /// <summary>
+    /// Joins finalists that rest on the same original page or prove two facts with the same sentences (one could be a stock phrase). The better-backed one stays and
+    /// takes over the other's reports. Returns the ones that were joined into another.
+    /// </summary>
+    private static List<Candidate> MergeSameStories(List<Candidate> finalists)
+    {
+        static HashSet<string> Originals(Candidate c) =>
+            [.. c.Research!.Sheet.Pages.Where(p => p.Role == PageRole.Original && p.Confirms).Select(p => UrlCanonicalizer.Canonicalize(p.Url) ?? p.Url)];
+        static HashSet<string> Sentences(Candidate c) =>
+            [.. c.Research!.Sheet.Verified.Select(f => Quotes.Normalize(f.Quote)).Where(q => q.Split(' ').Length >= 10)];
+        var kept = new List<(Candidate Topic, HashSet<string> Originals, HashSet<string> Sentences)>();
+        var joined = new List<Candidate>();
+        foreach (var c in finalists.Where(c => c.Research is not null).OrderByDescending(c => c.Research!.Trust.Score).ThenByDescending(c => c.Score.Score))
+        {
+            var (originals, sentences) = (Originals(c), Sentences(c));
+            var (into, knownPages, knownSentences) = kept.FirstOrDefault(k => k.Originals.Overlaps(originals) || k.Sentences.Count(sentences.Contains) >= 2);
+            if (into is null) { kept.Add((c, originals, sentences)); continue; }
+            into.Items.AddRange(c.Items);
+            into.Links = LinksFor(into.Items);
+            into.Depth = into.Depth is null ? c.Depth : c.Depth is null ? into.Depth : Math.Max(into.Depth.Value, c.Depth.Value);
+            if (c.Penalty > into.Penalty) (into.Penalty, into.PenaltyReason) = (c.Penalty, c.PenaltyReason);
+            knownPages.UnionWith(originals);
+            knownSentences.UnionWith(sentences);
+            joined.Add(c);
+        }
+        return joined;
     }
 
     private static bool OnlyRepository(Candidate c) => c.Items.SelectMany(i => i.AlsoUrls.Prepend(i.Url))
@@ -386,7 +435,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         var prompt = "You check topic cards against their proven facts. For each card compare title, whatHappened, whyItMatters and angle with the FACTS and CONDITIONS.\n" +
             "First compare the card with the MAIN POINT: when the card tells the plan or the task as if it were the outcome, leaves out that something failed, stopped or went " +
             "differently, or makes a problem sound like a success, rewrite all four texts around the main point.\n" +
-            "Then look for: a number that now counts something else than in the fact; a finding about some cases told as if it were all; a feature or access the facts deny " +
+            "Then look for: a plan told as done (\"will update\" is not \"updated\"); a word that can be read as something else (\"crypto\" for cryptography); a number that now counts something else than in the fact; a finding about some cases told as if it were all; a feature or access the facts deny " +
             "or give to only one part of the product; a result told without who reports it; anything the facts don't say.\n" +
             "Reply with a JSON array holding only the cards that need a correction, each {\"i\": number, \"story\": its headline copied exactly from the Card line, " +
             "\"title\" (at most 70 characters), \"whatHappened\" (2 short sentences), \"whyItMatters\" (1 sentence), \"angle\" (1 sentence)} with the corrected text in all four. " +
