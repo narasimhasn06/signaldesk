@@ -729,6 +729,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         else if (topic.Trust < min) reasons.Add($"Trust {topic.Trust} is below your limit of {min}: {WeakestPart(topic)}");
         if (SheetOf(topic) is { Conflicts.Count: > 0 } sheet) reasons.Add($"The sources disagree: {sheet.Conflicts[0]}");
         if (pack.CheckedBy == "numbers") reasons.Add("Only the numbers were checked, because Gemini did not answer.");
+        reasons.AddRange(pack.Notes.Where(n => n.StartsWith(FactChecker.NothingListed, StringComparison.Ordinal)));
         foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).OrderBy(c => c.Channel))
             reasons.Add($"{ChannelName(c.Channel)}: \"{(c.Text.Length > 110 ? c.Text[..109] + "…" : c.Text)}\" — {c.Reason}");
         return new PackSignal(reasons.Count == 0, topic.Trust, reasons);

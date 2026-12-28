@@ -513,4 +513,4 @@ export type Upload = UploadFields & {
 }
 export type UploadList = { uploads: Upload[]; canEdit: boolean; canApprove: boolean; notHere: string | null; maxBytes: number; categories: { id: string; name: string }[] }
 export type UploadAction = { message: string; upload: Upload | null; uploadUrl: string | null; contentType: string | null; warning: string | null }
-export type UploadTexts = { title: string | null; description: string | null; tags: string[] | null; pinnedComment: string | null; caption: string | null }
+export type UploadTexts = { title: string | null; description: string | null; tags: string[] | null; pinnedComment: string | null; caption: string | null; playlist: string | null }

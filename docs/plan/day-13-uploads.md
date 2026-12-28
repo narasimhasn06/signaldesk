@@ -75,7 +75,7 @@ R2 dashboard → the media bucket → Settings → CORS Policy → Add:
 
 ## Part C — Folder command, tidy-up and proof
 
-1. **`scripts\upload.ps1 <folder>`** sends one project folder from the laptop, for videos made with the video skills. It only adds the card; approving stays in SignalDesk.
+1. **`scripts\upload.ps1 <folder>`** sends one project folder from the laptop, for videos made with the video skills. It only adds the card; approving stays in SignalDesk. **Built 28 Dec.** Add several folders with a space between them; `-Workspace narasimha-sn` for the other channel; `-Check` shows the files without sending. The password is typed once per 8 hours and never stored.
 2. **Subtitles:** an `.srt` in the folder goes to YouTube. This needs one more Google permission, so it is asked for only when used.
 3. **Storage:** a video file is deleted from R2 30 days after it was published everywhere (R2's free space is 10 GB). The card and its links stay.
 4. **One interface per platform**, written down in `docs/`, so Facebook or TikTok can be added later as its own piece of work.

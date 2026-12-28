@@ -17,6 +17,8 @@ public sealed record CheckResult(List<ContentClaim> Claims, string CheckedBy, Li
 public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
 {
     public const int MaxClaims = 25;
+    /// <summary>Start of the note for a draft in which the checker found nothing to check, twice.</summary>
+    public const string NothingListed = "The fact-check listed no claims for";
 
     public async Task<CheckResult> CheckAsync(Guid packId, IReadOnlyList<Draft> drafts, IReadOnlyList<PackSource> sources,
         DateTime now, CancellationToken ct, IReadOnlyList<string>? ownFigures = null, bool checkLinks = false)
@@ -29,14 +31,27 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         {
             try
             {
-                var answer = await gemini.GenerateJsonAsync(Prompt(drafts, sources, ownFigures), ct);
-                using var doc = GeminiClient.ParseJson(answer);
-                if (doc is null) notes.Add("Gemini's fact-check answer had no JSON; only numbers were checked.");
-                else
+                // A draft that comes back without a single claim was skipped, not approved: it is asked about once more, on its own.
+                var open = drafts.Where(d => d.Body.Length > 0).ToList();
+                using (var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(Prompt(drafts, sources, ownFigures), ct)))
                 {
-                    claims.AddRange(Read(doc.RootElement, packId, sources, now));
+                    if (doc is not null)
+                    {
+                        claims.AddRange(Read(doc.RootElement, packId, sources, now, drafts.Count == 1 ? drafts[0].Channel : null));
+                        checkedBy = "gemini+numbers";
+                    }
+                }
+                open.RemoveAll(d => claims.Any(c => c.Channel == d.Channel));
+                foreach (var d in open.ToList())
+                {
+                    using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(Prompt([d], sources, ownFigures), ct));
+                    if (doc is null) continue;
+                    claims.AddRange(Read(doc.RootElement, packId, sources, now, d.Channel));
                     checkedBy = "gemini+numbers";
                 }
+                if (checkedBy == "numbers") notes.Add("Gemini's fact-check answer had no JSON; only numbers were checked.");
+                else notes.AddRange(open.Where(d => !claims.Any(c => c.Channel == d.Channel))
+                    .Select(d => $"{NothingListed} the {Label(d.Channel)}: compare it with the sources yourself."));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
             {
@@ -93,8 +108,8 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         return sb.ToString();
     }
 
-    /// <summary>Reads the checker's JSON. Unknown drafts and empty claims are skipped.</summary>
-    public static List<ContentClaim> Read(JsonElement root, Guid packId, IReadOnlyList<PackSource> sources, DateTime now)
+    /// <summary>Reads the checker's JSON. Unknown drafts and empty claims are skipped; when one draft was asked about, every claim is that one's, whatever name it got.</summary>
+    public static List<ContentClaim> Read(JsonElement root, Guid packId, IReadOnlyList<PackSource> sources, DateTime now, ContentChannel? only = null)
     {
         var list = new List<ContentClaim>();
         var items = root.ValueKind == JsonValueKind.Array ? root
@@ -105,7 +120,7 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         {
             if (e.ValueKind != JsonValueKind.Object) continue;
             var text = e.TryGetProperty("claim", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : "";
-            var channel = e.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.String ? Channel(d.GetString()!) : null;
+            var channel = only ?? (e.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.String ? Channel(d.GetString()!) : null);
             if (text.Length == 0 || channel is null) continue;
             var supported = e.TryGetProperty("supported", out var s) && s.ValueKind == JsonValueKind.True;
             PackSource? source = null;
@@ -196,6 +211,14 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         ContentChannel.Script => "script",
         ContentChannel.YouTube => "youtube",
         _ => "instagram",
+    };
+
+    private static string Label(ContentChannel c) => c switch
+    {
+        ContentChannel.LinkedIn => "LinkedIn post",
+        ContentChannel.Script => "Short script",
+        ContentChannel.YouTube => "YouTube text",
+        _ => "Instagram caption",
     };
 
     private static bool Overlaps(string a, string b)

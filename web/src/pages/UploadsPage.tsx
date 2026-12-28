@@ -14,7 +14,7 @@ const stateTone: Record<UploadChannel['state'], Tone> = { Off: 'neutral', NotRea
 const stateLabel: Record<UploadChannel['state'], string> = { Off: 'not chosen', NotReady: 'not ready', Ready: 'ready', Scheduled: 'waiting', Publishing: 'publishing…', Published: 'published', Failed: 'failed' }
 const input = 'mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm disabled:opacity-70'
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`
-const length = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+const length = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
 
 /** Day 13: finished videos of the owner's own: add the files, check the card, approve once. */
 export default function UploadsPage() {
@@ -69,7 +69,9 @@ function Uploads({ workspace }: { workspace: Workspace }) {
       if (made.warning) found.push(made.warning)
       if (alone && text) {
         const t = await apiPost<UploadTexts>(`${base}/read-text`, { text: await text.text() })
-        const r = withTexts(fieldsOf(made.upload!), t)
+        const lists = t.playlist && made.upload!.channels.some(c => c.channel === 'youtube' && c.account)
+          ? await api<YouTubePlaylists>(`/api/workspaces/${workspace.slug}/channels/youtube/playlists`).catch(() => null) : null
+        const r = withTexts(fieldsOf(made.upload!), t, lists?.playlists ?? null)
         found.push(...r.notes)
         await apiPut(`${base}/${id}`, r.fields)
       }

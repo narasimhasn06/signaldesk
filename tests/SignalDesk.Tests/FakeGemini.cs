@@ -18,6 +18,8 @@ public sealed partial class FakeGemini : HttpMessageHandler
     public bool StubbornWriter { get; set; }
     /// <summary>Stories its news search returns, without a date, as it often does.</summary>
     public List<(string Title, string Url)> Found { get; } = [];
+    /// <summary>A draft its fact-check says nothing about, however often it is asked.</summary>
+    public string? SkipsClaimsOf { get; set; }
     public List<string> Prompts { get; } = [];
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -75,7 +77,8 @@ public sealed partial class FakeGemini : HttpMessageHandler
         if (p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal))
             return p[p.IndexOf("DRAFTS:", StringComparison.Ordinal)..].Contains("faster testing", StringComparison.Ordinal)
                 ? """{"claims":[{"draft":"linkedin","claim":"Use it for faster testing","source":null,"supported":false,"reason":"No source says it is faster."}]}"""
-                : """{"claims":[]}""";
+                : JsonSerializer.Serialize(new { claims = DraftName().Matches(p[p.IndexOf("DRAFTS:", StringComparison.Ordinal)..]).Select(m => m.Groups["d"].Value)
+                    .Where(d => d != SkipsClaimsOf).Select(d => new { draft = d, claim = "Nova is out", source = 1, supported = true, reason = "Source 1 says so." }) });
         if (p.StartsWith("You edit one social media draft", StringComparison.Ordinal))
         {
             Interlocked.Increment(ref FixCalls);
@@ -106,6 +109,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     [GeneratedRegex(@"^(?<i>\d+)\. (?<s>.+?)( — .*)?$", RegexOptions.Multiline)] private static partial Regex Story();
+    [GeneratedRegex(@"^--- (?<d>\w+) ---", RegexOptions.Multiline)] private static partial Regex DraftName();
     [GeneratedRegex(@"^Topic (?<i>\d+): (?<s>.+)$", RegexOptions.Multiline)] private static partial Regex CardTopic();
     [GeneratedRegex(@"^Card (?<i>\d+): (?<s>.+)$", RegexOptions.Multiline)] private static partial Regex CardLine();
     [GeneratedRegex(@"^PAGE (?<n>\d+) \((?<h>[^)]+)\)[^\n]*\n(?<t>.*?)^END PAGE", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex PageBlock();

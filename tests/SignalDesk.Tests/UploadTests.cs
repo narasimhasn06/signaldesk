@@ -102,6 +102,15 @@ public class UploadRulesTests
         Assert.Null(UploadText.Read(null).Title);
     }
 
+    [Fact]
+    public void Reads_the_playlist_that_the_text_file_names()
+    {
+        var t = UploadText.Read("## Instagram caption\nCap\n\n## Playlist\n🐀 Plans That Backfired (a slow, careful plan)\n\n## Thumbnail\nthumb.jpg");
+        Assert.Equal("🐀 Plans That Backfired (a slow, careful plan)", t.Playlist);
+        Assert.Equal("Cap", t.Caption);
+        Assert.Null(UploadText.Read("## Title\nNo list here").Playlist);
+    }
+
     [Theory]
     [InlineData("## Title options (vidIQ score)\n1. Why This Country Had A 30 Day February #history #shorts (97) ← CHOSEN\n2. The Day That Never Existed (94)", "Why This Country Had A 30 Day February #history #shorts")]
     [InlineData("## Titles\n1. First one (97)\n2. **Second one** (90) ← CHOSEN\n3. Third", "Second one")]

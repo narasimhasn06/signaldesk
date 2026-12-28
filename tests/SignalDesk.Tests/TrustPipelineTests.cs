@@ -181,6 +181,26 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_draft_the_fact_check_skips_is_asked_about_again_and_is_not_ready()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        var owner = await OwnerAsync(app);
+        var pack = await PackAsync(app, owner);
+        Assert.True(pack.Signal.Ready, string.Join(" ", pack.Signal.Reasons));
+
+        gemini.SkipsClaimsOf = "linkedin";
+        int Checks() { lock (gemini.Prompts) return gemini.Prompts.Count(p => p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal)); }
+        var before = Checks();
+        var res = await owner.PutAsJsonAsync($"/api/workspaces/{Ws}/packs/{pack.Id}/drafts/linkedin", new { body = "Nova is out and it writes poems.\n\nWill you try it?" });
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        var saved = (await res.Content.ReadFromJsonAsync<PackActionLite>())!.Pack;
+        Assert.Equal(before + 2, Checks());
+        Assert.False(saved.Signal.Ready);
+        Assert.Contains(saved.Signal.Reasons, r => r.Contains("no claims for the LinkedIn post", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_higher_limit_leaves_the_day_without_cards_and_keeps_what_came_close()
     {
         var (app, _, _) = WithGemini();

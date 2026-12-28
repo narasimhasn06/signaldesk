@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace SignalDesk.Core.Content;
 
 /// <summary>What a project's text file (upload_pack.md) says. Null = not found there.</summary>
-public sealed record UploadTexts(string? Title, string? Description, List<string>? Tags, string? PinnedComment, string? Caption);
+public sealed record UploadTexts(string? Title, string? Description, List<string>? Tags, string? PinnedComment, string? Caption, string? Playlist = null);
 
 /// <summary>
 /// Day 13: reads the text file next to a finished video. The files are written by people and by several video skills, so this looks for the
@@ -12,7 +12,7 @@ public sealed record UploadTexts(string? Title, string? Description, List<string
 /// </summary>
 public static partial class UploadText
 {
-    private enum Field { None, Title, Titles, Description, Tags, Comment, Caption }
+    private enum Field { None, Title, Titles, Description, Tags, Comment, Caption, Playlist }
 
     public static UploadTexts Read(string? text)
     {
@@ -40,7 +40,8 @@ public static partial class UploadText
         string? Text(Field f) => found.TryGetValue(f, out var l) && string.Join('\n', l).Trim() is { Length: > 0 } t ? t : null;
         var title = Text(Field.Title) ?? Text(Field.Titles);
         return new UploadTexts(title is null ? null : FirstTitle(title), Text(Field.Description),
-            Text(Field.Tags) is { } tags ? Tags(tags) : null, Text(Field.Comment), Text(Field.Caption));
+            Text(Field.Tags) is { } tags ? Tags(tags) : null, Text(Field.Comment), Text(Field.Caption),
+            Text(Field.Playlist)?.Split('\n')[0].Trim().Trim('*', '`').Trim());
     }
 
     private static (string Name, string After, bool Heading)? Label(string line)
@@ -63,6 +64,7 @@ public static partial class UploadText
         var n = Number().Replace(name, "").Trim();
         if (n.Contains("comment")) return Field.Comment;
         if (n.Contains("caption")) return n.Contains("youtube") || n.Contains("subtitle") || n.Contains("closed") ? Field.None : Field.Caption;
+        if (n is "playlist" or "youtube playlist") return Field.Playlist;
         if (instagram) return n.StartsWith("description", StringComparison.Ordinal) ? Field.Caption : Field.None;
         if (n.Contains("thumbnail") || n.Contains("cover") || n.Contains("file")) return Field.None;
         if (n.Contains("description")) return Field.Description;

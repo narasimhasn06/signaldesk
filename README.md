@@ -57,14 +57,14 @@ flowchart LR
 - Channel tokens are encrypted in the database. Roles: Owner, Editor, Viewer.
 - Every action and every outside call is on the Activity page.
 - A backup script saves the database, then restores the copy to prove it works.
-- CI runs the build, 374 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
+- CI runs the build, 376 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
 
 ![Metrics page with views per channel, AI cost and stories](docs/images/metrics.png)
 
 ## Known limits
 
 - LinkedIn does not give small apps the numbers of personal posts, so the owner pastes them in.
-- YouTube uploads start as private until Google has audited the app.
+- While the Google app is in testing mode, each YouTube channel has to be reconnected once a week.
 - Dhruvika AI Advisory and Kodu Labs are fictional demo workspaces. The Narasimha SN workspace, shown above, is real.
 
 ## Run it locally

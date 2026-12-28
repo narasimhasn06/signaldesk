@@ -1,4 +1,4 @@
-import type { Upload, UploadFields, UploadTexts } from './types'
+import type { Upload, UploadFields, UploadTexts, YouTubePlaylists } from './types'
 
 export type Picked = { videos: File[]; image: File | null; text: File | null }
 
@@ -93,7 +93,15 @@ export const fieldsOf = (u: Upload): UploadFields => ({
 })
 
 /** Puts what the text file says into the card's fields. Text over a channel's limit is shortened, and the notes say so. */
-export function withTexts(f: UploadFields, t: UploadTexts): { fields: UploadFields; notes: string[] } {
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** The channel's playlist that a text file names: "🐀 Plans That Backfired (why it fits)" is the playlist "🐀 Plans That Backfired". */
+export function playlistNamed<T extends { title: string }>(name: string, lists: T[]): T | undefined {
+  const n = `${plain(name)} `
+  return lists.filter(p => plain(p.title) && n.startsWith(`${plain(p.title)} `)).sort((a, b) => b.title.length - a.title.length)[0]
+}
+
+export function withTexts(f: UploadFields, t: UploadTexts, playlists: YouTubePlaylists['playlists'] | null): { fields: UploadFields; notes: string[] } {
   const notes: string[] = []
   const fit = (value: string | null, now: string, max: number, name: string) => {
     if (!value) return now
@@ -108,6 +116,13 @@ export function withTexts(f: UploadFields, t: UploadTexts): { fields: UploadFiel
     tags: t.tags ?? f.tags,
     caption: fit(t.caption, f.caption, LIMITS.caption, 'caption'),
     pinnedComment: fit(t.pinnedComment, f.pinnedComment, LIMITS.pinnedComment, 'pinned comment'),
+  }
+  if (t.playlist && playlists) {
+    // A new card starts with the last video's playlist; the text file knows better.
+    const list = playlistNamed(t.playlist, playlists)
+    fields.playlistId = list?.id ?? null
+    fields.playlistTitle = list?.title ?? null
+    if (!list) notes.push(`Your channel has no playlist called “${t.playlist}”: choose one on the card.`)
   }
   const missing = [!t.title && 'title', !t.description && 'description', !t.caption && 'Instagram caption'].filter(Boolean)
   if (missing.length > 0) notes.push(`Not found in the text file: ${missing.join(', ')}.`)
