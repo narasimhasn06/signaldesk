@@ -121,23 +121,22 @@ public static class ContentEndpoints
         });
 
         ws.MapPut("/packs/{id:guid}/drafts/{channel}", async (string slug, Guid id, string channel, DraftInput input, ClaimsPrincipal principal,
-            SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube, HttpContext http, CancellationToken ct) =>
+            SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube, IServiceScopeFactory scopes, HttpContext http, CancellationToken ct) =>
         {
-            var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
-            if (access is null) return WorkspaceAccess.NotFound();
-            if (!RoleRules.CanEditDrafts(access.Role)) return WorkspaceAccess.Forbidden("Your role cannot edit drafts.");
             var ch = FactChecker.Channel(channel);
             if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
-            var pack = await packs.FindAsync(id, ct);
-            if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
-            var result = await packs.EditAsync(pack, ch.Value, input, principal.UserId().ToString(), http.TraceIdentifier, Finish);
-            return await ActionResult(result, access, db, packs, youTube, ct);
+            var trace = http.TraceIdentifier;
+            return await LongAction(slug, id, principal, db, packs, youTube, scopes, ct, RoleRules.CanEditDrafts, "Your role cannot edit drafts.",
+                (service, p) => service.EditAsync(p, ch.Value, input, principal.UserId().ToString(), trace, Finish));
         });
 
         ws.MapPost("/packs/{id:guid}/regenerate", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube,
-            HttpContext http, CancellationToken ct) =>
-            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
-                p => packs.RegenerateAsync(p, principal.UserId().ToString(), http.TraceIdentifier, Finish)));
+            IServiceScopeFactory scopes, HttpContext http, CancellationToken ct) =>
+        {
+            var trace = http.TraceIdentifier;
+            return LongAction(slug, id, principal, db, packs, youTube, scopes, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
+                (service, p) => service.RegenerateAsync(p, principal.UserId().ToString(), trace, Finish));
+        });
 
         // Day 8: ?channel=linkedin (the default) approves the post; ?channel=video approves the finished Short.
         ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, string? channel, ClaimsPrincipal principal, SignalDeskDbContext db,
@@ -152,12 +151,13 @@ public static class ContentEndpoints
 
         // Day 8: one draft rewritten with an instruction ("shorter hook"); the claims of that draft are checked again.
         ws.MapPost("/packs/{id:guid}/drafts/{channel}/rewrite", async (string slug, Guid id, string channel, RewriteInput input,
-            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube, HttpContext http, CancellationToken ct) =>
+            ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube, IServiceScopeFactory scopes, HttpContext http, CancellationToken ct) =>
         {
             var ch = FactChecker.Channel(channel);
             if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
-            return await PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
-                p => packs.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), http.TraceIdentifier, Finish));
+            var trace = http.TraceIdentifier;
+            return await LongAction(slug, id, principal, db, packs, youTube, scopes, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
+                (service, p) => service.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), trace, Finish));
         });
 
         // Day 8: every version of one draft, newest first, for the history drawer.
@@ -491,6 +491,34 @@ public static class ContentEndpoints
 
     /// <summary>Writing and checking take a minute or more: they go on when the browser's connection drops, so a pack never stays half-written.</summary>
     private static readonly CancellationToken Finish = CancellationToken.None;
+    /// <summary>The hosting cuts a request off after about 100 seconds (seen as "502" on 28 Dec 2026); the answer comes before that.</summary>
+    private static readonly TimeSpan AnswerWithin = TimeSpan.FromSeconds(60);
+    public const string StillWorking = "Echo is still working on this. The page updates by itself in a few minutes.";
+
+    /// <summary>
+    /// An action in which Echo writes or checks. It runs in a scope of its own: a quick one is answered as usual, a slow one goes on after
+    /// the answer "still working", and the page picks up the result.
+    /// </summary>
+    private static async Task<IResult> LongAction(string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube,
+        IServiceScopeFactory scopes, CancellationToken ct, Func<Role, bool> allowed, string forbidden, Func<ContentPackService, ContentPack, Task<PackResult>> act)
+    {
+        var job = Task.Run(async () =>
+        {
+            using var scope = scopes.CreateScope();
+            var s = scope.ServiceProvider;
+            var own = s.GetRequiredService<ContentPackService>();
+            try { return await PackAction(slug, id, principal, s.GetRequiredService<SignalDeskDbContext>(), own, s.GetRequiredService<ChannelPublishers>(), Finish, allowed, forbidden, p => act(own, p)); }
+            catch (Exception ex)
+            {
+                s.GetRequiredService<ILoggerFactory>().CreateLogger("SignalDesk.Studio").LogError(ex, "Studio action on pack {PackId} failed", id);
+                return Results.Problem("That didn't work. Try again in a minute.", statusCode: StatusCodes.Status500InternalServerError);
+            }
+        }, CancellationToken.None);
+        if (await Task.WhenAny(job, Task.Delay(AnswerWithin, ct)) == job || ct.IsCancellationRequested) return await job;
+        var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
+        var pack = access is null ? null : await packs.FindAsync(id, ct);
+        return pack is null ? PackNotFound() : Results.Json(new PackActionDto(StillWorking, await ToDtoAsync(pack, access!, db, packs, youTube, ct)), statusCode: StatusCodes.Status202Accepted);
+    }
 
     private static async Task<IResult> PackAction(string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
         ChannelPublishers youTube,

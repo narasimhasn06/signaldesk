@@ -18,7 +18,7 @@ public sealed record EditorResult(bool Ran, List<ContentClaim> Problems, int? Wo
 /// whole against the full source pages: is the main point right, is a plan told as done, would a reader be misled, is it of any use?
 /// Every problem names the exact words of the draft; code checks that they are there. If the editor can't run, the pack is not "Ready".
 /// </summary>
-public sealed class FinalEditor(GeminiClient gemini, ILogger<FinalEditor> log)
+public sealed partial class FinalEditor(GeminiClient gemini, ILogger<FinalEditor> log)
 {
     public const string CheckedBy = "editor";
     /// <summary>Every note of the editor starts with this, so a new review replaces the old notes.</summary>
@@ -72,7 +72,7 @@ public sealed class FinalEditor(GeminiClient gemini, ILogger<FinalEditor> log)
         foreach (var d in drafts)
         {
             sb.AppendLine($"--- {FactChecker.Name(d.Channel)} ---");
-            sb.AppendLine(FactChecker.TextOf(d));
+            sb.AppendLine(TextOf(d));
         }
         sb.AppendLine();
         sb.AppendLine("""
@@ -103,13 +103,25 @@ public sealed class FinalEditor(GeminiClient gemini, ILogger<FinalEditor> log)
         return sb.ToString();
     }
 
+    /// <summary>
+    /// The draft without its list of sources: code adds that list and checks every link in it. Left in with the links taken out it read
+    /// "Sources: - GitHub:", and the editor rightly called that incomplete (28 Dec 2026).
+    /// </summary>
+    public static string TextOf(Draft d) => FactChecker.TextOf(new Draft
+    {
+        Channel = d.Channel, Title = d.Title, Comment = d.Comment, Lines = d.Lines, Tags = d.Tags, CreatedBy = d.CreatedBy, Body = SourceList().Replace(d.Body.Replace("\r\n", "\n", StringComparison.Ordinal), "").Trim(),
+    });
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:^|\n)Sources?:[^\n]*(?:\n(?!\s*\n)[^\n]+)*")]
+    private static partial System.Text.RegularExpressions.Regex SourceList();
+
     /// <summary>Null when the answer isn't a review. A problem whose words don't stand in that draft is dropped: the editor must be exact too.</summary>
     public static EditorResult? Read(JsonElement root, Guid packId, IReadOnlyList<Draft> drafts, DateTime now)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("problems", out var items) || items.ValueKind != JsonValueKind.Array) return null;
         static string S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
         static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
-        var texts = drafts.ToDictionary(d => d.Channel, d => $" {Quotes.Normalize(FactChecker.TextOf(d))} ");
+        var texts = drafts.ToDictionary(d => d.Channel, d => $" {Quotes.Normalize(TextOf(d))} ");
         var problems = new List<ContentClaim>();
         foreach (var e in items.EnumerateArray().Take(12))
         {

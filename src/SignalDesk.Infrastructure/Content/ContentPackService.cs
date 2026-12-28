@@ -146,7 +146,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     public async Task<PackResult> EditAsync(ContentPack pack, ContentChannel channel, DraftInput input, string actor, string? requestId, CancellationToken ct)
     {
         if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
-        return await SaveVersionAsync(pack, channel, input, actor, "edit", ActivityActions.PackEdited, null, requestId, ct);
+        return await WhileWritingAsync(pack, channel, () => SaveVersionAsync(pack, channel, input, actor, "edit", ActivityActions.PackEdited, null, requestId, ct));
     }
 
     /// <summary>Day 8: one draft rewritten with an instruction (or written again from scratch when it is empty).</summary>
@@ -163,15 +163,46 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var workspace = await db.Workspaces.Include(w => w.BrandProfile).SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var settings = await SettingsFor(workspace.Id, ct);
         var sources = await SourcesAsync(topic, ct);
-        var result = await work.RunAsync(pack.WorkspaceId, WorkTasks.Rewrite, topic.Title, pack.Id,
-            () => writer.RewriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), channel, current, instruction, ct));
-        if (result.Draft is null) return new(false, string.Join(" ", result.Notes), pack);
-        var d = result.Draft;
-        var saved = await SaveVersionAsync(pack, channel, new DraftInput(d.Title, d.Body, d.Comment, d.Tags, d.Lines), actor, "rewrite",
-            ActivityActions.PackRewritten, new { instruction, writtenBy = result.WrittenBy }, requestId, ct);
-        if (!saved.Ok) return saved;
-        var note = result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : "";
-        return saved with { Message = $"Rewritten{(instruction.Length <= 80 ? $" ({instruction.TrimEnd('.')})" : " with your instruction")}. " + saved.Message + note };
+        return await WhileWritingAsync(pack, channel, async () =>
+        {
+            var result = await work.RunAsync(pack.WorkspaceId, WorkTasks.Rewrite, topic.Title, pack.Id,
+                () => writer.RewriteAsync(new WriterInput(workspace, workspace.BrandProfile, settings, topic, sources), channel, current, instruction, ct));
+            if (result.Draft is null) return new(false, string.Join(" ", result.Notes), pack);
+            var d = result.Draft;
+            var saved = await SaveVersionAsync(pack, channel, new DraftInput(d.Title, d.Body, d.Comment, d.Tags, d.Lines), actor, "rewrite",
+                ActivityActions.PackRewritten, new { instruction, writtenBy = result.WrittenBy }, requestId, ct);
+            if (!saved.Ok) return saved;
+            var note = result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : "";
+            return saved with { Message = $"Rewritten{(instruction.Length <= 80 ? $" ({instruction.TrimEnd('.')})" : " with your instruction")}. " + saved.Message + note };
+        });
+    }
+
+    /// <summary>
+    /// Writing and checking take a minute or two. Meanwhile nobody can approve the LinkedIn text that is about to be replaced; when it
+    /// doesn't work out, the pack is as it was.
+    /// </summary>
+    private async Task<PackResult> WhileWritingAsync(ContentPack pack, ContentChannel channel, Func<Task<PackResult>> change)
+    {
+        if (channel != ContentChannel.LinkedIn) return await change();
+        var before = pack.Status;
+        pack.Status = PackStatus.Writing;
+        pack.UpdatedAt = Now;
+        await db.SaveChangesAsync(CancellationToken.None);
+        var ok = false;
+        try
+        {
+            var result = await change();
+            ok = result.Ok;
+            return result;
+        }
+        finally
+        {
+            if (!ok)
+            {
+                pack.Status = before;
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+        }
     }
 
     /// <summary>Day 8: makes an earlier version the current one again (as a new version, so nothing is lost).</summary>
@@ -181,8 +212,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var old = pack.Drafts.FirstOrDefault(d => d.Channel == channel && d.Version == version);
         if (old is null) return new(false, $"There is no version {version}.", pack);
         if (old.IsCurrent) return new(false, $"Version {version} is already the current one.", pack);
-        var saved = await SaveVersionAsync(pack, channel, new DraftInput(old.Title, old.Body, old.Comment, old.Tags, old.Lines), actor, "restore",
-            ActivityActions.PackRestored, new { restoredVersion = version }, requestId, ct);
+        var saved = await WhileWritingAsync(pack, channel, () => SaveVersionAsync(pack, channel, new DraftInput(old.Title, old.Body, old.Comment, old.Tags, old.Lines), actor, "restore",
+            ActivityActions.PackRestored, new { restoredVersion = version }, requestId, ct));
         return saved.Ok ? saved with { Message = $"Version {version} restored. " + saved.Message } : saved;
     }
 
@@ -239,6 +270,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var workspace = await db.Workspaces.SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var check = await CheckAsync(pack, workspace, ct);
         if (check.Decision == PublishDecision.Blocked) return new(false, check.Reason, pack);
+        // One tap on a phone must not publish what Echo itself advises against: that takes a look at the reasons in the Studio.
+        if (via == "telegram" && await HoldReasonAsync(pack, ct) is { } hold) return new(false, hold, pack);
 
         pack.ApprovedAt = Now;
         pack.ApprovedBy = actor;
@@ -745,6 +778,14 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).OrderBy(c => c.Channel))
             reasons.Add($"{ChannelName(c.Channel)}: \"{(c.Text.Length > 110 ? c.Text[..109] + "…" : c.Text)}\" — {c.Reason}");
         return new PackSignal(reasons.Count == 0, topic.Trust, reasons);
+    }
+
+    private async Task<string?> HoldReasonAsync(ContentPack pack, CancellationToken ct)
+    {
+        var advised = pack.Notes.Any(n => n == FinalEditor.NotRun || n.StartsWith(FinalEditor.NotWorth, StringComparison.Ordinal));
+        var trust = await db.Topics.AsNoTracking().Where(t => t.Id == pack.TopicId).Select(t => t.Trust).SingleAsync(ct);
+        var min = await db.TopicSettings.AsNoTracking().Where(s => s.WorkspaceId == pack.WorkspaceId).Select(s => (int?)s.MinTrust).SingleOrDefaultAsync(ct) ?? TrustScoring.DefaultMinTrust;
+        return advised || trust < min ? "Not published: Echo advises against this one. Read why in the Studio; you can still approve it there." : null;
     }
 
     private static string WeakestPart(Topic topic)

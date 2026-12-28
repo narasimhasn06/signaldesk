@@ -188,6 +188,10 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         var owner = await OwnerAsync(app);
         var pack = await PackAsync(app, owner);
         Assert.True(pack.Signal.Ready, string.Join(" ", pack.Signal.Reasons));
+        // The editor doesn't see the list of sources that code adds: without its links it looked unfinished.
+        string seen;
+        lock (gemini.Prompts) seen = gemini.Prompts.Last(p => p.StartsWith("You are the final editor", StringComparison.Ordinal) && p.Contains("--- youtube ---", StringComparison.Ordinal));
+        Assert.DoesNotContain("Sources:", seen[seen.IndexOf("DRAFTS:", StringComparison.Ordinal)..], StringComparison.Ordinal);
 
         gemini.SkipsClaimsOf = "linkedin";
         int Checks() { lock (gemini.Prompts) return gemini.Prompts.Count(p => p.StartsWith("You are a strict fact-checker", StringComparison.Ordinal)); }
@@ -232,6 +236,13 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         var pack = await PackAsync(app, await OwnerAsync(app));
         Assert.False(pack.Signal.Ready);
         Assert.Contains(pack.Signal.Reasons, r => r.Contains(reason, StringComparison.Ordinal));
+
+        // One tap on the phone doesn't publish it either.
+        using var scope = app.Services.CreateScope();
+        var packs = scope.ServiceProvider.GetRequiredService<ContentPackService>();
+        var tap = await packs.ApproveAsync((await packs.FindAsync(pack.Id, CancellationToken.None))!, "telegram:1", "telegram", null, CancellationToken.None);
+        Assert.False(tap.Ok);
+        Assert.Contains("advises against", tap.Message, StringComparison.Ordinal);
     }
 
     [Fact]

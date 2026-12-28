@@ -419,4 +419,12 @@ public class TrustRulesTests
         Assert.Null(invented.MainPoint);
         Assert.Single(invented.Facts);
     }
+
+    [Theory]
+    [InlineData("Hook\n\n- One\n\nQuestion?\n\nSources:\nhttps://a.com/x\nhttps://b.com/y\n\n#AI #Dev", "Hook\n\n- One\n\nQuestion?\n\n\n#AI #Dev")]
+    [InlineData("What it does.\n\nSources:\n- GitHub: https://github.com/a/b", "What it does.")]
+    [InlineData("Caption.\n\nSources: Google DeepMind, TechCrunch\n\n#AI", "Caption.\n\n\n#AI")]
+    [InlineData("Sources close to the maker say more is coming.", "Sources close to the maker say more is coming.")]
+    public void The_editor_reads_a_draft_without_its_list_of_sources(string body, string expected) =>
+        Assert.Equal(expected, SignalDesk.Infrastructure.Content.FinalEditor.TextOf(new SignalDesk.Core.Domain.Draft { Body = body, CreatedBy = "echo" }));
 }

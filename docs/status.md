@@ -45,6 +45,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - `scripts\upload.ps1 <folder>` sends finished projects from the PC to Uploads. The card now takes its playlist from the text file.
 - Better drafts: `gemini-4-hydrogen` writes the drafts and topic cards, `gemini-4-neon` is the final editor for every pack (the everyday model still reads and sorts the news). Its objections block approval like unsupported claims, Echo corrects them up to twice, and without the editor's yes a pack is not "Ready". It also says whether a topic is worth posting and suits a Short. Live test on real mistakes: `scripts\quality-check.ps1`. First live run, 28 Dec: 12 of 12 test drafts judged right, 2 of 3 drafts written from scratch ready, the third stopped for one line in its Short script.
 - Writing, rewriting and rebuilding topics go on when the browser's connection drops; a pack left half-written by a restart is written again after 20 minutes.
+- Studio answers within a minute ("Echo is still working on this") and picks up the result, because the hosting cuts longer requests off. The editor no longer sees the list of sources without its links. Approve on Telegram refuses a pack that Echo advises against; the Studio asks again and names the reasons.
 
 ### 27 Dec 2026 — Day 13 Part B live
 

@@ -95,20 +95,20 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
       return busy ? 4_000 : 20_000
     },
   })
-  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
+  const [message, setMessage] = useState<{ text: string; ok: boolean; at: number } | null>(null)
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['pack', workspace.slug, packId] })
     queryClient.invalidateQueries({ queryKey: ['packs', workspace.slug] })
   }
   const action = useMutation({
     mutationFn: (a: 'approve' | 'approve?channel=video' | 'publish' | 'regenerate' | 'send' | 'request-approval') => apiPost<PackAction>(`${url}/${a}`),
-    onSuccess: r => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() },
-    onError: e => { setMessage({ text: (e as Error).message, ok: false }); refresh() },
+    onSuccess: r => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true, at: Date.now() }); refresh() },
+    onError: e => { setMessage({ text: (e as Error).message, ok: false, at: Date.now() }); refresh() },
   })
 
   const done = (r: PackAction | null, ok: boolean, text?: string) => {
     if (r) queryClient.setQueryData(['pack', workspace.slug, packId], r.pack)
-    setMessage({ text: text ?? r?.message ?? (ok ? '' : 'Failed'), ok })
+    setMessage({ text: text ?? r?.message ?? (ok ? '' : 'Failed'), ok, at: Date.now() })
     refresh()
   }
 
@@ -119,6 +119,8 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
   const unsupported = p.claims.filter(c => c.verdict === 'Unsupported')
   const published = p.publications.find(x => x.succeeded && x.channel === 'linkedin')
   const canApproveNow = p.canApprove && (p.status === 'AwaitingApproval' || p.status === 'PublishFailed') && p.approval.decision !== 'Blocked'
+  // Echo's own objections go into the question before anything is published.
+  const warning = p.signal.ready ? '' : `\n\nEcho advises against it:\n${p.signal.reasons.slice(0, 4).map(r => `• ${r}`).join('\n')}`
   const canPublishNow = p.canApprove && p.status === 'ReadyToPublish' && p.approvedAt !== null && p.approval.decision === 'Publish'
 
   return (
@@ -144,7 +146,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         {p.statusReason && p.status !== 'Published' && <p className="mt-2 text-sm text-muted">{p.statusReason}</p>}
         {p.approvedAt && <p className="mt-1 text-label text-muted">Approved {when(p.approvedAt, workspace.timezone)} by {p.approvedByName} via {p.approvedVia}</p>}
 
-        {p.status !== 'Published' && p.status !== 'Writing' && p.status !== 'ReadyToPublish' && (
+        {p.status !== 'Published' && p.status !== 'Writing' && p.status !== 'ReadyToPublish' && (p.signal.ready || p.approval.decision !== 'Publish') && (
           <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${p.approval.decision === 'Blocked' ? 'bg-bad-soft text-bad' : p.approval.decision === 'Publish' ? 'bg-ok-soft text-ok' : 'bg-sunken text-muted'}`}>
             <span className="font-medium">{p.approval.decision === 'Blocked' ? 'Approval blocked: ' : 'Approve: '}</span>{p.approval.reason}
           </div>
@@ -154,14 +156,14 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {canApproveNow && (
             <Button onClick={() => {
               const publishes = p.approval.decision === 'Publish'
-              if (!publishes || window.confirm('Approve and publish this post on LinkedIn now? It goes out publicly under your name.')) action.mutate('approve')
+              if (!publishes || window.confirm(`Approve and publish this post on LinkedIn now? It goes out publicly under your name.${warning}`)) action.mutate('approve')
             }} disabled={action.isPending}>
-              {p.approval.decision === 'Publish' ? 'Approve and publish' : 'Approve'}
+              {p.approval.decision !== 'Publish' ? 'Approve' : p.signal.ready ? 'Approve and publish' : 'Approve anyway and publish'}
             </Button>
           )}
           {canApproveNow && p.approval.decision === 'Publish' && (
             <ScheduleControl url={url} channel="linkedin" label="Approve and schedule…" onDone={done}
-              confirmText={at => `Approve this post and publish it on LinkedIn at ${at.toLocaleString()}? It goes out publicly under your name then, unless you edit it or cancel the schedule first.`} />
+              confirmText={at => `Approve this post and publish it on LinkedIn at ${at.toLocaleString()}? It goes out publicly under your name then, unless you edit it or cancel the schedule first.${warning}`} />
           )}
           {canPublishNow && (
             <Button onClick={() => { if (window.confirm('Publish the approved post on LinkedIn now?')) action.mutate('publish') }} disabled={action.isPending}>Publish now</Button>
@@ -173,7 +175,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {!p.canApprove && p.canRequestApproval && (
             <Button variant="quiet" onClick={() => action.mutate('request-approval')} disabled={action.isPending}>Ask the owner to approve</Button>
           )}
-          {message && <span role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-ok' : 'text-bad'}`}>{message.text}</span>}
+          {message && !(message.text.startsWith('Echo is still working') && new Date(p.updatedAt).getTime() > message.at) && <span role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-ok' : 'text-bad'}`}>{message.text}</span>}
         </div>
         <ScheduledLines pack={p} channel="linkedin" url={url} timezone={workspace.timezone} onDone={done} />
         <VideoApprovalRow video={p.video} canApprove={p.canApprove} pending={action.isPending && action.variables === 'approve?channel=video'}
@@ -192,7 +194,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
       {p.status === 'Writing' && <Card><p className="text-sm text-muted">Echo is writing and checking the drafts. This page updates by itself.</p></Card>}
 
       <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <Drafts workspace={workspace} pack={p} onSaved={(r) => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true }); refresh() }} />
+        <Drafts workspace={workspace} pack={p} onSaved={(r) => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true, at: Date.now() }); refresh() }} />
         <div className="space-y-4">
       {p.status !== 'Writing' && p.status !== 'Failed' && <VideoCard workspace={workspace} pack={p} />}
 

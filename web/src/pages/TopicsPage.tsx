@@ -63,7 +63,7 @@ function Topics({ workspace }: { workspace: Workspace }) {
           </select>
         </label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Show all candidates</label>
-        {build.data && <span role="status" className="text-muted">Rebuilt: {build.data.topics} topics, {build.data.cards} card{build.data.cards === 1 ? '' : 's'}{build.data.notes.length ? ` · ${build.data.notes.join(' · ')}` : ''}</span>}
+        {build.data && <span role="status" className="text-muted">{[...(build.data.topics > 0 ? [`Rebuilt: ${build.data.topics} topics, ${build.data.cards} card${build.data.cards === 1 ? '' : 's'}`] : []), ...build.data.notes].join(' · ')}</span>}
         {send.data && <span role="status" className="text-ok">{send.data.sent} card{send.data.sent === 1 ? '' : 's'} sent to Telegram</span>}
         {(build.error || send.error) && <span role="alert" className="text-bad">{((build.error ?? send.error) as Error).message}</span>}
       </div>

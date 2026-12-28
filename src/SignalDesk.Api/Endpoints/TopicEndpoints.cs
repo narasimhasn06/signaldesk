@@ -82,8 +82,7 @@ public static class TopicEndpoints
         });
 
         // Rebuild topics from the latest shift (e.g. after changing weights). Undecided topics of that shift are replaced.
-        ws.MapPost("/topics/build", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, TopicBuilder builder,
-            IActivityLogger activity, HttpContext http, CancellationToken ct) =>
+        ws.MapPost("/topics/build", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, IServiceScopeFactory scopes, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
@@ -94,10 +93,18 @@ public static class TopicEndpoints
             if (shift is null) return Results.Problem("Run a shift first: there is no news to build topics from.", statusCode: StatusCodes.Status409Conflict);
 
             // Reading and writing go on when the browser's connection drops: half a rebuild would leave the day without cards.
-            var result = await builder.BuildAsync(access.Workspace, shift.Id, CancellationToken.None);
-            await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.TopicsBuilt,
-                new { shiftId = shift.Id, result.NewsItems, result.Topics, cards = result.Cards.Count }, http.TraceIdentifier, ct);
-            return Results.Ok(new PipelineTopics(result.Topics, result.Cards.Count, 0, result.Notes));
+            var (workspace, by, trace) = (access.Workspace, principal.UserId().ToString(), http.TraceIdentifier);
+            var job = Task.Run(async () =>
+            {
+                using var scope = scopes.CreateScope();
+                var result = await scope.ServiceProvider.GetRequiredService<TopicBuilder>().BuildAsync(workspace, shift.Id, CancellationToken.None);
+                await scope.ServiceProvider.GetRequiredService<IActivityLogger>().LogAsync(workspace.Id, by, ActivityActions.TopicsBuilt,
+                    new { shiftId = shift.Id, result.NewsItems, result.Topics, cards = result.Cards.Count }, trace, CancellationToken.None);
+                return new PipelineTopics(result.Topics, result.Cards.Count, 0, result.Notes);
+            }, CancellationToken.None);
+            // The hosting cuts a request off after about 100 seconds: a slow rebuild is answered before that and goes on.
+            return await Task.WhenAny(job, Task.Delay(TimeSpan.FromSeconds(60), CancellationToken.None)) == job ? Results.Ok(await job)
+                : Results.Json(new PipelineTopics(0, 0, 0, ["Echo is still reading and writing. Reload this page in a minute or two."]), statusCode: StatusCodes.Status202Accepted);
         });
 
         // Send the latest build's cards that are not on Telegram yet.
