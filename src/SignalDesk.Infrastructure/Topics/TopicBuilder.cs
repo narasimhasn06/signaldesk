@@ -405,7 +405,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             var missing = Enumerable.Range(0, cards.Count).Where(i => written[i] is null).ToList();
             try
             {
-                using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(CardPrompt(cards, missing, profile), ct));
+                using var doc = GeminiClient.ParseJson((await gemini.AskAsync(CardPrompt(cards, missing, profile), GeminiRole.Writer, ct)).Text);
                 if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) continue;
                 foreach (var e in doc.RootElement.EnumerateArray())
                 {
@@ -448,7 +448,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             }));
         try
         {
-            using var doc = GeminiClient.ParseJson(await gemini.GenerateJsonAsync(prompt, ct));
+            using var doc = GeminiClient.ParseJson((await gemini.AskAsync(prompt, GeminiRole.Writer, ct)).Text);
             if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) return;
             foreach (var e in doc.RootElement.EnumerateArray())
                 if (e.ValueKind == JsonValueKind.Object && StoryOf(e, cards, which) is { } i && Read(e) is { } text) written[i] = text;

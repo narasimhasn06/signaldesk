@@ -30,6 +30,8 @@ builder.Services.AddSignalDeskErrors();
 builder.Services.AddHostedService<TelegramPollingService>();
 // Day 5: the writer runs in the background after a Pick.
 builder.Services.AddHostedService<ContentWorker>();
+builder.Services.AddSingleton<StuckPacks>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StuckPacks>());
 // Day 6: avatar renders (voice, lip sync, R2) run in the background too.
 builder.Services.AddHostedService<MediaWorker>();
 // Day 10: scheduled posts (LinkedIn, YouTube, Instagram) and Instagram's Publish now.

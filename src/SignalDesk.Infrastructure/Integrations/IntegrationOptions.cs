@@ -28,6 +28,23 @@ public sealed class GeminiOptions
     public int FreeSearchesPerMonth { get; set; } = 5000;
     public decimal UsdPerThousandSearches { get; set; } = 14m;
 
+    /// <summary>
+    /// Writes the drafts and the topic cards. The small model above reads and sorts hundreds of stories a day; it was too weak to write
+    /// (28 Dec 2026). Empty = use Model.
+    /// </summary>
+    public string WriterModel { get; set; } = "gemini-4-hydrogen";
+    /// <summary>The final editor: one careful look at every pack. Empty = use WriterModel.</summary>
+    public string EditorModel { get; set; } = "gemini-4-neon";
+    /// <summary>USD per million tokens (input, output) of the models above, paid tier, December 2026.</summary>
+    public Dictionary<string, decimal[]> Prices { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["gemini-4-hydrogen"] = [1.50m, 7.50m], ["gemini-4-neon"] = [3m, 15m], ["gemini-4-carbon"] = [4m, 20m], ["gemini-helium"] = [1.50m, 7.50m],
+    };
+
+    /// <summary>What a call on this model costs more than the same tokens on the everyday model.</summary>
+    public decimal ExtraUsd(string model, long tokensIn, long tokensOut) => !Prices.TryGetValue(model, out var p) || p.Length < 2 ? 0
+        : (tokensIn * (p[0] - InputUsdPerMillion) + tokensOut * (p[1] - OutputUsdPerMillion)) / 1_000_000m;
+
     public decimal Usd(long tokensIn, long tokensOut) => Math.Round((tokensIn * InputUsdPerMillion + tokensOut * OutputUsdPerMillion) / 1_000_000m, 4);
 
     /// <summary>Searches beyond the month's free ones are billed.</summary>

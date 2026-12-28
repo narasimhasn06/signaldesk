@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Infrastructure.Echo;
 using SignalDesk.Infrastructure.Integrations;
@@ -7,8 +8,13 @@ using SignalDesk.Infrastructure.Radar;
 
 namespace SignalDesk.Infrastructure.Ai;
 
+/// <summary>Who is asking: the small everyday model reads and sorts, a stronger one writes, the strongest one edits.</summary>
+public enum GeminiRole { Everyday, Writer, Editor }
+
+public sealed record GeminiReply(string Text, string Model);
+
 /// <summary>Plain Gemini calls without search: JSON answers (topic judge, card writer) and text embeddings.</summary>
-public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai)
+public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai, ILogger<GeminiClient> log)
 {
     private const string Base = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -18,19 +24,42 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
     public string EmbeddingModel => ai.Value.Gemini.EmbeddingModel;
 
     /// <summary>Asks for a JSON answer (responseMimeType application/json) and returns its text.</summary>
-    public async Task<string> GenerateJsonAsync(string prompt, CancellationToken ct)
+    public async Task<string> GenerateJsonAsync(string prompt, CancellationToken ct) => (await AskAsync(prompt, GeminiRole.Everyday, ct)).Text;
+
+    /// <summary>
+    /// The same with the model for the job, and which model answered. When a stronger model isn't available (not on this key, retired, too busy)
+    /// the writer falls back to the everyday model; the editor falls back to the writer's model at most, because a weak editor is no editor.
+    /// </summary>
+    public async Task<GeminiReply> AskAsync(string prompt, GeminiRole role, CancellationToken ct)
     {
-        var body = new
+        var g = ai.Value.Gemini;
+        var writer = string.IsNullOrWhiteSpace(g.WriterModel) ? g.Model : g.WriterModel;
+        var editor = string.IsNullOrWhiteSpace(g.EditorModel) ? writer : g.EditorModel;
+        string[] models = role switch { GeminiRole.Editor => [editor, writer], GeminiRole.Writer => [writer, g.Model], _ => [g.Model] };
+        models = [.. models.Distinct(StringComparer.OrdinalIgnoreCase)];
+        for (var i = 0; ; i++)
         {
-            contents = new[] { new { parts = new[] { new { text = prompt } } } },
-            generationConfig = new { responseMimeType = "application/json", temperature = 0.4 },
-        };
-        using var doc = await PostAsync($"{Uri.EscapeDataString(Model)}:generateContent", body, ct);
+            try { return new(await JsonAsync(prompt, models[i], role, ct), models[i]); }
+            catch (HttpRequestException ex) when (i < models.Length - 1 && (int?)ex.StatusCode is 400 or 403 or 404 or 429 or >= 500)
+            {
+                log.LogWarning("{Model} is not available for {Role}, using {Next}: {Message}", models[i], role, models[i + 1], ex.Message);
+            }
+        }
+    }
+
+    private async Task<string> JsonAsync(string prompt, string model, GeminiRole role, CancellationToken ct)
+    {
+        // Gemini 4 thinks before it answers and ignores a temperature; the older small model takes one.
+        object config = model.StartsWith("gemini-4", StringComparison.OrdinalIgnoreCase)
+            ? new { responseMimeType = "application/json", thinkingConfig = new { thinkingLevel = role == GeminiRole.Editor ? "HIGH" : "MEDIUM" } }
+            : new { responseMimeType = "application/json", temperature = 0.4 };
+        var body = new { contents = new[] { new { parts = new[] { new { text = prompt } } } }, generationConfig = config };
+        using var doc = await PostAsync($"{Uri.EscapeDataString(model)}:generateContent", body, ct, (i, o) => ai.Value.Gemini.ExtraUsd(model, i, o));
         var text = new System.Text.StringBuilder();
         if (doc.RootElement.TryGetProperty("candidates", out var c) && c.ValueKind == JsonValueKind.Array && c.GetArrayLength() > 0
             && c[0].TryGetProperty("content", out var content) && content.TryGetProperty("parts", out var parts))
             foreach (var p in parts.EnumerateArray())
-                if (p.TryGetProperty("text", out var t)) text.Append(t.GetString());
+                if (!(p.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True) && p.TryGetProperty("text", out var t)) text.Append(t.GetString());
         return text.ToString();
     }
 
@@ -78,7 +107,7 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
         return result;
     }
 
-    private async Task<JsonDocument> PostAsync(string path, object body, CancellationToken ct)
+    private async Task<JsonDocument> PostAsync(string path, object body, CancellationToken ct, Func<long, long, decimal>? extraUsd = null)
     {
         var key = ai.Value.Gemini.ApiKey;
         if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("GEMINI_API_KEY is not set");
@@ -99,7 +128,7 @@ public sealed class GeminiClient(IHttpClientFactory http, IOptions<AiOptions> ai
             throw new HttpRequestException($"Gemini HTTP {(int)res.StatusCode}: {(message.Length > 200 ? message[..200] : message)}", null, res.StatusCode);
         }
         var doc = JsonDocument.Parse(raw);
-        WorkMeter.Gemini(doc.RootElement, body.GetType().GetProperty("tools") is not null);
+        WorkMeter.Gemini(doc.RootElement, body.GetType().GetProperty("tools") is not null, extraUsd);
         return doc;
     }
 

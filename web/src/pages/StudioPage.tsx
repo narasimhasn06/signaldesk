@@ -166,7 +166,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
           {canPublishNow && (
             <Button onClick={() => { if (window.confirm('Publish the approved post on LinkedIn now?')) action.mutate('publish') }} disabled={action.isPending}>Publish now</Button>
           )}
-          {p.canEdit && <Button variant="quiet" onClick={() => action.mutate('regenerate')} disabled={action.isPending}>{action.isPending && action.variables === 'regenerate' ? 'Rewriting (up to a minute)…' : 'Regenerate'}</Button>}
+          {p.canEdit && <Button variant="quiet" onClick={() => action.mutate('regenerate')} disabled={action.isPending}>{action.isPending && action.variables === 'regenerate' ? 'Rewriting (up to 5 minutes)…' : 'Regenerate'}</Button>}
           {p.canApprove && p.telegramReady && p.status !== 'Published' && p.status !== 'Writing' && (
             <Button variant="quiet" onClick={() => action.mutate('send')} disabled={action.isPending}>{p.sentAt ? 'Send to Telegram again' : 'Send to Telegram'}</Button>
           )}

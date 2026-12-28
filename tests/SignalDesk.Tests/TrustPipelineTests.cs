@@ -201,6 +201,76 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_final_editor_stops_a_draft_that_misleads_and_an_edit_clears_it()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        var owner = await OwnerAsync(app);
+        gemini.EditorFlags = "Will you try it?";
+        var pack = await PackAsync(app, owner);
+        Assert.False(pack.Signal.Ready);
+        Assert.Equal("NeedsFixes", pack.Status);
+        var reason = Assert.Single(pack.Signal.Reasons);   // the invented second line is not in the draft, so it is not shown
+        Assert.Contains("The source says it will happen. Better: say it is planned", reason, StringComparison.Ordinal);
+        Assert.Contains(pack.Notes, n => n.Contains("Short? No, LinkedIn only", StringComparison.Ordinal));
+        Assert.Contains("gemini-4-neon", gemini.Models);
+
+        var res = await owner.PutAsJsonAsync($"/api/workspaces/{Ws}/packs/{pack.Id}/drafts/linkedin", new { body = "Nova is out.\n\nWhat would you test first?" });
+        var saved = (await res.Content.ReadFromJsonAsync<PackActionLite>())!.Pack;
+        Assert.True(saved.Signal.Ready, string.Join(" ", saved.Signal.Reasons));
+        Assert.Contains(saved.Notes, n => n.Contains("Short? No", StringComparison.Ordinal));   // the verdict on the topic stays
+    }
+
+    [Theory]
+    [InlineData(true, 4, "could not run")]
+    [InlineData(false, 1, "would not post this")]
+    public async Task Without_the_editors_yes_a_pack_is_not_ready(bool broken, int worth, string reason)
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        (gemini.EditorBroken, gemini.Worth) = (broken, worth);
+        var pack = await PackAsync(app, await OwnerAsync(app));
+        Assert.False(pack.Signal.Ready);
+        Assert.Contains(pack.Signal.Reasons, r => r.Contains(reason, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_missing_strong_model_falls_back_and_the_pack_says_who_wrote_it()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        gemini.MissingModel = "gemini-4-hydrogen";
+        var pack = await PackAsync(app, await OwnerAsync(app));
+        Assert.True(pack.Signal.Ready, string.Join(" ", pack.Signal.Reasons));
+        Assert.Contains("gemini-3.5-flash-lite", gemini.Models);
+    }
+
+    [Fact]
+    public async Task A_pack_that_a_restart_left_half_written_is_written_again()
+    {
+        var (app, _, _) = WithGemini();
+        using var __ = app;
+        var owner = await OwnerAsync(app);
+        var pack = await PackAsync(app, owner);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+        async Task Leave(int minutes) => await db.ContentPacks.Where(p => p.Id == pack.Id).ExecuteUpdateAsync(x => x
+            .SetProperty(p => p.Status, PackStatus.Writing).SetProperty(p => p.UpdatedAt, DateTime.UtcNow.AddMinutes(-minutes)));
+        var stuck = app.Services.GetRequiredService<SignalDesk.Api.Content.StuckPacks>();
+        await Leave(5);
+        Assert.Equal(0, await stuck.ReviveAsync(CancellationToken.None));   // still at work
+        await Leave(25);
+        Assert.Equal(1, await stuck.ReviveAsync(CancellationToken.None));
+        for (var i = 0; i < 100; i++)
+        {
+            var now = (await owner.GetFromJsonAsync<PackLite>($"/api/workspaces/{Ws}/packs/{pack.Id}"))!;
+            if (now.Status == "AwaitingApproval") return;
+            await Task.Delay(100);
+        }
+        Assert.Fail("The pack was not written again.");
+    }
+
+    [Fact]
     public async Task A_higher_limit_leaves_the_day_without_cards_and_keeps_what_came_close()
     {
         var (app, _, _) = WithGemini();

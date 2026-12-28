@@ -46,8 +46,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         {
             try
             {
-                var answer = await gemini.GenerateJsonAsync(Prompt(input, problems), ct);
-                using var doc = GeminiClient.ParseJson(answer);
+                var answer = await gemini.AskAsync(Prompt(input, problems), GeminiRole.Writer, ct);
+                using var doc = GeminiClient.ParseJson(answer.Text);
                 problems = [];
                 if (doc is null) { problems.Add("the answer had no JSON"); continue; }
                 var pack = ContentRules.Parse(doc.RootElement, problems);
@@ -58,7 +58,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
                     if (words >= ContentRules.ScriptMinWords || attempt == 2)
                     {
                         if (words < ContentRules.ScriptMinWords) notes.Add($"The Short script is {words} words (aim for 120–150); lengthen it before rendering.");
-                        return new(pack, $"gemini:{gemini.Model}", notes);
+                        return new(pack, $"gemini:{answer.Model}", notes);
                     }
                     problems.Add($"the script (hook + beats + cta) is only {words} words; it must total 120-150 words, so make each beat 30-40 words");
                 }
@@ -141,8 +141,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         {
             try
             {
-                var answer = await gemini.GenerateJsonAsync(RewritePrompt(input, channel, current, instruction, problems), ct);
-                using var doc = GeminiClient.ParseJson(answer);
+                var answer = await gemini.AskAsync(RewritePrompt(input, channel, current, instruction, problems), GeminiRole.Writer, ct);
+                using var doc = GeminiClient.ParseJson(answer.Text);
                 problems = [];
                 if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object) { problems.Add("the answer had no JSON object"); continue; }
                 var r = doc.RootElement;
@@ -158,7 +158,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
                     continue;
                 }
                 return new(new ComposedDraft(channel, Str("title", current.Title), body, Str("comment", current.Comment),
-                    List("tags", current.Tags), List("lines", current.Lines)), $"gemini:{gemini.Model}", []);
+                    List("tags", current.Tags), List("lines", current.Lines)), $"gemini:{answer.Model}", []);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
             {
@@ -251,6 +251,10 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
         if (t.WhatHappened.Length > 0) sb.AppendLine($"What happened: {t.WhatHappened}");
         if (t.WhyItMatters.Length > 0) sb.AppendLine($"Why it matters: {t.WhyItMatters}");
         if (t.Angle.Length > 0) sb.AppendLine($"Suggested angle: {t.Angle}");
+        sb.AppendLine("The lines above are notes by an assistant and can be wrong. Where the SOURCES say something else, follow the sources; drop an angle they don't carry.");
+        if (ContentPackService.SheetOf(t)?.MainPoint is { } main) sb.AppendLine($"MAIN POINT, proven in the sources: {main} Every draft must leave the reader with exactly this.");
+        sb.AppendLine("USEFUL RULE: a reader who gives this 30 seconds must learn what really happened, why it concerns them, and one thing to do or watch for that follows");
+        sb.AppendLine("from the facts. If something failed, was stopped or is only planned, that belongs in the first lines.");
         sb.AppendLine();
         sb.AppendLine("SOURCES:");
         foreach (var s in input.Sources)

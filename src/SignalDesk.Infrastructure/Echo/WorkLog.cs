@@ -15,13 +15,18 @@ public sealed class WorkSession
     public Guid Id { get; } = Guid.NewGuid();
     private long _in, _out;
     private int _calls, _searches;
+    private readonly Lock _money = new();
+    private decimal _extra;
+    /// <summary>What stronger models cost on top of the everyday model's price.</summary>
+    public decimal ExtraUsd { get { lock (_money) return _extra; } }
     public long TokensIn => Interlocked.Read(ref _in);
     public long TokensOut => Interlocked.Read(ref _out);
     public int Calls => Volatile.Read(ref _calls);
     public int Searches => Volatile.Read(ref _searches);
 
-    public void Add(long tokensIn, long tokensOut, bool search)
+    public void Add(long tokensIn, long tokensOut, bool search, decimal extraUsd = 0)
     {
+        if (extraUsd != 0) lock (_money) _extra += extraUsd;
         Interlocked.Add(ref _in, tokensIn);
         Interlocked.Add(ref _out, tokensOut);
         Interlocked.Increment(ref _calls);
@@ -35,12 +40,15 @@ public static class WorkMeter
     public static WorkSession? Current { get => Session.Value; internal set => Session.Value = value; }
 
     /// <summary>Reads the token counts Gemini puts in every answer (usageMetadata). Thinking tokens are billed as output.</summary>
-    public static void Gemini(JsonElement answer, bool search = false)
+    public static void Gemini(JsonElement answer, bool search = false, Func<long, long, decimal>? extraUsd = null)
     {
         if (Current is not { } s) return;
         long N(JsonElement u, string k) => u.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
         if (answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("usageMetadata", out var u) && u.ValueKind == JsonValueKind.Object)
-            s.Add(N(u, "promptTokenCount") + N(u, "toolUsePromptTokenCount"), N(u, "candidatesTokenCount") + N(u, "thoughtsTokenCount"), search);
+        {
+            var (i, o) = (N(u, "promptTokenCount") + N(u, "toolUsePromptTokenCount"), N(u, "candidatesTokenCount") + N(u, "thoughtsTokenCount"));
+            s.Add(i, o, search, extraUsd?.Invoke(i, o) ?? 0);
+        }
         else s.Add(0, 0, search);
     }
 }
@@ -90,7 +98,7 @@ public sealed class WorkLog(IServiceScopeFactory scopes, IOptions<AiOptions> ai,
                 db.CostEntries.Add(new CostEntry
                 {
                     WorkspaceId = workspaceId, PackId = packId, WorkEntryId = s.Id, Provider = "gemini", Item = $"{s.Calls} call{(s.Calls == 1 ? "" : "s")}",
-                    Units = s.TokensIn + s.TokensOut, Unit = "tokens", EstimatedUsd = ai.Value.Gemini.Usd(s.TokensIn, s.TokensOut), CreatedAt = now,
+                    Units = s.TokensIn + s.TokensOut, Unit = "tokens", EstimatedUsd = Math.Round(ai.Value.Gemini.Usd(s.TokensIn, s.TokensOut) + s.ExtraUsd, 4), CreatedAt = now,
                 });
             if (s.Searches > 0)
             {

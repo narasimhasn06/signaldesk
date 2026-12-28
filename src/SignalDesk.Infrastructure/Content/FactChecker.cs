@@ -97,10 +97,7 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         foreach (var d in drafts)
         {
             sb.AppendLine($"--- {Name(d.Channel)} ---");
-            if (d.Title.Length > 0) sb.AppendLine(d.Title);
-            sb.AppendLine(WithoutLinks(d.Body));
-            foreach (var l in d.Lines) sb.AppendLine(l);
-            if (IsPinned(d)) sb.AppendLine(d.Comment);
+            sb.AppendLine(TextOf(d));
         }
         sb.AppendLine();
         sb.AppendLine($"Answer with JSON only: {{\"claims\":[{{\"draft\":\"linkedin|script|youtube|instagram\",\"claim\":\"the claim's words, as short as possible\",\"source\":1,\"supported\":true,\"reason\":\"under 15 words\"}}]}}");
@@ -192,6 +189,9 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         }
         return list;
     }
+
+    /// <summary>Everything in a draft that says something: title, text without its links, headlines and the comment to pin.</summary>
+    public static string TextOf(Draft d) => string.Join('\n', new[] { d.Title, WithoutLinks(d.Body) }.Concat(d.Lines).Append(IsPinned(d) ? d.Comment : "").Where(t => t.Length > 0));
 
     /// <summary>LinkedIn's first comment only lists links; the comment under a Short or Reel makes statements.</summary>
     private static bool IsPinned(Draft d) => d.Channel is ContentChannel.YouTube or ContentChannel.Instagram && d.Comment.Length > 0;

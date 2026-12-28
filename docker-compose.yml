@@ -39,6 +39,8 @@ services:
       Ai__Provider: ${AI_PROVIDER:-gemini}
       Ai__Gemini__ApiKey: ${GEMINI_API_KEY:-}
       Ai__Gemini__Model: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      Ai__Gemini__WriterModel: ${GEMINI_WRITER_MODEL:-gemini-4-hydrogen}
+      Ai__Gemini__EditorModel: ${GEMINI_EDITOR_MODEL:-gemini-4-neon}
       Ai__Gemini__EmbeddingModel: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       ElevenLabs__ApiKey: ${ELEVENLABS_API_KEY:-}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}

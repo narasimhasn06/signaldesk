@@ -41,7 +41,7 @@ public sealed class ContentQueue
 /// </summary>
 public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter writer, FactChecker checker, LinkedInClient linkedIn,
     TokenProtector protector, TelegramClient telegram, IActivityLogger activity, IOptions<ContentOptions> options, TimeProvider clock,
-    TopicResearcher researcher, ILogger<ContentPackService> log, Echo.WorkLog work)
+    TopicResearcher researcher, ILogger<ContentPackService> log, Echo.WorkLog work, FinalEditor editor)
 {
     public const int MaxBody = 5000;
     /// <summary>How often Echo may correct its own drafts before a person has to look.</summary>
@@ -208,7 +208,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         AddVersion(pack, channel, title, body, comment, tags, lines, actor, origin, Now);
         var topic = await db.Topics.AsNoTracking().SingleAsync(t => t.Id == pack.TopicId, ct);
         // Only the edited draft is checked again; the other drafts keep their verdicts.
-        await work.RunAsync(pack.WorkspaceId, WorkTasks.Check, topic.Title, pack.Id, () => RecheckAsync(pack, topic, ct, channel));
+        await work.RunAsync(pack.WorkspaceId, WorkTasks.Check, topic.Title, pack.Id, () => RecheckAsync(pack, topic, ct, [channel]));
         await activity.LogAsync(pack.WorkspaceId, actor, action,
             new { packId = pack.Id, channel = channel.ToString(), version = Current(pack, channel)?.Version, unsupported = Unsupported(pack), extra }, requestId, ct);
         if (channel == ContentChannel.LinkedIn) await RefreshTelegramAsync(pack, ct);
@@ -577,6 +577,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             if (open.Count == 0) break;
             pack.Status = PackStatus.Writing;   // nobody can approve a draft that is being corrected
             await db.SaveChangesAsync(ct);
+            var changed = new Dictionary<ContentChannel, int>();
             foreach (var g in open)
             {
                 if (Current(pack, g.Key) is not { } draft) continue;
@@ -584,9 +585,11 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
                 var result = await writer.RewriteAsync(input, g.Key, draft, ContentWriter.FixInstruction(g.ToList()), ct);
                 if (result.Draft is not { } d || (d.Body == draft.Body && d.Title == draft.Title && d.Lines.SequenceEqual(draft.Lines))) continue;
                 AddVersion(pack, g.Key, d.Title, d.Body, d.Comment, d.Tags, d.Lines, "echo", "self-fix", Now);
-                await RecheckAsync(pack, topic, ct, g.Key, ownWork: true);
-                corrected += Math.Max(0, before - Unsupported(pack, g.Key));
+                changed[g.Key] = before;
             }
+            if (changed.Count == 0) break;
+            await RecheckAsync(pack, topic, ct, [.. changed.Keys], ownWork: true);
+            corrected += changed.Sum(c => Math.Max(0, c.Value - Unsupported(pack, c.Key)));
         }
         pack.Status = Unsupported(pack, ContentChannel.LinkedIn) > 0 ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
         if (corrected > 0) pack.Notes = [.. pack.Notes, $"Echo corrected {corrected} line{(corrected == 1 ? "" : "s")} itself after the review (see History)."];
@@ -626,15 +629,20 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         catch (JsonException) { return null; }
     }
 
-    private async Task RecheckAsync(ContentPack pack, Topic topic, CancellationToken ct, ContentChannel? only = null, bool ownWork = false)
+    private async Task RecheckAsync(ContentPack pack, Topic topic, CancellationToken ct, ContentChannel[]? only = null, bool ownWork = false)
     {
         var now = Now;
         var sources = await EvidenceAsync(topic, ct);
         var ownFigures = SheetOf(topic)?.Verified.Where(f => f.SelfReported)
             .Select(f => $"{f.Text}{(f.SaidBy.Length > 0 ? $" (reported by {f.SaidBy})" : "")}").ToList() ?? [];
-        var drafts = Current(pack).Where(d => only is null || d.Channel == only).ToList();
+        var drafts = Current(pack).Where(d => only is null || only.Contains(d.Channel)).ToList();
         var result = await checker.CheckAsync(pack.Id, drafts, sources, now, ct, ownFigures, checkLinks: ownWork);
-        var replaced = pack.Claims.Where(c => only is null || c.Channel == only).ToList();
+        var audience = await db.BrandProfiles.AsNoTracking().Where(p => p.WorkspaceId == pack.WorkspaceId).Select(p => p.Audience).SingleOrDefaultAsync(ct) ?? "";
+        var review = await editor.ReviewAsync(pack.Id, topic.Title, SheetOf(topic)?.MainPoint, drafts, sources, audience, now, ct);
+        // The same words may already be on the fact-check's list.
+        result.Claims.AddRange(review.Problems.Where(p => !result.Claims.Any(c => c.Channel == p.Channel && c.Verdict == ClaimVerdict.Unsupported
+            && (c.Text.Contains(p.Text, StringComparison.OrdinalIgnoreCase) || p.Text.Contains(c.Text, StringComparison.OrdinalIgnoreCase)))));
+        var replaced = pack.Claims.Where(c => only is null || only.Contains(c.Channel)).ToList();
         db.Claims.RemoveRange(replaced);
         foreach (var c in replaced) pack.Claims.Remove(c);
         foreach (var c in result.Claims)
@@ -643,13 +651,16 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             if (!pack.Claims.Contains(c)) pack.Claims.Add(c);
         }
         pack.CheckedAt = now;
-        pack.CheckedBy = result.CheckedBy;
-        pack.Notes = [.. pack.Notes.Where(n => !n.Contains("fact-check", StringComparison.OrdinalIgnoreCase)), .. result.Notes];
+        pack.CheckedBy = result.CheckedBy + (review.Ran ? "+editor" : "");
+        // A look at one draft says nothing new about the topic: the verdict on the whole pack stays.
+        bool Stale(string n) => n.Contains("fact-check", StringComparison.OrdinalIgnoreCase)
+            || (n.StartsWith(FinalEditor.NotePrefix, StringComparison.Ordinal) && (only is null || n == FinalEditor.NotRun));
+        pack.Notes = [.. pack.Notes.Where(n => !Stale(n)), .. result.Notes, .. review.Notes.Where(n => only is null || n == FinalEditor.NotRun)];
         pack.UpdatedAt = now;
         // Day 8: approvals are per channel. A changed script, YouTube or Instagram text withdraws the Short's approval;
         // only a changed LinkedIn draft withdraws the LinkedIn approval and moves the pack's status.
-        var linkedInTouched = only is null || only == ContentChannel.LinkedIn;
-        if (only is null || only != ContentChannel.LinkedIn)
+        var linkedInTouched = only is null || only.Contains(ContentChannel.LinkedIn);
+        if (only is null || only.Any(c => c != ContentChannel.LinkedIn))
         {
             pack.VideoApprovedAt = null;
             pack.VideoApprovedBy = null;
@@ -729,7 +740,8 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         else if (topic.Trust < min) reasons.Add($"Trust {topic.Trust} is below your limit of {min}: {WeakestPart(topic)}");
         if (SheetOf(topic) is { Conflicts.Count: > 0 } sheet) reasons.Add($"The sources disagree: {sheet.Conflicts[0]}");
         if (pack.CheckedBy == "numbers") reasons.Add("Only the numbers were checked, because Gemini did not answer.");
-        reasons.AddRange(pack.Notes.Where(n => n.StartsWith(FactChecker.NothingListed, StringComparison.Ordinal)));
+        reasons.AddRange(pack.Notes.Where(n => n == FinalEditor.NotRun || n.StartsWith(FinalEditor.NotWorth, StringComparison.Ordinal)
+            || n.StartsWith(FactChecker.NothingListed, StringComparison.Ordinal)));
         foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).OrderBy(c => c.Channel))
             reasons.Add($"{ChannelName(c.Channel)}: \"{(c.Text.Length > 110 ? c.Text[..109] + "…" : c.Text)}\" — {c.Reason}");
         return new PackSignal(reasons.Count == 0, topic.Trust, reasons);

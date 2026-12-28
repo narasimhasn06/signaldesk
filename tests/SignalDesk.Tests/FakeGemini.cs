@@ -13,6 +13,14 @@ public sealed partial class FakeGemini : HttpMessageHandler
 {
     public int CardCalls;
     public int FixCalls;
+    public int EditorCalls;
+    /// <summary>Words the final editor objects to, for as long as they stand in a draft.</summary>
+    public string? EditorFlags { get; set; }
+    public bool EditorBroken { get; set; }
+    public int Worth { get; set; } = 4;
+    /// <summary>A model this key may not use.</summary>
+    public string? MissingModel { get; set; }
+    public List<string> Models { get; } = [];
     public bool Corrects { get; set; }
     public bool Renumbers { get; set; }
     public bool StubbornWriter { get; set; }
@@ -32,6 +40,9 @@ public sealed partial class FakeGemini : HttpMessageHandler
             // Each text gets its own direction, so stories are never grouped by accident.
             return Json(JsonSerializer.Serialize(new { embeddings = Enumerable.Range(0, n).Select(i => new { values = Enumerable.Range(0, 768).Select(k => k == (Interlocked.Increment(ref _next) % 768) ? 1f : 0f).ToArray() }) }));
         }
+        var model = Regex.Match(request.RequestUri!.AbsolutePath, @"models/([^:]+):").Groups[1].Value;
+        lock (Models) Models.Add(model);
+        if (model == MissingModel) return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"message\":\"model not found\"}}") };
         var prompt = body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
         lock (Prompts) Prompts.Add(prompt);
         // Google's real links come beside the answer; the address typed in the text is invented, as the model often does.
@@ -79,6 +90,18 @@ public sealed partial class FakeGemini : HttpMessageHandler
                 ? """{"claims":[{"draft":"linkedin","claim":"Use it for faster testing","source":null,"supported":false,"reason":"No source says it is faster."}]}"""
                 : JsonSerializer.Serialize(new { claims = DraftName().Matches(p[p.IndexOf("DRAFTS:", StringComparison.Ordinal)..]).Select(m => m.Groups["d"].Value)
                     .Where(d => d != SkipsClaimsOf).Select(d => new { draft = d, claim = "Nova is out", source = 1, supported = true, reason = "Source 1 says so." }) });
+        if (p.StartsWith("You are the final editor", StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref EditorCalls);
+            var body = p[p.IndexOf("DRAFTS:", StringComparison.Ordinal)..];
+            return EditorBroken ? "no idea" : JsonSerializer.Serialize(new
+            {
+                problems = EditorFlags is { } words && body.Contains(words, StringComparison.Ordinal)
+                    ? new[] { new { draft = "linkedin", kind = "plan", line = words, why = "The source says it will happen", fix = "say it is planned" }, new { draft = "linkedin", kind = "false", line = "words that stand nowhere", why = "x", fix = "y" } }
+                    : [],
+                worth = Worth, worthWhy = "Nothing to use yet", @short = false, shortWhy = "Nothing to show",
+            });
+        }
         if (p.StartsWith("You edit one social media draft", StringComparison.Ordinal))
         {
             Interlocked.Increment(ref FixCalls);

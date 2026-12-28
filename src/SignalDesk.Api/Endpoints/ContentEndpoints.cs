@@ -116,7 +116,7 @@ public static class ContentEndpoints
             if (!RoleRules.CanEditDrafts(access.Role)) return WorkspaceAccess.Forbidden("Your role cannot write content packs.");
             var topic = await db.Topics.SingleOrDefaultAsync(t => t.Id == id && t.WorkspaceId == access.Workspace.Id, ct);
             if (topic is null) return Results.Problem("Topic not found.", statusCode: StatusCodes.Status404NotFound);
-            var result = await packs.BuildAsync(topic, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            var result = await packs.BuildAsync(topic, principal.UserId().ToString(), http.TraceIdentifier, Finish);
             return await ActionResult(result, access, db, packs, youTube, ct);
         });
 
@@ -130,14 +130,14 @@ public static class ContentEndpoints
             if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
             var pack = await packs.FindAsync(id, ct);
             if (pack is null || pack.WorkspaceId != access.Workspace.Id) return PackNotFound();
-            var result = await packs.EditAsync(pack, ch.Value, input, principal.UserId().ToString(), http.TraceIdentifier, ct);
+            var result = await packs.EditAsync(pack, ch.Value, input, principal.UserId().ToString(), http.TraceIdentifier, Finish);
             return await ActionResult(result, access, db, packs, youTube, ct);
         });
 
         ws.MapPost("/packs/{id:guid}/regenerate", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs, ChannelPublishers youTube,
             HttpContext http, CancellationToken ct) =>
             PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
-                p => packs.RegenerateAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
+                p => packs.RegenerateAsync(p, principal.UserId().ToString(), http.TraceIdentifier, Finish)));
 
         // Day 8: ?channel=linkedin (the default) approves the post; ?channel=video approves the finished Short.
         ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, string? channel, ClaimsPrincipal principal, SignalDeskDbContext db,
@@ -157,7 +157,7 @@ public static class ContentEndpoints
             var ch = FactChecker.Channel(channel);
             if (ch is null) return Results.Problem("Unknown channel: use linkedin, script, youtube or instagram.", statusCode: StatusCodes.Status404NotFound);
             return await PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanEditDrafts, "Your role cannot rewrite drafts.",
-                p => packs.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), http.TraceIdentifier, ct));
+                p => packs.RewriteDraftAsync(p, ch.Value, input.Instruction ?? "", principal.UserId().ToString(), http.TraceIdentifier, Finish));
         });
 
         // Day 8: every version of one draft, newest first, for the history drawer.
@@ -488,6 +488,9 @@ public static class ContentEndpoints
     }
 
     private static IResult PackNotFound() => Results.Problem("Content pack not found.", statusCode: StatusCodes.Status404NotFound);
+
+    /// <summary>Writing and checking take a minute or more: they go on when the browser's connection drops, so a pack never stays half-written.</summary>
+    private static readonly CancellationToken Finish = CancellationToken.None;
 
     private static async Task<IResult> PackAction(string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, ContentPackService packs,
         ChannelPublishers youTube,

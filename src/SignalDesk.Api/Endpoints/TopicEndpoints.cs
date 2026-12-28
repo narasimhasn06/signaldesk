@@ -93,7 +93,8 @@ public static class TopicEndpoints
                 .OrderByDescending(s => s.StartedAt).FirstOrDefaultAsync(ct);
             if (shift is null) return Results.Problem("Run a shift first: there is no news to build topics from.", statusCode: StatusCodes.Status409Conflict);
 
-            var result = await builder.BuildAsync(access.Workspace, shift.Id, ct);
+            // Reading and writing go on when the browser's connection drops: half a rebuild would leave the day without cards.
+            var result = await builder.BuildAsync(access.Workspace, shift.Id, CancellationToken.None);
             await activity.LogAsync(access.Workspace.Id, principal.UserId().ToString(), ActivityActions.TopicsBuilt,
                 new { shiftId = shift.Id, result.NewsItems, result.Topics, cards = result.Cards.Count }, http.TraceIdentifier, ct);
             return Results.Ok(new PipelineTopics(result.Topics, result.Cards.Count, 0, result.Notes));

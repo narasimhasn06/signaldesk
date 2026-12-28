@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
 using SignalDesk.Infrastructure.Content;
 using SignalDesk.Infrastructure.Persistence;
@@ -35,6 +36,7 @@ public sealed class ContentWorker(ContentQueue queue, IServiceScopeFactory scope
                         // Day 11: permission L3 may schedule a low-risk LinkedIn post by itself; anything else waits for approval.
                         await scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Echo.AutoPoster>().TryAsync(pack, stop);
                     }
+                    else if (result.Pack is { } sent) await packs.RefreshTelegramAsync(sent, stop);
                 }
                 else if (job.Kind == "rewrite")
                 {
@@ -57,5 +59,49 @@ public sealed class ContentWorker(ContentQueue queue, IServiceScopeFactory scope
                 log.LogError(ex, "Content job {Kind} {Id} failed", job.Kind, job.Id);
             }
         }
+    }
+}
+
+/// <summary>
+/// A restart (every deploy is one) can hit Echo in the middle of writing. A pack that has been "writing" for 20 minutes is written again,
+/// instead of staying that way for ever. A picked topic whose writing never began gets its pack too.
+/// </summary>
+public sealed class StuckPacks(ContentQueue queue, IServiceScopeFactory scopes, IOptions<ContentOptions> options, TimeProvider clock, ILogger<StuckPacks> log) : BackgroundService
+{
+    public static readonly TimeSpan After = TimeSpan.FromMinutes(20);
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5), clock);
+        do
+        {
+            try { await ReviveAsync(stop); }
+            catch (Exception ex) when (!stop.IsCancellationRequested) { log.LogWarning(ex, "Looking for unfinished packs failed"); }
+        }
+        while (await timer.WaitForNextTickAsync(stop));
+    }
+
+    public async Task<int> ReviveAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+        var before = clock.GetUtcNow().UtcDateTime - After;
+        var stuck = await db.ContentPacks.Where(p => p.Status == PackStatus.Writing && p.UpdatedAt < before).ToListAsync(ct);
+        foreach (var p in stuck)
+        {
+            // Failed first: that is the state from which a pack may be written again, and what the owner sees if this fails too.
+            p.Status = PackStatus.Failed;
+            p.StatusReason = "Writing was interrupted. Echo is trying again.";
+            p.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+            queue.Enqueue(new ContentJob("build", p.TopicId, "echo"));
+            log.LogWarning("Pack {PackId} was left unfinished; writing it again", p.Id);
+        }
+        if (!options.Value.AutoBuildOnPick) return stuck.Count;
+        var (from, until) = (before.AddDays(-1), before);
+        var forgotten = await db.Topics.AsNoTracking().Where(t => t.Status == TopicStatus.Picked && t.DecidedAt >= from && t.DecidedAt < until
+            && !db.ContentPacks.Any(p => p.TopicId == t.Id)).Select(t => t.Id).ToListAsync(ct);
+        foreach (var id in forgotten) queue.Enqueue(new ContentJob("build", id, "echo"));
+        return stuck.Count + forgotten.Count;
     }
 }

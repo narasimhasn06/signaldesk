@@ -105,6 +105,7 @@ public static class DependencyInjection
         services.AddHttpClient(LinkedInClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30)).Guard(Providers.Providers.LinkedIn);
         services.AddSingleton<ContentQueue>();
         services.AddSingleton<TokenProtector>();
+        services.AddScoped<FinalEditor>();
         services.AddScoped<LinkedInClient>();
         services.AddScoped<LinkedInConnector>();
         // Day 9: YouTube (Google sign-in, uploads up to a few minutes long).
@@ -181,7 +182,7 @@ public static class DependencyInjection
             c.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        services.AddHttpClient(RadarOptions.GeminiClient, c => c.Timeout = TimeSpan.FromSeconds(100)).Guard(Providers.Providers.Gemini);
+        services.AddHttpClient(RadarOptions.GeminiClient, c => c.Timeout = TimeSpan.FromSeconds(180)).Guard(Providers.Providers.Gemini);
 
         services.AddScoped<INewsCollector, RssCollector>();
         services.AddScoped<INewsCollector, HackerNewsCollector>();
