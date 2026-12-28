@@ -257,4 +257,11 @@ public class ContentRulesTests
         Assert.Equal(3, drafts.Single(d => d.Channel == ContentChannel.Script).Lines.Count);
         Assert.Contains("Watch out", ContentWriter.Prompt(new WriterInput(workspace, null, new ContentSettings(), topic, Sources), []));
     }
+
+    [Theory]
+    [InlineData("Have you ever tested an AI model on encryption tasks?графі", "Have you ever tested an AI model on encryption tasks?")]
+    [InlineData("It works well.的 Try it.", "It works well. Try it.")]
+    [InlineData("The Яндекс team made it, as its own post says.", "The Яндекс team made it, as its own post says.")]
+    [InlineData("Claude अब और तेज़ है. ಕನ್ನಡ too, naïve café.", "Claude अब और तेज़ है. ಕನ್ನಡ too, naïve café.")]
+    public void Leftover_letters_of_another_alphabet_are_removed(string text, string expected) => Assert.Equal(expected, StrayLetters.Remove(text));
 }

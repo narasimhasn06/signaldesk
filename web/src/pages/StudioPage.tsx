@@ -705,9 +705,12 @@ function ShortView({ compositions, workspace, canCompose, composing, onCompose, 
 
 const originLabel = (o: string) => ({ edit: 'edited', rewrite: 'rewritten', restore: 'restored', regenerate: 'rewritten' } as Record<string, string>)[o] ?? 'written'
 
+const INSTRUCTION_MAX = 2000
+
 /** Day 8: rewrite only this draft, with an instruction; the claims of this draft are checked again. */
 function RewriteBox({ workspace, pack, draft, onDone }: { workspace: Workspace; pack: Pack; draft: Draft; onDone: (r: PackAction) => void }) {
   const [instruction, setInstruction] = useState('')
+  const tooLong = instruction.trim().length > INSTRUCTION_MAX   // shown, never cut off without a word
   const rewrite = useMutation({
     mutationFn: (text: string) => apiPost<PackAction>(`/api/workspaces/${workspace.slug}/packs/${pack.id}/drafts/${draft.channel}/rewrite`, { instruction: text }),
     onSuccess: r => { setInstruction(''); onDone(r) },
@@ -717,17 +720,18 @@ function RewriteBox({ workspace, pack, draft, onDone }: { workspace: Workspace; 
       <label htmlFor={`rw-${draft.channel}`} className="text-sm font-medium">Rewrite only this {channelLabel[draft.channel]} draft</label>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {rewriteChips[draft.channel].map(c => (
-          <button key={c} type="button" onClick={() => setInstruction(c)} disabled={rewrite.isPending}
+          <button key={c} type="button" onClick={() => setInstruction(i => (i.trim() ? `${i.trimEnd()}\n${c}` : c))} disabled={rewrite.isPending}
             className="rounded-full border border-line bg-surface px-2.5 py-1 text-label hover:border-brand">{c}</button>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <input id={`rw-${draft.channel}`} value={instruction} maxLength={300} onChange={e => setInstruction(e.target.value)}
-          placeholder="What should change? e.g. add the 5.9% figure (only if a source has it)"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
-        <Button variant="quiet" onClick={() => rewrite.mutate(instruction)} disabled={rewrite.isPending}>
+      <textarea id={`rw-${draft.channel}`} value={instruction} rows={5} onChange={e => setInstruction(e.target.value)} disabled={rewrite.isPending}
+        placeholder="What should change? e.g. add the 5.9% figure (only if a source has it)"
+        className="mt-2 block w-full resize-y rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button variant="quiet" onClick={() => rewrite.mutate(instruction)} disabled={rewrite.isPending || tooLong}>
           {rewrite.isPending ? 'Rewriting…' : instruction.trim() ? 'Rewrite' : 'Fresh version'}
         </Button>
+        <span className={`text-label ${tooLong ? 'text-bad' : 'text-muted'}`}>{instruction.trim().length.toLocaleString()} / {INSTRUCTION_MAX.toLocaleString()}{tooLong ? ': too long, shorten it first' : ''}</span>
       </div>
       <p className="mt-1 text-label text-muted">Makes a new version; the earlier ones stay in History. New facts are only used if a source has them.</p>
       {rewrite.error && <p role="alert" className="mt-1 text-sm text-bad">{(rewrite.error as Error).message}</p>}

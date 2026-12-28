@@ -35,6 +35,8 @@ public static partial class ContentRules
     public const int MaxLinks = 3;
     /// <summary>The comment pinned under a Short or Reel: short enough to show without "read more".</summary>
     public const int PinnedCommentMax = 300;
+    /// <summary>The owner's instruction for a rewrite.</summary>
+    public const int InstructionMax = 2000;
 
     /// <summary>
     /// Reads the writer's answer. Every field is required; lists may be short (the checks warn about counts).
@@ -66,7 +68,7 @@ public static partial class ContentRules
     /// </summary>
     public static IReadOnlyList<ComposedDraft> Compose(WrittenPack w, IReadOnlyList<PackSource> links, LinkPlacement placement, bool allowEmoji)
     {
-        string Clean(string s) => (allowEmoji ? s : StripEmoji(s)).Trim();
+        string Clean(string s) => StrayLetters.Remove(allowEmoji ? s : StripEmoji(s)).Trim();
         var shown = links.Take(MaxLinks).ToList();
         var urls = string.Join("\n", shown.Select(l => l.Url));
         var liTags = Hashtags(w.LinkedInHashtags, 3);

@@ -40,6 +40,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Uploads: **View details** on a published video (and on an approved card) shows every text read only, with copy buttons; the comment to pin comes first. A video YouTube will make public later reads "scheduled", not "private".
 - Topics: a story found by search takes its date from the page itself, and older news is left out; without a date it gets half the recency points and says so. Echo now first writes down the source's main point, proven by a quote, and every card is checked against it.
 - Topics: an announcement and the reports about it are joined into one card once their pages have been read; a story whose pages are all over a week old is left out.
+- Studio: the rewrite box has several lines and takes 2,000 characters. Drafts no longer keep stray letters of another alphabet, and a plan told as done fails the fact-check.
 
 ### 27 Dec 2026 — Day 13 Part B live
 

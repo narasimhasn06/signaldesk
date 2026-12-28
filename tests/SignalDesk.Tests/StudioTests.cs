@@ -70,7 +70,7 @@ public class StudioTests(ApiFactory factory)
         var li = restored.Drafts.Single(d => d.Channel == "linkedin");
         Assert.Equal((start + 3, "restore", first.Body), (li.Version, li.Origin, li.Body));
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsync(Url(ws, pack, $"/drafts/linkedin/versions/{li.Version}/restore"), null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Url(ws, pack, "/drafts/linkedin/rewrite"), new { instruction = new string('x', 301) })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Url(ws, pack, "/drafts/linkedin/rewrite"), new { instruction = new string('x', 2001) })).StatusCode);
 
         // Viewers read the history but change nothing.
         var demo = await factory.SignedInClientAsync(DemoSeeder.DemoEmail);

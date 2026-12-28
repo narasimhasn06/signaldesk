@@ -155,7 +155,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     {
         if (!IsEditable(pack, channel)) return new(false, Locked(pack.Status), pack);
         instruction = (instruction ?? "").Trim();
-        if (instruction.Length > 300) return new(false, "Keep the instruction under 300 characters.", pack);
+        if (instruction.Length > ContentRules.InstructionMax) return new(false, $"Keep the instruction under {ContentRules.InstructionMax:N0} characters.", pack);
         if (instruction.Length == 0) instruction = "Write a fresh version with a different opening; same facts.";
         var current = Current(pack, channel);
         if (current is null) return new(false, "This pack has no such draft.", pack);
@@ -171,7 +171,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             ActivityActions.PackRewritten, new { instruction, writtenBy = result.WrittenBy }, requestId, ct);
         if (!saved.Ok) return saved;
         var note = result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : "";
-        return saved with { Message = $"Rewritten ({instruction.TrimEnd('.')}). " + saved.Message + note };
+        return saved with { Message = $"Rewritten{(instruction.Length <= 80 ? $" ({instruction.TrimEnd('.')})" : " with your instruction")}. " + saved.Message + note };
     }
 
     /// <summary>Day 8: makes an earlier version the current one again (as a new version, so nothing is lost).</summary>
