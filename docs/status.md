@@ -32,6 +32,11 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 28 Dec 2026 — Morning shift fixed
+
+- First scheduled YesterOops video went public on YouTube and Instagram at 09:00.
+- Narasimha SN got no topics: n8n's request was cut off after the first two workspaces, its retry too, and the 06:45 backup only looked whether any shift had run. The run now goes on without the caller, one at a time, real workspaces first; the backup runs each workspace that was missed; problems go to Telegram.
+
 ### 27 Dec 2026 — Day 13 Part B live
 
 - YesterOops workspace connected to its own YouTube and Instagram. Google needs the account as a test user. Meta: the account was added to the portfolio, invited as an Instagram Tester, and shared through "Generate token" with both accounts ticked; the token already on the server then covered both.

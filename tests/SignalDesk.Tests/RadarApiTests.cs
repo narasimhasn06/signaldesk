@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SignalDesk.Core.Domain;
 using SignalDesk.Core.Radar;
+using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Radar;
 using SignalDesk.Infrastructure.Seed;
 
 namespace SignalDesk.Tests;
@@ -128,6 +133,47 @@ public class RadarApiTests(ApiFactory factory)
         Assert.Equal(DemoSeeder.Dhruvika, shift.Workspace);
         Assert.Equal("Schedule", shift.Trigger);
         Assert.Equal("n8n", shift.StartedBy);
+    }
+
+    [Fact]
+    public async Task The_morning_run_is_one_at_a_time_and_the_backup_runs_only_what_was_missed()
+    {
+        var morning = factory.Services.GetRequiredService<SignalDesk.Api.Content.MorningRun>();
+        async Task<List<(string Slug, Guid Id, int Runs)>> CountAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+            var day = DateTime.UtcNow.Date;
+            return [.. (await db.Workspaces.Where(w => w.Slug == DemoSeeder.Dhruvika || w.Slug == DemoSeeder.NarasimhaSn)
+                .Select(w => new { w.Slug, w.Id, Runs = db.Shifts.Count(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= day) }).ToListAsync())
+                .Select(x => (x.Slug, x.Id, x.Runs))];
+        }
+        var before = await CountAsync();
+        var demo = before.Single(w => w.Slug == DemoSeeder.Dhruvika);
+        var real = before.Single(w => w.Slug == DemoSeeder.NarasimhaSn);
+
+        // A second call while it runs (n8n's retry) joins the first; the real workspace goes first.
+        var first = morning.Start([demo.Id, real.Id], "n8n");
+        Assert.True(morning.IsRunning);
+        Assert.Same(first, morning.Start([demo.Id], "n8n"));
+        Assert.Equal([DemoSeeder.NarasimhaSn, DemoSeeder.Dhruvika], (await first).Shifts.Select(s => s.Workspace));
+        Assert.False(morning.IsRunning);
+
+        // One workspace was not reached: the backup runs that one, and only once.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+            var day = DateTime.UtcNow.Date;
+            await db.Shifts.Where(s => s.WorkspaceId == real.Id && s.StartedAt >= day).ExecuteUpdateAsync(x => x.SetProperty(s => s.Trigger, ShiftTrigger.Manual));
+        }
+        var options = Microsoft.Extensions.Options.Options.Create(new RadarOptions { TimerEnabled = true, TimeZone = "UTC", DailyAt = DateTime.UtcNow.AddMinutes(-1).ToString("HH:mm") });
+        var timer = new SignalDesk.Api.Content.ShiftTimer(factory.Services.GetRequiredService<IServiceScopeFactory>(), options, TimeProvider.System, morning,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SignalDesk.Api.Content.ShiftTimer>.Instance);
+        await timer.TickAsync(CancellationToken.None);
+        await timer.TickAsync(CancellationToken.None);
+        var after = await CountAsync();
+        Assert.Equal(1, after.Single(w => w.Id == real.Id).Runs);
+        Assert.Equal(demo.Runs + 1, after.Single(w => w.Id == demo.Id).Runs);
     }
 
     [Fact]

@@ -38,11 +38,13 @@ public sealed record SourceUpdate(string? Name, string? Url, string? Category, i
 
 public static class RadarEndpoints
 {
+    private static readonly TimeSpan AnswerWithin = TimeSpan.FromSeconds(45);
+
     public static void MapRadarEndpoints(this WebApplication app)
     {
         // n8n's scheduled start: no user, a shared key in the X-Echo-Key header. Runs every workspace, or ?workspace=slug.
-        app.MapPost("/api/shifts/start", async (HttpContext http, string? workspace, SignalDeskDbContext db, ShiftRunner runner,
-            MorningPipeline pipeline, ChannelHealth health, IActivityLogger activity, IOptions<RadarOptions> options, CancellationToken ct) =>
+        app.MapPost("/api/shifts/start", async (HttpContext http, string? workspace, SignalDeskDbContext db, SignalDesk.Api.Content.MorningRun morning,
+            IOptions<RadarOptions> options, CancellationToken ct) =>
         {
             var key = options.Value.ShiftKey;
             if (string.IsNullOrWhiteSpace(key))
@@ -59,27 +61,11 @@ public static class RadarEndpoints
             targets.RemoveAll(w => w.PausedAt is not null);
             if (targets.Count == 0) return Results.Ok(new { shifts = Array.Empty<ShiftDto>(), errors = Array.Empty<string>(), paused });
 
-            var cache = runner.NewCache();
-            var shifts = new List<ShiftDto>();
-            var errors = new List<string>();
-            foreach (var w in targets)
-            {
-                try
-                {
-                    var shift = await runner.RunAsync(w, ShiftTrigger.Schedule, "n8n", cache, ct);
-                    await activity.LogAsync(w.Id, "echo", ActivityActions.ShiftRun,
-                        new { shift.Id, status = shift.Status.ToString(), shift.ItemsNew, shift.SourcesFailed, trigger = "schedule" }, http.TraceIdentifier);
-                    // Day 4: topics, and the cards to Telegram for workspaces that want them.
-                    var topics = await pipeline.AfterShiftAsync(w, shift, sendToTelegram: true, http.TraceIdentifier, ct);
-                    shifts.Add(ToDto(shift, w.Slug) with { Topics = topics });
-                }
-                catch (ShiftAlreadyRunningException ex)
-                {
-                    errors.Add(ex.Message);
-                }
-            }
-
-            await health.RunSafelyAsync(ct);
+            // The run goes on by itself. A short one (tests, one workspace) is answered with its result, a longer one with "started":
+            // proxies cut long requests off, and n8n would start everything a second time.
+            var run = morning.Start([.. targets.Select(w => w.Id)], "n8n");
+            if (await Task.WhenAny(run, Task.Delay(AnswerWithin, ct)) != run) return Results.Accepted(value: new { started = targets.Select(w => w.Slug), paused });
+            var (shifts, errors) = await run;
 
             // n8n's error workflow fires on a non-2xx answer: only when no workspace got any news at all.
             var body = new { shifts, errors, paused };
@@ -107,12 +93,14 @@ public static class RadarEndpoints
 
         // The owner starts a shift by hand (Today page). Takes up to a minute or two.
         ws.MapPost("/shifts", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, ShiftRunner runner,
-            MorningPipeline pipeline, IActivityLogger activity, HttpContext http, CancellationToken ct) =>
+            MorningPipeline pipeline, IActivityLogger activity, IHostApplicationLifetime life, HttpContext http, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
             if (!RoleRules.CanRunShift(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can start a shift.");
             if (!access.Workspace.NewsShift) return Results.Problem("This workspace has no news shift. Turn it on in Settings.", statusCode: StatusCodes.Status409Conflict);
+            // A shift that has started is finished, also when the browser's request is cut off.
+            ct = life.ApplicationStopping;
             try
             {
                 var shift = await runner.RunAsync(access.Workspace, ShiftTrigger.Manual, principal.UserId().ToString(), ct: ct);
@@ -261,7 +249,7 @@ public static class RadarEndpoints
         return errors;
     }
 
-    private static ShiftDto ToDto(Shift s, string slug)
+    internal static ShiftDto ToDto(Shift s, string slug)
     {
         var details = ShiftDetails.Read(s.Details);
         return new ShiftDto(s.Id, slug, s.Trigger.ToString(), s.StartedBy, s.StartedAt, s.FinishedAt, s.Status.ToString(),

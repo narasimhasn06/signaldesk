@@ -1,21 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SignalDesk.Core.Domain;
-using SignalDesk.Infrastructure.Activity;
 using SignalDesk.Infrastructure.Media;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Radar;
-using SignalDesk.Infrastructure.Topics;
 
 namespace SignalDesk.Api.Content;
 
 /// <summary>
 /// Day 10: the backup start of the morning shift on the deployed API (cloud n8n starts it first). Every minute it checks
-/// whether today's DailyAt (in TimeZone) has passed and no scheduled shift has run today; then it runs every workspace and
+/// whether today's DailyAt (in TimeZone) has passed and which workspaces had no scheduled shift today; it runs those and
 /// sends the topic cards, as n8n does.
 /// A server that was asleep at 06:30 catches up when it wakes, up to three hours late.
 /// </summary>
-public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOptions> options, TimeProvider clock, ILogger<ShiftTimer> log) : BackgroundService
+public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOptions> options, TimeProvider clock, MorningRun morning, ILogger<ShiftTimer> log) : BackgroundService
 {
     public static readonly TimeSpan CatchUp = TimeSpan.FromHours(3);
 
@@ -43,7 +41,7 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
         }
     }
 
-    private async Task TickAsync(CancellationToken ct)
+    public async Task TickAsync(CancellationToken ct)
     {
         var o = options.Value;
         var now = clock.GetUtcNow().UtcDateTime;
@@ -51,28 +49,13 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
         if (now < due || now - due > CatchUp) return;
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
-        // Any scheduled shift today counts, so a cloud n8n run at 06:30 stops this 06:45 backup.
+        if (morning.IsRunning) return;
+        // Per workspace: one that the 06:30 run did not reach gets its shift here.
         var dayStart = DueUtc(now, "00:00", o.TimeZone);
-        if (await db.Shifts.AnyAsync(s => s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart, ct)) return;
-
-        var runner = scope.ServiceProvider.GetRequiredService<ShiftRunner>();
-        var pipeline = scope.ServiceProvider.GetRequiredService<MorningPipeline>();
-        var activity = scope.ServiceProvider.GetRequiredService<IActivityLogger>();
-        var cache = runner.NewCache();
-        foreach (var w in await db.Workspaces.AsNoTracking().Where(w => w.PausedAt == null && w.NewsShift).OrderBy(w => w.Name).ToListAsync(ct))
-        {
-            try
-            {
-                var shift = await runner.RunAsync(w, ShiftTrigger.Schedule, "timer", cache, ct);
-                await activity.LogAsync(w.Id, "echo", ActivityActions.ShiftRun,
-                    new { shift.Id, status = shift.Status.ToString(), shift.ItemsNew, shift.SourcesFailed, trigger = "timer" }, null, ct);
-                await pipeline.AfterShiftAsync(w, shift, sendToTelegram: true, null, ct);
-                log.LogInformation("Morning shift for {Workspace}: {Status}, {New} new", w.Slug, shift.Status, shift.ItemsNew);
-            }
-            catch (ShiftAlreadyRunningException ex) { log.LogWarning("{Message}", ex.Message); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Morning shift failed for {Workspace}", w.Slug); }
-        }
-        await scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Channels.ChannelHealth>().RunSafelyAsync(ct);
+        var missing = await db.Workspaces.AsNoTracking()
+            .Where(w => w.PausedAt == null && w.NewsShift && !db.Shifts.Any(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart))
+            .Select(w => w.Id).ToListAsync(ct);
+        if (missing.Count > 0) await morning.Start(missing, "timer");
     }
 }
 

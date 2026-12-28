@@ -36,6 +36,7 @@ builder.Services.AddHostedService<MediaWorker>();
 builder.Services.Configure<SignalDesk.Api.Content.SchedulerOptions>(builder.Configuration.GetSection(SignalDesk.Api.Content.SchedulerOptions.Section));
 builder.Services.AddHostedService<SchedulerWorker>();
 // Day 10 (deployed): the 06:30 shift without n8n, and the base clips and music fetched from R2.
+builder.Services.AddSingleton<MorningRun>();
 builder.Services.AddHostedService<ShiftTimer>();
 // Day 11 (deployed): the daily stand-up and the weekly report.
 builder.Services.AddHostedService<EchoTimer>();
