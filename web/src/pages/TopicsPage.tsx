@@ -143,7 +143,7 @@ function TopicCard({ topic: t, position, workspace, canDecide, others, onChanged
         {t.trust !== null && <span className="rounded-lg bg-sunken px-2 py-0.5 text-sm font-semibold" title="How well the sources back it up, out of 100. It is not the chance that the news is true.">Trust {t.trust}</span>}
         <Chip tone={statusTone[t.status]}>{statusText[t.status] ?? t.status}</Chip>
         {t.sentAt && <Chip tone="echo">On Telegram</Chip>}
-        <span className="text-label text-muted">newest report {ago(t.newestAt)} · {t.itemCount} {t.itemCount === 1 ? 'story' : 'stories'}</span>
+        <span className="text-label text-muted">{t.breakdown.some(p => p.factor === 'Recency' && p.reason.startsWith('publication date')) ? 'date not found' : `newest report ${ago(t.newestAt)}`} · {t.itemCount} {t.itemCount === 1 ? 'story' : 'stories'}</span>
       </div>
       <h2 className="mt-2 text-lg font-semibold leading-snug">{t.title}</h2>
       {t.whatHappened && <p className="mt-1 text-sm">{t.whatHappened}</p>}

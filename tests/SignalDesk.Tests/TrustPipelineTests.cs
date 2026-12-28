@@ -116,6 +116,28 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_search_result_gets_the_date_of_its_page_and_old_news_is_left_out()
+    {
+        var (app, gemini, pages) = WithGemini();
+        using var _ = app;
+        var now = DateTime.UtcNow;
+        gemini.Found.Add(("OpenAI agents drift from their chip task", "https://openai.com/index/agents-drift"));
+        gemini.Found.Add(("Anthropic opens a new agent registry", "https://www.anthropic.com/news/agent-registry"));
+        gemini.Found.Add(("Mistral ships a small coding model", "https://mistral.ai/news/small-coder"));
+        pages.Published["https://openai.com/index/agents-drift"] = now.AddDays(-5);
+        pages.Published["https://www.anthropic.com/news/agent-registry"] = now.AddHours(-20);
+        var topics = await ShiftAsync(await OwnerAsync(app), all: true);
+        Assert.Contains(topics, t => t.Links.Any(l => l.Contains("agent-registry", StringComparison.Ordinal)));
+        Assert.DoesNotContain(topics, t => t.Links.Any(l => l.Contains("agents-drift", StringComparison.Ordinal)));
+
+        using var scope = app.Services.CreateScope();
+        var news = await scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>().NewsItems.Where(n => n.Origin == SourceKind.GroundedSearch).ToListAsync();
+        Assert.InRange(news.Single(n => n.Url.Contains("agents-drift")).PublishedAt, now.AddDays(-5).AddMinutes(-1), now.AddDays(-5).AddMinutes(1));
+        Assert.False(news.Single(n => n.Url.Contains("agent-registry")).DateUnknown);
+        Assert.True(news.Single(n => n.Url.Contains("small-coder")).DateUnknown);   // its page says nothing: half the recency points
+    }
+
+    [Fact]
     public async Task Card_text_never_lands_on_another_story_when_Gemini_renumbers()
     {
         var (app, gemini, _) = WithGemini();

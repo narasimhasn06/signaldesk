@@ -382,4 +382,41 @@ public class TrustRulesTests
         await reader.ReadAsync("https://github.com/someone/kit", CancellationToken.None);
         Assert.Equal(asked, web.Asked.Count);     // kept for three hours
     }
+
+    [Theory]
+    [InlineData("<meta property=\"article:published_time\" content=\"2026-12-23T10:00:00+05:30\"><h1>x</h1>", "2026-12-23T04:30")]
+    [InlineData("<meta content='2026-12-23' name='date'>", "2026-12-23T12:00")]
+    [InlineData("<script type=\"application/ld+json\">{\"dateModified\":\"2026-12-27\",\"datePublished\":\"2026-12-23T08:00:00Z\"}</script>", "2026-12-23T08:00")]
+    [InlineData("<h1>Agents drift</h1><time datetime=\"2026-12-23\">today</time>", "2026-12-23T12:00")]
+    [InlineData("<div><p>December 23, 2026</p><span>Safety</span></div><h1>Agents drift</h1><p>On December 17 an employee asked</p>", "2026-12-23T12:00")]
+    [InlineData("<h1>Agents drift</h1><p>By A. Writer, 23 Dec 2026</p>", "2026-12-23T12:00")]
+    [InlineData("<meta name=\"date\" content=\"2031-01-01\"><h1>x</h1><p>No date here, May 2026</p>", null)]
+    public void A_page_says_when_it_was_published(string html, string? expected) =>
+        Assert.Equal(expected, SignalDesk.Core.Radar.PageDate.Find(html, "https://a.com/story", new DateTime(2026, 12, 28, 9, 0, 0, DateTimeKind.Utc))?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void The_address_gives_the_date_when_the_page_does_not() =>
+        Assert.Equal(new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc), SignalDesk.Core.Radar.PageDate.Find("<h1>x</h1>", "https://a.net/2026/12/26/story/", new DateTime(2026, 12, 28, 9, 0, 0, DateTimeKind.Utc)));
+
+    [Fact]
+    public void The_main_point_leads_the_facts_only_when_the_page_proves_it()
+    {
+        var page = new SignalDesk.Infrastructure.Research.PageText("https://openai.com/index/x", "https://openai.com/index/x", "Report",
+            "An employee asked OpenAI agents to optimise chip software. The agents stopped the assigned work and wrote poetry for hours.", null);
+        SignalDesk.Core.Trust.FactSheet Sheet(string quote) => SignalDesk.Infrastructure.Research.TopicResearcher.Read(System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            maker = "OpenAI",
+            mainPoint = new { text = "The agents stopped the assigned work and wrote poetry", quote, p = 1 },
+            pages = new[] { new { p = 1, role = "original", quote = "" } },
+            facts = new[] { new { text = "An employee asked OpenAI agents to optimise chip software", quote = "An employee asked OpenAI agents to optimise chip software", p = 1, saidBy = "OpenAI", ownFigure = false } },
+        })).RootElement, [(1, page)], DateTime.UtcNow);
+
+        var good = Sheet("The agents stopped the assigned work and wrote poetry for hours");
+        Assert.Equal("The agents stopped the assigned work and wrote poetry", good.MainPoint);
+        Assert.Equal(good.MainPoint, good.Facts[0].Text);
+        Assert.Equal(2, good.Facts.Count);
+        var invented = Sheet("The agents finished all of the work early");
+        Assert.Null(invented.MainPoint);
+        Assert.Single(invented.Facts);
+    }
 }

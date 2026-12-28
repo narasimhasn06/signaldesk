@@ -19,6 +19,8 @@ public sealed record SheetPage(int Number, string Url, string Site, string Title
 {
     /// <summary>For a page on GitHub: the project's age and use, when GitHub gave them.</summary>
     public RepositoryFacts? Repository { get; init; }
+    /// <summary>When the page says it was published (UTC).</summary>
+    public DateTime? Published { get; init; }
 }
 
 /// <summary>One fact with the source's own words. Verified is set by code (<see cref="Quotes"/>), never by the model.</summary>
@@ -28,6 +30,8 @@ public sealed record SheetFact(string Text, string Quote, int Page, string SaidB
 public sealed record FactSheet(IReadOnlyList<SheetPage> Pages, IReadOnlyList<SheetFact> Facts, IReadOnlyList<string> Limits,
     IReadOnlyList<string> Conflicts, DateTime MadeAt)
 {
+    /// <summary>What the sources say really happened, in one sentence and proven by a quote (also the first fact). Null on older sheets, or when no quote proved it.</summary>
+    public string? MainPoint { get; init; }
     public IEnumerable<SheetFact> Verified => Facts.Where(f => f.Verified);
 }
 

@@ -23,7 +23,7 @@ public sealed record TopicBuildResult(Guid ShiftId, int NewsItems, int Topics, I
 /// only topics that pass both the interest and the trust limit are cards; those just below are kept as "Needs a look".
 /// </summary>
 public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient gemini, IOptions<TopicsOptions> options,
-    TopicResearcher researcher, TimeProvider clock, ILogger<TopicBuilder> log, Echo.WorkLog work)
+    TopicResearcher researcher, PageReader pages, TimeProvider clock, ILogger<TopicBuilder> log, Echo.WorkLog work)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -41,6 +41,9 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         public string? DepthReason { get; set; }
         public TopicScore Score { get; set; } = new(0, []);
         public ResearchResult? Research { get; set; }
+        public bool DateUnknown => Items.All(i => i.DateUnknown);
+        /// <summary>The newest report whose date is known; without any, when it was found.</summary>
+        public DateTime NewestAt => DateUnknown ? Items.Max(i => i.PublishedAt) : Items.Where(i => !i.DateUnknown).Max(i => i.PublishedAt);
         public string Text => string.Join(" ", Items.Select(i => $"{i.Title}. {i.Summary}"));
     }
 
@@ -60,6 +63,12 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             .Where(n => n.WorkspaceId == workspace.Id && n.PublishedAt >= since)
             .OrderByDescending(n => n.PublishedAt).Take(o.MaxItems)
             .ToListAsync(ct);
+
+        // 0. Search results come without a reliable date: take it from the page, and drop what turns out to be older news.
+        await DateAsync(items, now, ct);
+        var before = items.Count;
+        items.RemoveAll(i => i.PublishedAt < since);
+        if (items.Count < before) notes.Add($"{before - items.Count} search results left out: published more than {o.WindowHours} hours ago");
 
         // 1. Embeddings for items that don't have one yet.
         await EmbedAsync(items, notes, ct);
@@ -97,7 +106,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         ScoreAll();
         await JudgeAsync(candidates.OrderByDescending(c => c.Score.Score).Take(o.JudgeCandidates).ToList(), profile, notes, ct);
         ScoreAll();
-        var ranked = candidates.OrderByDescending(c => c.Score.Score).ThenByDescending(c => c.Items.Max(i => i.PublishedAt)).ToList();
+        var ranked = candidates.OrderByDescending(c => c.Score.Score).ThenByDescending(c => c.NewestAt).ToList();
 
         // 5. Cards.
         var cardCount = Math.Clamp(settings.CardsPerBuild, 1, 10);
@@ -113,6 +122,11 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 .Take(Math.Max(cardCount, o.ResearchCandidates)).ToList();
             await ResearchAsync(finalists, settings, notes, ct);
             researched = finalists.Count(c => c.Research is not null);
+            // Only the search found it, and a page that tells the story is older than the window: the story isn't new, whatever the link's own date.
+            var late = finalists.Where(c => c.Items.All(i => i.Origin == SourceKind.GroundedSearch)
+                && c.Research?.Sheet.Pages.Where(p => p.Confirms && p.Published is not null).Min(p => p.Published) < since).ToList();
+            if (late.Count > 0) notes.Add($"{late.Count} older stories left out: {string.Join("; ", late.Select(c => Short(c.Lead.Title)))}");
+            finalists = finalists.Except(late).ToList();
             int Trust(Candidate c) => c.Research?.Trust.Score ?? 0;
             var passed = finalists.Where(c => Trust(c) >= settings.MinTrust).ToList();
             cards = passed.Take(cardCount).ToList();
@@ -157,7 +171,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
                 Links = [.. c.Links.Take(3)],
                 SourceNames = c.SourceNames,
                 ItemCount = c.Items.Count,
-                NewestAt = c.Items.Max(i => i.PublishedAt),
+                NewestAt = c.NewestAt,
                 Embedding = c.Vector,
                 Sources = c.Items.Select(i => new TopicSource { NewsItemId = i.Id }).ToList(),
             };
@@ -233,8 +247,31 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
     }
 
     private static TopicFacts Facts(Candidate c) => new(
-        c.Items.Max(i => i.PublishedAt), c.SourceNames, c.Items.Max(i => i.MaxSourceWeight), c.Text,
-        c.Depth, c.DepthReason, c.Penalty, c.PenaltyReason);
+        c.NewestAt, c.SourceNames, c.Items.Max(i => i.MaxSourceWeight), c.Text,
+        c.Depth, c.DepthReason, c.Penalty, c.PenaltyReason, c.DateUnknown);
+
+    /// <summary>
+    /// Opens the pages of search results that have no date yet or came in with this shift (their date is only the search's word for it).
+    /// The pages stay in memory, so reading them again for the fact sheet costs nothing. After 45 seconds the rest stay without a date.
+    /// </summary>
+    private async Task DateAsync(List<NewsItem> items, DateTime now, CancellationToken ct)
+    {
+        var open = items.Where(i => i.Origin == SourceKind.GroundedSearch && (i.DateUnknown || i.FirstSeenAt >= now.AddHours(-2))).ToList();
+        if (open.Count == 0) return;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(45));
+        var dates = new System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime>();
+        try
+        {
+            await Parallel.ForEachAsync(open, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = limit.Token }, async (i, token) =>
+            {
+                if ((await pages.ReadAsync(i.Url, token)).Published is { } date) dates[i.Id] = date;
+            });
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { log.LogInformation("Dating search results stopped after 45 s"); }
+        foreach (var i in open)
+            if (dates.TryGetValue(i.Id, out var date)) i.PublishedAt = date;
+    }
 
     private async Task EmbedAsync(List<NewsItem> items, List<string> notes, CancellationToken ct)
     {
@@ -347,7 +384,9 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         var which = Enumerable.Range(0, cards.Count).Where(i => written[i] is not null && cards[i].Research?.Sheet.Verified.Any() == true).ToList();
         if (which.Count == 0) return;
         var prompt = "You check topic cards against their proven facts. For each card compare title, whatHappened, whyItMatters and angle with the FACTS and CONDITIONS.\n" +
-            "Look for: a number that now counts something else than in the fact; a finding about some cases told as if it were all; a feature or access the facts deny " +
+            "First compare the card with the MAIN POINT: when the card tells the plan or the task as if it were the outcome, leaves out that something failed, stopped or went " +
+            "differently, or makes a problem sound like a success, rewrite all four texts around the main point.\n" +
+            "Then look for: a number that now counts something else than in the fact; a finding about some cases told as if it were all; a feature or access the facts deny " +
             "or give to only one part of the product; a result told without who reports it; anything the facts don't say.\n" +
             "Reply with a JSON array holding only the cards that need a correction, each {\"i\": number, \"story\": its headline copied exactly from the Card line, " +
             "\"title\" (at most 70 characters), \"whatHappened\" (2 short sentences), \"whyItMatters\" (1 sentence), \"angle\" (1 sentence)} with the corrected text in all four. " +
@@ -355,7 +394,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             string.Join("\n\n", which.Select(i =>
             {
                 var (c, w, sheet) = (cards[i], written[i]!, cards[i].Research!.Sheet);
-                return $"Card {i}: {c.Lead.Title}\ntitle: {w.Title}\nwhatHappened: {w.WhatHappened}\nwhyItMatters: {w.WhyItMatters}\nangle: {w.Angle}\nFACTS:\n" +
+                return $"Card {i}: {c.Lead.Title}\ntitle: {w.Title}\nwhatHappened: {w.WhatHappened}\nwhyItMatters: {w.WhyItMatters}\nangle: {w.Angle}\n{(sheet.MainPoint is { } main ? $"MAIN POINT: {main}\n" : "")}FACTS:\n" +
                     string.Join("\n", sheet.Verified.Select(f => $"- {f.Text} [source: \"{f.Quote}\"]")) + (sheet.Limits.Count > 0 ? "\nCONDITIONS: " + string.Join("; ", sheet.Limits) : "");
             }));
         try
@@ -389,13 +428,14 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         {
             var facts = c.Research?.Sheet.Verified.ToList() ?? [];
             return facts.Count > 0
-                ? string.Join("\n", facts.Select(f => $"- {f.Text}{(f.SelfReported ? $" (reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured)" : "")}"))
+                ? (c.Research!.Sheet.MainPoint is { } main ? $"MAIN POINT: {main}\n" : "") + string.Join("\n", facts.Select(f => $"- {f.Text}{(f.SelfReported ? $" (reported by {(f.SaidBy.Length > 0 ? f.SaidBy : "the maker")}, not independently measured)" : "")}"))
                 : string.Join("\n", c.Items.OrderByDescending(x => x.MaxSourceWeight).Take(4).Select(x => $"- {x.Title} ({string.Join(", ", x.SourceNames)}): {Trim(x.Summary, 300)}"));
         }
         return $"You prepare topic cards for a content creator. Audience: {audience}. Voice: {voice}.{banned}\n" +
             "For each topic write: \"title\" (at most 70 characters, plain and specific), \"whatHappened\" (exactly 2 short sentences, " +
             "facts only from the reports given; say who reports a figure that nobody independent measured), \"whyItMatters\" (1 sentence for this audience), " +
-            "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. A number keeps the meaning it has in the report. Do not add facts that are not in the reports.\n" +
+            "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. " +
+            "Where a topic has a MAIN POINT, the title and whatHappened tell exactly that, even when the Topic line says something else, and the angle builds on it. A number keeps the meaning it has in the report. Do not add facts that are not in the reports.\n" +
             $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"story\": its headline copied exactly from the Topic line, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
             "All six keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}: {cards[i].Lead.Title}\n{Block(cards[i])}"));
     }

@@ -54,7 +54,7 @@ export default function NewsPage() {
             <a href={n.url} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-brand hover:underline">{n.title}</a>
             {n.summary && <p className="mt-1 line-clamp-2 text-sm text-muted">{n.summary}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-label text-muted">{ago(n.publishedAt)}</span>
+              <span className="text-label text-muted">{n.origin === 'GroundedSearch' && n.publishedAt === n.firstSeenAt ? `date not found · seen ${ago(n.firstSeenAt)}` : ago(n.publishedAt)}</span>
               {n.sources.map(s => <Chip key={s} tone={n.sources.length > 1 ? 'info' : 'neutral'}>{s}</Chip>)}
               {n.sources.length > 1 && <span className="text-label text-muted">{n.sources.length} sources</span>}
             </div>

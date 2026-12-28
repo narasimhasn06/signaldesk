@@ -15,7 +15,8 @@ public sealed record TopicFacts(
     int? DepthRating,
     string? DepthReason,
     double NoveltyPenalty,
-    string? NoveltyReason);
+    string? NoveltyReason,
+    bool DateUnknown = false);
 
 public sealed record TopicScore(int Score, IReadOnlyList<ScorePart> Parts);
 
@@ -34,7 +35,10 @@ public static partial class TopicScoring
 
         var ageHours = Math.Max(0, (nowUtc - f.NewestAt).TotalHours);
         var recency = Math.Clamp(1 - ageHours / WindowHours, 0, 1);
-        parts.Add(new("Recency", w.WeightRecency * recency, w.WeightRecency, $"newest report {Age(ageHours)}"));
+        // Found now is not published now: without a date a story gets half.
+        parts.Add(f.DateUnknown
+            ? new("Recency", w.WeightRecency * 0.5, w.WeightRecency, "publication date not found, so half the points")
+            : new("Recency", w.WeightRecency * recency, w.WeightRecency, $"newest report {Age(ageHours)}"));
 
         var names = f.SourceNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var breadth = 0.6 * Math.Min(1.0, (names.Count - 1) / 3.0) + 0.4 * (Math.Clamp(f.MaxSourceWeight, 1, 5) - 1) / 4.0;

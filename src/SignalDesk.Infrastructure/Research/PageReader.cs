@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using SignalDesk.Core.Radar;
 using SignalDesk.Core.Topics;
 using SignalDesk.Core.Trust;
 
@@ -18,6 +19,8 @@ public sealed record PageText(string Url, string FinalUrl, string Title, string 
     public IReadOnlyList<string> Links { get; init; } = [];
     /// <summary>For a GitHub page: the project's age and use, when GitHub gave them.</summary>
     public RepositoryFacts? Repository { get; init; }
+    /// <summary>When the page says it was published (UTC), if it does. Also set when the text itself could not be used.</summary>
+    public DateTime? Published { get; init; }
 }
 
 /// <summary>
@@ -95,11 +98,13 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
         var plain = type is "text/plain" or "text/markdown";
         var title = plain ? "" : TitleOf(raw);
         var text = plain ? PlainMarkdown(raw) : ReadableText(raw);
-        if (text.Length < MinText) return Fail(url, "no readable article text (a paywall, or a page built by scripts)");
+        var published = plain ? null : DateOf(raw, res.RequestMessage?.RequestUri?.ToString() ?? url);
+        if (text.Length < MinText) return Fail(url, "no readable article text (a paywall, or a page built by scripts)") with { Published = published };
         var final = res.RequestMessage?.RequestUri?.ToString() ?? url;
         return new PageText(url, final, title, text.Length <= MaxText ? text : text[..MaxText], null)
         {
             Links = plain ? [] : LinksOf(raw, res.RequestMessage?.RequestUri ?? uri),
+            Published = published,
         };
     }
 
@@ -128,6 +133,13 @@ public sealed partial class PageReader(IHttpClientFactory http, TimeProvider clo
             }
         }
         return null;
+    }
+
+    /// <summary>A page that makes the search for its date too slow simply has no date.</summary>
+    private DateTime? DateOf(string html, string url)
+    {
+        try { return PageDate.Find(html, url, clock.GetUtcNow().UtcDateTime); }
+        catch (RegexMatchTimeoutException) { return null; }
     }
 
     private static PageText Fail(string url, string problem) => new(url, url, "", "", problem);

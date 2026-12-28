@@ -38,6 +38,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Narasimha SN got no topics: n8n's request was cut off after the first two workspaces, its retry too, and the 06:45 backup only looked whether any shift had run. The run now goes on without the caller, one at a time, real workspaces first; the backup runs each workspace that was missed; problems go to Telegram.
 - The half-finished shift broke the Today page. An unfinished shift now shows as Running or Interrupted, is closed by the next one and doesn't count as done; a page that breaks keeps the menu.
 - Uploads: **View details** on a published video (and on an approved card) shows every text read only, with copy buttons; the comment to pin comes first. A video YouTube will make public later reads "scheduled", not "private".
+- Topics: a story found by search takes its date from the page itself, and older news is left out; without a date it gets half the recency points and says so. Echo now first writes down the source's main point, proven by a quote, and every card is checked against it.
 
 ### 27 Dec 2026 — Day 13 Part B live
 

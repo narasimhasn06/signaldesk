@@ -16,6 +16,8 @@ public sealed partial class FakeGemini : HttpMessageHandler
     public bool Corrects { get; set; }
     public bool Renumbers { get; set; }
     public bool StubbornWriter { get; set; }
+    /// <summary>Stories its news search returns, without a date, as it often does.</summary>
+    public List<(string Title, string Url)> Found { get; } = [];
     public List<string> Prompts { get; } = [];
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -35,6 +37,9 @@ public sealed partial class FakeGemini : HttpMessageHandler
             return Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = "Reuters reports it: https://www.reuters.com/invented-address" } } },
                 groundingMetadata = new { groundingChunks = (prompt.Contains("Nova", StringComparison.Ordinal)
                     ? new[] { "http://localhost/admin", "https://news.ycombinator.com/item?id=1", "https://www.reuters.com/technology/nova" } : []).Select(uri => new { web = new { uri } }) } } } }));
+        if (Found.Count > 0 && prompt.StartsWith("Use Google Search to find", StringComparison.Ordinal))
+            return Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = JsonSerializer.Serialize(Found.Select(f => new { title = f.Title, summary = f.Title, url = f.Url })) } } },
+                groundingMetadata = new { groundingChunks = Found.Select(f => new { web = new { uri = f.Url } }) } } } }));
         return Answer(Reply(prompt));
     }
 
@@ -89,6 +94,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
         var facts = sentences.SelectMany(x => x.S.Take(3).Select(s => (object)new { text = s, quote = s, p = x.N, saidBy = x.Host, ownFigure = s.Contains("hours", StringComparison.Ordinal) }));
         return JsonSerializer.Serialize(new
         {
+            mainPoint = new { text = sentences[0].S.LastOrDefault() ?? "", quote = sentences[0].S.LastOrDefault() ?? "", p = pages[0].N },
             pages = sentences.Select(x => new { p = x.N, role = x.Host is "openai.com" or "github.com" ? "original" : "report", quote = x.S.FirstOrDefault() ?? "" }),
             facts = facts.Append(new { text = "It is 40% cheaper", quote = "Nova costs 40% less than every other model", p = pages[0].N, saidBy = "OpenAI", ownFigure = true }),
             limits = new[] { new { text = "Access starts with paid plans", quote = "Access starts with paid plans", p = pages[0].N }, new { text = "Needs 64 GB of memory", quote = "It needs 64 GB of memory to run", p = pages[0].N } }, conflicts = Array.Empty<string>(),
@@ -109,6 +115,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
 public sealed class FakePages : HttpMessageHandler
 {
     public List<string> Opened { get; } = [];
+    public Dictionary<string, DateTime> Published { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -119,10 +126,11 @@ public sealed class FakePages : HttpMessageHandler
         var text = uri.ToString().Contains("nova", StringComparison.OrdinalIgnoreCase)
             ? "OpenAI released GPT-9 Nova with a persistent mode for developers today. The model can keep working on one task for 24 hours without a restart. Access starts with paid plans and reaches the API later this month."
             : $"This is a short article published on the site {uri.Host} about a small product. The writers describe a feature that was added to it this week. They also say that more details will follow at a later date.";
+        var date = Published.TryGetValue(uri.ToString(), out var on) ? $"<meta property=\"article:published_time\" content=\"{on:yyyy-MM-ddTHH:mm:ssZ}\">" : "";
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             RequestMessage = request,
-            Content = new StringContent($"<html><head><title>Page on {uri.Host}</title></head><body><article><p>{text}</p></article></body></html>", Encoding.UTF8, "text/html"),
+            Content = new StringContent($"<html><head>{date}<title>Page on {uri.Host}</title></head><body><article><p>{text}</p></article></body></html>", Encoding.UTF8, "text/html"),
         });
     }
 }

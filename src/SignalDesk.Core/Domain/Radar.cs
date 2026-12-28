@@ -81,6 +81,8 @@ public sealed class NewsItem
     public string TitleKey { get; set; } = "";
     public DateTime PublishedAt { get; set; }
     public DateTime FirstSeenAt { get; set; }
+    /// <summary>A search result without a date is stored as published when it was found; until its page gives a date, the age isn't known.</summary>
+    public bool DateUnknown => Origin == SourceKind.GroundedSearch && PublishedAt == FirstSeenAt;
     public List<string> SourceNames { get; set; } = [];
     public int SourceCount { get; set; } = 1;
     public int MaxSourceWeight { get; set; } = 3;

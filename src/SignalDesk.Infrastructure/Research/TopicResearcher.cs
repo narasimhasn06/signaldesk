@@ -164,7 +164,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         }
         sb.AppendLine("Answer with one JSON object only:");
         sb.AppendLine("""
-            {"maker":"...","pages":[{"p":1,"role":"original|report|other","quote":"..."}],
+            {"maker":"...","mainPoint":{"text":"...","quote":"...","p":1},"pages":[{"p":1,"role":"original|report|other","quote":"..."}],
              "facts":[{"text":"...","quote":"...","p":1,"saidBy":"...","ownFigure":true}],
              "limits":[{"text":"...","quote":"...","p":1}],
              "conflicts":["..."]}
@@ -172,10 +172,15 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         sb.AppendLine("""
             maker: the company, organisation or person whose product, report or decision this story is about, as the pages write the name
             (for a story about an app: the app's developer, not the assistants it connects to).
+            mainPoint: the one thing the pages say really happened or was found, in one sentence: what a reader would tell a friend after reading to the end.
+            That is the outcome, not the task, plan or setup it began with. When something failed, went differently than intended, was paused or broke
+            a rule, that is the main point and the sentence says so. Do not trust the STORY line above for this: headlines are often wrong.
+            quote and p as for facts.
             pages: every page once. role "original" = the maker's own announcement, repository, paper or report that the story is about;
             "report" = someone else writing about it; "other" = about something else, such as a rival product or a linked page that doesn't mention this story. quote = one sentence copied from that page that
             states the main news of this story, or "" when the page doesn't state it.
-            facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions.
+            facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions,
+            and anything that went wrong or was stopped.
             A result that was measured on only some of the things studied names them: "82% of 360 conversations with three models", never just "82%".
             text = the fact in plain words. It says nothing that its own quote doesn't say: no detail from elsewhere on the page, no name or
             word like "new", "beta" or "all" that the quote lacks. quote = the exact words from page p that prove it, copied character for
@@ -205,6 +210,18 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             facts.Add(new SheetFact(Cut(fact, 402), Cut(quote, 400), p, Cut(Str(e, "saidBy"), 80), Bool(e, "ownFigure") && Quotes.IsMeasured(quote), proven));
         }
 
+        // The main point is held to the same rule as a fact, and then leads the list, so every writer sees it first.
+        string? main = null;
+        if (root.TryGetProperty("mainPoint", out var mp) && mp.ValueKind == JsonValueKind.Object && Int(mp, "p") is { } mainPage && text.TryGetValue(mainPage, out var mainText)
+            && Str(mp, "text") is { Length: > 0 } point && Quotes.Proves(point, Str(mp, "quote"), mainText))
+        {
+            var quote = Str(mp, "quote");
+            main = Cut(Quotes.Covers(point, quote) ? point : $"“{quote}”", 402);
+            var same = facts.FirstOrDefault(f => f.Page == mainPage && Quotes.Normalize(f.Quote) == Quotes.Normalize(Cut(quote, 400)));
+            if (same is not null) facts.Remove(same);
+            facts.Insert(0, new SheetFact(main, Cut(quote, 400), mainPage, same?.SaidBy ?? "", same?.SelfReported ?? false, true));
+        }
+
         var roles = Items(root, "pages").Where(e => Int(e, "p") is not null).GroupBy(e => Int(e, "p")!.Value).ToDictionary(g => g.Key, g => g.First());
         var maker = Quotes.Normalize(Str(root, "maker"));
         // The pages that name the maker, in full or by its most telling word ("DeepMind"), in their text, title or address (a repository's
@@ -218,7 +235,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         {
             // A doi.org link ends at the journal: the site that was really read counts.
             var host = page.Ok && Uri.TryCreate(page.FinalUrl, UriKind.Absolute, out var final) && SiteRecord.IsJournal(final.Host) ? final.Host : Host(page);
-            if (!page.Ok) { list.Add(new SheetPage(number, page.Url, host, page.Title, PageRole.Unread, false, false, page.Problem!)); continue; }
+            if (!page.Ok) { list.Add(new SheetPage(number, page.Url, host, page.Title, PageRole.Unread, false, false, page.Problem!) { Published = page.Published }); continue; }
             var known = roles.TryGetValue(number, out var r);
             var role = known ? Str(r, "role").ToLowerInvariant() switch { "original" => PageRole.Original, "report" => PageRole.Report, _ => PageRole.Discussion } : PageRole.Report;
             // A news outlet's page is a report even when the model calls it the original.
@@ -231,7 +248,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             var confirms = role is PageRole.Original or PageRole.Report
                 && ((known && Quotes.Found(Str(r, "quote"), text[number])) || facts.Any(f => f.Page == number && f.Verified));
             list.Add(new SheetPage(number, page.Url, host, Cut(page.Title, 200), role, true, confirms,
-                role == PageRole.Discussion ? "about something else" : confirms ? "states the main news" : "the main news was not found in its text") { Repository = page.Repository });
+                role == PageRole.Discussion ? "about something else" : confirms ? "states the main news" : "the main news was not found in its text") { Repository = page.Repository, Published = page.Published });
         }
         // A condition counts under the same rule as a fact.
         var limits = Items(root, "limits").Where(e => Int(e, "p") is { } p && text.TryGetValue(p, out var page)
@@ -239,8 +256,9 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             .Select(e => Quotes.Covers(Str(e, "text"), Str(e, "quote")) ? Cut(Str(e, "text"), 240) : Cut($"“{Str(e, "quote")}”", 240)).Take(4).ToList();
         // Facts taken from a page about something else are not facts of this story.
         var aside = list.Where(p => p.Role == PageRole.Discussion).Select(p => p.Number).ToHashSet();
+        if (main is not null && aside.Contains(facts[0].Page)) main = null;
         facts.RemoveAll(f => aside.Contains(f.Page));
-        return new FactSheet(list, facts, limits, Strings(root, "conflicts", 3), now);
+        return new FactSheet(list, facts, limits, Strings(root, "conflicts", 3), now) { MainPoint = main };
     }
 
     /// <summary>"culturedcode.com" belongs to "Cultured Code"; "todoist.com" doesn't.</summary>
