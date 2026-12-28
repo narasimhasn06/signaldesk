@@ -37,6 +37,7 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - First scheduled YesterOops video went public on YouTube and Instagram at 09:00.
 - Narasimha SN got no topics: n8n's request was cut off after the first two workspaces, its retry too, and the 06:45 backup only looked whether any shift had run. The run now goes on without the caller, one at a time, real workspaces first; the backup runs each workspace that was missed; problems go to Telegram.
 - The half-finished shift broke the Today page. An unfinished shift now shows as Running or Interrupted, is closed by the next one and doesn't count as done; a page that breaks keeps the menu.
+- Uploads: **View details** on a published video (and on an approved card) shows every text read only, with copy buttons; the comment to pin comes first. A video YouTube will make public later reads "scheduled", not "private".
 
 ### 27 Dec 2026 — Day 13 Part B live
 

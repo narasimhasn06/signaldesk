@@ -100,11 +100,7 @@ function Uploads({ workspace }: { workspace: Workspace }) {
             <Card title="Published">
               <ul className="divide-y divide-line">
                 {done.map(u => (
-                  <li key={u.id} id={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                    <span className="min-w-0 flex-1 basis-60 font-medium">{u.title || u.fileName}</span>
-                    {u.channels.filter(c => c.state === 'Published').map(c => <ChannelLine key={c.channel} c={c} zone={workspace.timezone} />)}
-                    {list.canApprove && <ThumbnailLine c={u.channels.find(c => c.channel === 'youtube')} url={`${base}/${u.id}`} slug={workspace.slug} />}
-                  </li>
+                  <PublishedRow key={u.id} upload={u} list={list} base={base} workspace={workspace} />
                 ))}
               </ul>
             </Card>
@@ -112,6 +108,88 @@ function Uploads({ workspace }: { workspace: Workspace }) {
         </div>
       )}
     </>
+  )
+}
+
+function PublishedRow({ upload: u, list, base, workspace }: { upload: Upload; list: UploadList; base: string; workspace: Workspace }) {
+  const [open, setOpen] = useState(() => window.location.hash === `#${u.id}`)
+  return (
+    <li id={u.id} className="scroll-mt-4 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 basis-60 font-medium">{u.title || u.fileName}</span>
+        {u.channels.filter(c => c.state === 'Published').map(c => <ChannelLine key={c.channel} c={c} zone={workspace.timezone} />)}
+        {list.canApprove && <ThumbnailLine c={u.channels.find(c => c.channel === 'youtube')} url={`${base}/${u.id}`} slug={workspace.slug} />}
+        <Button variant="quiet" aria-expanded={open} aria-controls={`details-${u.id}`} onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'View details'}</Button>
+      </div>
+      {open && (
+        <div id={`details-${u.id}`} className="mt-3 mb-2 grid gap-5 lg:grid-cols-[15rem_1fr]">
+          <Preview u={u} />
+          <Details u={u} list={list} />
+        </div>
+      )}
+    </li>
+  )
+}
+
+function Preview({ u }: { u: Upload }) {
+  return (
+    <div className="space-y-3">
+      {u.videoUrl && <video src={u.videoUrl} poster={u.thumbnailUrl ?? undefined} controls preload="metadata" className="max-h-96 w-full rounded-lg bg-black" aria-label={`Preview of ${u.fileName}`} />}
+      <p className="text-label break-words text-muted">{u.fileName}<br />{length(u.durationSeconds)} · {u.width}×{u.height} · {mb(u.bytes)}{u.isShort ? ' · YouTube Short' : ''}</p>
+    </div>
+  )
+}
+
+/** Everything on an approved or published card, read only, with a copy button for each text. */
+function Details({ u, list }: { u: Upload; list: UploadList }) {
+  const settings = [
+    u.playlistTitle && `Playlist: ${u.playlistTitle}`,
+    `Category: ${list.categories.find(c => c.id === u.categoryId)?.name ?? u.categoryId}`,
+    `Who can watch: ${u.privacy}`,
+    `Made for kids: ${u.madeForKids ? 'yes' : 'no'}`,
+  ].filter(Boolean).join(' · ')
+  return (
+    <div className="min-w-0 space-y-4">
+      <CopyText label="Comment to pin" value={u.pinnedComment} hint="Post it under the video yourself, then pin it." strong />
+      {u.toYouTube && (
+        <div className="space-y-3 rounded-lg border border-line p-3">
+          <h3 className="text-sm font-semibold">YouTube</h3>
+          <CopyText label="Title" value={u.title} />
+          <CopyText label="Description" value={u.description} />
+          <CopyText label="Tags" value={u.tags.join(', ')} />
+          <p className="text-label text-muted">{settings}</p>
+        </div>
+      )}
+      {u.toInstagram && (
+        <div className="space-y-3 rounded-lg border border-line p-3">
+          <h3 className="text-sm font-semibold">Instagram Reel</h3>
+          <CopyText label="Caption" value={u.caption} />
+        </div>
+      )}
+      <p className="text-label text-muted">AI label: {u.aiContent ? 'yes' : 'no'}</p>
+    </div>
+  )
+}
+
+function CopyText({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
+  const [state, setState] = useState<'' | 'Copied' | 'Select the text and press Ctrl+C'>('')
+  useEffect(() => {
+    if (!state) return
+    const t = setTimeout(() => setState(''), 3000)
+    return () => clearTimeout(t)
+  }, [state])
+  if (!value) return null
+  return (
+    <div className={strong ? 'rounded-lg border border-brand bg-brand-soft p-3' : ''}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-medium">{label}</h4>
+        <button type="button" aria-label={`Copy: ${label}`} className="text-label text-brand underline"
+          onClick={() => navigator.clipboard.writeText(value).then(() => setState('Copied'), () => setState('Select the text and press Ctrl+C'))}>Copy</button>
+        <span role="status" className="text-label text-ok">{state}</span>
+      </div>
+      {hint && <p className="text-label text-muted">{hint}</p>}
+      <p className="mt-1 text-sm break-words whitespace-pre-wrap">{value}</p>
+    </div>
   )
 }
 
@@ -158,8 +236,8 @@ function ChannelLine({ c, zone, children }: { c: UploadChannel; zone: string; ch
   const later = c.state === 'Published' && c.at
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 text-sm">
-      <Chip tone={later ? 'echo' : stateTone[c.state]}>{channelName[c.channel]} · {later ? 'uploaded, private' : stateLabel[c.state]}</Chip>
-      {c.at && <span className="text-label text-muted">{later ? 'public' : ''} {when(c.at, zone)}</span>}
+      <Chip tone={later ? 'echo' : stateTone[c.state]}>{channelName[c.channel]} · {later ? 'scheduled' : stateLabel[c.state]}</Chip>
+      {c.at && <span className="text-label text-muted">{later ? 'goes public' : ''} {when(c.at, zone)}</span>}
       {!later && c.state === 'Published' && c.privacy && c.privacy !== 'public' && <span className="text-label text-muted">{c.privacy}</span>}
       {c.url && <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">open ↗</a>}
       {c.studioUrl && <a href={c.studioUrl} target="_blank" rel="noopener noreferrer" className="text-label text-brand underline">YouTube Studio ↗</a>}
@@ -208,6 +286,12 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
 
   const open = u.channels.filter(c => (c.channel === 'youtube' ? f.toYouTube : f.toInstagram) && !['Published', 'Scheduled', 'Publishing'].includes(c.state))
   const published = u.channels.filter(c => c.state === 'Published').map(c => c.channel)
+  const planned = u.channels.filter(c => c.scheduleId).map(c => channelName[c.channel])
+  const timedOnYouTube = u.channels.some(c => c.channel === 'youtube' && c.state === 'Published' && c.at)
+  const locked = [
+    planned.length > 0 && `Approved, so the texts are locked. To change them, cancel ${planned.join(' and ')} above first.`,
+    timedOnYouTube && 'YouTube already has the video and makes it public at the set time by itself. Until then YouTube calls it private; change it in YouTube Studio.',
+  ].filter(Boolean).join(' ')
   const names = open.map(c => channelName[c.channel]).join(' and ')
   const problems = [...new Set(u.channels.filter(c => c.state === 'NotReady').flatMap(c => c.problems))]
   const connected = u.channels.some(c => c.channel === 'youtube' && c.account)
@@ -243,8 +327,7 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
       {u.ready && (
         <div className="grid gap-5 lg:grid-cols-[15rem_1fr]">
           <div className="space-y-3">
-            <video src={u.videoUrl!} poster={u.thumbnailUrl ?? undefined} controls preload="metadata" className="max-h-96 w-full rounded-lg bg-black" aria-label={`Preview of ${u.fileName}`} />
-            <p className="text-label break-words text-muted">{u.fileName}<br />{length(u.durationSeconds)} · {u.width}×{u.height} · {mb(u.bytes)}{u.isShort ? ' · YouTube Short' : ''}</p>
+            <Preview u={u} />
             {u.canEdit && (
               <>
                 <Button variant="quiet" className="w-full" disabled={act.isPending} onClick={() => thumb.current?.click()}>{u.thumbnailUrl ? 'Change thumbnail' : 'Add thumbnail'}</Button>
@@ -255,11 +338,13 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
             {u.hints.map(h => <p key={h} className="text-label text-muted">{h}</p>)}
           </div>
           <div className="min-w-0 space-y-4">
-            <fieldset disabled={!u.canEdit || act.isPending} className="space-y-4">
+            {!u.canEdit && locked && <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-muted">{locked}</p>}
+            {!u.canEdit && <Details u={u} list={list} />}
+            {u.canEdit && <fieldset disabled={act.isPending} className="space-y-4">
               <Channel title="YouTube" on={f.toYouTube} locked={published.includes('youtube')} account={u.channels.find(c => c.channel === 'youtube')?.account} onChange={v => set('toYouTube', v)}>
                 <Text id={`title-${u.id}`} label="Title" value={f.title} max={LIMITS.title} onChange={v => set('title', v)} />
                 <Text id={`desc-${u.id}`} label="Description" value={f.description} rows={6} onChange={v => set('description', v)} />
-                <ChipInput id={`tags-${u.id}`} label="Tags" values={f.tags} max={40} disabled={!u.canEdit} onChange={v => set('tags', v)} placeholder="Type a tag, press Enter" />
+                <ChipInput id={`tags-${u.id}`} label="Tags" values={f.tags} max={40} onChange={v => set('tags', v)} placeholder="Type a tag, press Enter" />
                 <div className="grid gap-3 sm:grid-cols-2">
                   {connected && <Playlist workspace={workspace} f={f} onChange={(id, title) => setF(x => ({ ...x, playlistId: id, playlistTitle: title }))} />}
                   <label className="block text-sm font-medium">Category
@@ -288,7 +373,7 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
                   </select>
                 </label>
               </div>
-            </fieldset>
+            </fieldset>}
             {u.channels.filter(c => c.note).map(c => <p key={c.channel} className={`text-sm ${c.state === 'Failed' ? 'text-bad' : 'text-warn'}`}>{channelName[c.channel]}: {c.note}</p>)}
             {!dirty && u.canEdit && problems.length > 0 && <ul className="list-disc pl-5 text-sm text-warn">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
             {u.canEdit && (
@@ -322,7 +407,7 @@ function Channel({ title, on, locked, account, onChange, children }: { title: st
     <div className="rounded-lg border border-line p-3">
       <label className="flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={on} disabled={locked} onChange={e => onChange(e.target.checked)} /> {title}
-        <span className="font-normal text-muted">{locked ? 'published: change it on the channel' : account ?? 'not connected'}</span>
+        <span className="font-normal text-muted">{locked ? 'already on the channel: change it there' : account ?? 'not connected'}</span>
       </label>
       {on && !locked && <div className="mt-3 space-y-3">{children}</div>}
     </div>

@@ -106,7 +106,7 @@ public sealed class UploadPublisher(SignalDeskDbContext db, IMediaStorage storag
         if (!telegram.IsConfigured) return;
         var zone = await db.Workspaces.Where(w => w.Id == u.WorkspaceId).Select(w => new { w.Name, w.Timezone }).SingleAsync(ct);
         var name = UploadService.Name(channel);
-        var state = p.ScheduledAt is { } at && p.Privacy == "private" ? $"private now, public {TopicCards.WhenText(at, zone.Timezone)}" : p.Privacy ?? "";
+        var state = p.ScheduledAt is { } at && p.Privacy == "private" ? $"scheduled: goes public {TopicCards.WhenText(at, zone.Timezone)}" : p.Privacy ?? "";
         if (p.ThumbnailWaitingSince is not null) state += "; the thumbnail follows when YouTube has processed it";
         var text = p.Succeeded
             ? $"{(channel == ContentChannel.YouTube ? "▶️" : "📸")} <b>Your video is on {name}</b> ({state})\n<i>{WebUtility.HtmlEncode(UploadService.Label(u))}</i> · {WebUtility.HtmlEncode(zone.Name)}\n{p.Url}"
