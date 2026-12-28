@@ -14,6 +14,7 @@ import TopicsPage from './pages/TopicsPage'
 import StudioPage from './pages/StudioPage'
 import UploadsPage from './pages/UploadsPage'
 import CalendarPage from './pages/CalendarPage'
+import PageError from './pages/PageError'
 import EchoPage from './pages/EchoPage'
 import { PrivacyPage, TermsPage } from './pages/LegalPages'
 import './index.css'
@@ -25,18 +26,22 @@ const router = createBrowserRouter([
   { path: '/terms', element: <TermsPage /> },
   {
     element: <AppLayout />,
-    children: [
-      { path: '/', element: <TodayPage /> },
-      { path: '/news', element: <NewsPage /> },
-      { path: '/topics', element: <TopicsPage /> },
-      { path: '/studio', element: <StudioPage /> },
-      { path: '/uploads', element: <UploadsPage /> },
-      { path: '/calendar', element: <CalendarPage /> },
-      { path: '/echo', element: <EchoPage /> },
-      { path: '/metrics', element: <MetricsPage /> },
-      { path: '/activity', element: <ActivityPage /> },
-      { path: '/settings', element: <SettingsPage /> },
-    ],
+    // One page that breaks must not take the menu away.
+    children: [{
+      errorElement: <PageError />,
+      children: [
+        { path: '/', element: <TodayPage /> },
+        { path: '/news', element: <NewsPage /> },
+        { path: '/topics', element: <TopicsPage /> },
+        { path: '/studio', element: <StudioPage /> },
+        { path: '/uploads', element: <UploadsPage /> },
+        { path: '/calendar', element: <CalendarPage /> },
+        { path: '/echo', element: <EchoPage /> },
+        { path: '/metrics', element: <MetricsPage /> },
+        { path: '/activity', element: <ActivityPage /> },
+        { path: '/settings', element: <SettingsPage /> },
+      ],
+    }],
   },
 ])
 

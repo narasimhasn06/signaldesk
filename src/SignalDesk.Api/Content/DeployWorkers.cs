@@ -50,10 +50,12 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
         if (morning.IsRunning) return;
-        // Per workspace: one that the 06:30 run did not reach gets its shift here.
+        // Per workspace: one that the 06:30 run did not reach, or did not finish, gets its shift here.
+        var stale = now.AddMinutes(-o.StaleShiftMinutes);
         var dayStart = DueUtc(now, "00:00", o.TimeZone);
         var missing = await db.Workspaces.AsNoTracking()
-            .Where(w => w.PausedAt == null && w.NewsShift && !db.Shifts.Any(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart))
+            .Where(w => w.PausedAt == null && w.NewsShift && !db.Shifts.Any(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart
+                && (s.Status != ShiftStatus.Running || s.StartedAt > stale)))
             .Select(w => w.Id).ToListAsync(ct);
         if (missing.Count > 0) await morning.Start(missing, "timer");
     }

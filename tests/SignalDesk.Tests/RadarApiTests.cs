@@ -159,20 +159,24 @@ public class RadarApiTests(ApiFactory factory)
         Assert.Equal([DemoSeeder.NarasimhaSn, DemoSeeder.Dhruvika], (await first).Shifts.Select(s => s.Workspace));
         Assert.False(morning.IsRunning);
 
-        // One workspace was not reached: the backup runs that one, and only once.
+        // One workspace was cut off half-way: the backup runs that one, and only once. Until then its history can still be read.
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
             var day = DateTime.UtcNow.Date;
             await db.Shifts.Where(s => s.WorkspaceId == real.Id && s.StartedAt >= day).ExecuteUpdateAsync(x => x.SetProperty(s => s.Trigger, ShiftTrigger.Manual));
+            db.Shifts.Add(new Shift { WorkspaceId = real.Id, Trigger = ShiftTrigger.Schedule, StartedBy = "n8n", StartedAt = day.AddMinutes(-1) > DateTime.UtcNow.AddMinutes(-16) ? day : DateTime.UtcNow.AddMinutes(-16) });
+            await db.SaveChangesAsync();
         }
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        Assert.DoesNotContain("\"sources\":null", await owner.GetStringAsync($"/api/workspaces/{DemoSeeder.NarasimhaSn}/shifts?take=5"));
         var options = Microsoft.Extensions.Options.Options.Create(new RadarOptions { TimerEnabled = true, TimeZone = "UTC", DailyAt = DateTime.UtcNow.AddMinutes(-1).ToString("HH:mm") });
         var timer = new SignalDesk.Api.Content.ShiftTimer(factory.Services.GetRequiredService<IServiceScopeFactory>(), options, TimeProvider.System, morning,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SignalDesk.Api.Content.ShiftTimer>.Instance);
         await timer.TickAsync(CancellationToken.None);
         await timer.TickAsync(CancellationToken.None);
         var after = await CountAsync();
-        Assert.Equal(1, after.Single(w => w.Id == real.Id).Runs);
+        Assert.Equal(2, after.Single(w => w.Id == real.Id).Runs);   // the one that was cut off and the backup
         Assert.Equal(demo.Runs + 1, after.Single(w => w.Id == demo.Id).Runs);
     }
 

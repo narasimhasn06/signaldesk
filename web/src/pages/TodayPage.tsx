@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Button, Card, Chip, ErrorNote, PageHeader, Skeleton } from '../components/ui'
@@ -50,6 +51,7 @@ function ShiftCard({ workspace, firstName }: { workspace: Workspace; firstName: 
   const shifts = useQuery({
     queryKey: ['shifts', workspace.slug],
     queryFn: () => api<Shift[]>(`/api/workspaces/${workspace.slug}/shifts?take=5`),
+    refetchInterval: q => (q.state.data?.[0]?.status === 'Running' ? 10_000 : false),
   })
   const run = useMutation({
     mutationFn: () => apiPost<Shift>(`/api/workspaces/${workspace.slug}/shifts`),
@@ -109,7 +111,25 @@ function ShiftCard({ workspace, firstName }: { workspace: Workspace; firstName: 
   )
 }
 
+const INTERRUPTED_AFTER = 15 * 60_000
+
+/** A shift without results yet: still going on, or cut off before it was done. */
+function UnfinishedShift({ shift, timeZone }: { shift: Shift; timeZone: string }) {
+  const [now] = useState(() => Date.now())
+  const cut = now - new Date(shift.startedAt).getTime() > INTERRUPTED_AFTER
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip tone={cut ? 'bad' : 'info'}>{cut ? 'Interrupted' : 'Running'}</Chip>
+        <span className="text-sm">Started {when(shift.startedAt, timeZone)} ({ago(shift.startedAt)})</span>
+      </div>
+      <p className="mt-2 text-sm">{cut ? 'This shift stopped before it was done. Run one now to get the news.' : 'Echo is reading the news. This page updates by itself.'}</p>
+    </div>
+  )
+}
+
 function ShiftSummary({ shift, timeZone }: { shift: Shift; timeZone: string }) {
+  if (shift.status === 'Running') return <UnfinishedShift shift={shift} timeZone={timeZone} />
   const failed = shift.sources.filter(s => s.status === 'failed')
   const skipped = shift.sources.filter(s => s.status === 'skipped')
   const filtered = Object.entries(shift.filtered).filter(([, n]) => n > 0)

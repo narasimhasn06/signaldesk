@@ -254,7 +254,7 @@ public static class RadarEndpoints
         var details = ShiftDetails.Read(s.Details);
         return new ShiftDto(s.Id, slug, s.Trigger.ToString(), s.StartedBy, s.StartedAt, s.FinishedAt, s.Status.ToString(),
             s.SourcesTotal, s.SourcesFailed, s.SourcesSkipped, s.ItemsFetched, s.ItemsFiltered, s.ItemsNew, s.ItemsMerged,
-            details.Sources, details.Filtered);
+            details.Sources ?? [], details.Filtered ?? new Dictionary<string, int>());   // null while a shift is running
     }
 
     private static SourceDto ToSourceDto(Source s) => new(s.Id, s.Name, s.Kind.ToString(), s.Category.ToString(), s.Url, s.Weight,

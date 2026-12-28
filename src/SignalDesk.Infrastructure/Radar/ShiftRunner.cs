@@ -48,6 +48,9 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
         var staleBefore = now.AddMinutes(-o.StaleShiftMinutes);
         if (await db.Shifts.AnyAsync(s => s.WorkspaceId == workspace.Id && s.Status == ShiftStatus.Running && s.StartedAt > staleBefore, ct))
             throw new ShiftAlreadyRunningException(workspace.Name);
+        // A shift that a restart or a lost connection cut off stays "running" for ever: close it.
+        await db.Shifts.Where(s => s.WorkspaceId == workspace.Id && s.Status == ShiftStatus.Running)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.Status, ShiftStatus.Failed).SetProperty(s => s.FinishedAt, now), ct);
 
         var shift = new Shift { WorkspaceId = workspace.Id, Trigger = trigger, StartedBy = startedBy, StartedAt = now };
         db.Shifts.Add(shift);
