@@ -17,11 +17,12 @@ public sealed record MetricsRun(int Posts, IReadOnlyList<string> Notes);
 /// the owner types those in.
 /// </summary>
 public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTube, YouTubeClient youTubeApi, InstagramConnector instagram,
-    InstagramClient instagramApi, IActivityLogger activity, TimeProvider clock, ILogger<MetricsReader> log, PinnedComment pinned)
+    InstagramClient instagramApi, IActivityLogger activity, TimeProvider clock, ILogger<MetricsReader> log, PinnedComment pinned, Telegram.TelegramClient telegram)
 {
     public static readonly TimeOnly DailyAt = new(8, 0);
     public const int Days = 30;
     public static readonly TimeSpan PrivateCheck = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan StillPrivateAfter = TimeSpan.FromMinutes(15);
     public const string InsightsNote = "Instagram views, reach, shares and saves are missing: SignalDesk's Instagram access was made without the permission instagram_manage_insights.";
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -62,6 +63,27 @@ public sealed class MetricsReader(SignalDeskDbContext db, YouTubeConnector youTu
             if (seen[r.ExternalId!].FirstOrDefault() is { } v) r.SeeOnYouTube(v.Privacy, v.PublishAt, v.PublishedAt, Now);
         await db.SaveChangesAsync(ct);
         foreach (var r in rows.Where(r => r.PublicAt is not null)) await pinned.SendAsync(r, ct);
+        foreach (var r in rows.Where(r => r.PublicAt is null && seen[r.ExternalId!].Any())) await TellStillPrivateAsync(w, r, ct);
+    }
+
+    /// <summary>A video that should be public by now and isn't: YouTube says nothing about that by itself, so Echo does, once.</summary>
+    private async Task TellStillPrivateAsync(Workspace w, Publication p, CancellationToken ct)
+    {
+        if (p.StillPrivateToldAt is not null || p.Privacy != "private" || !telegram.IsConfigured) return;
+        var due = p.ScheduledAt ?? (await db.ScheduledPosts.AnyAsync(s => s.PublicationId == p.Id && s.Privacy == "public", ct) ? p.CreatedAt : null);
+        // A quarter of an hour of patience; and nothing about old videos, which the owner may have made private on purpose.
+        if (due is not { } at || at > Now - StillPrivateAfter || at < Now.AddDays(-2)) return;
+        var title = p.PackId is { } pack ? await db.ContentPacks.Where(x => x.Id == pack).Join(db.Topics, x => x.TopicId, t => t.Id, (_, t) => t.Title).FirstOrDefaultAsync(ct)
+            : await db.Uploads.Where(u => u.Id == p.UploadId).Select(u => u.Title).FirstOrDefaultAsync(ct);
+        static string E(string x) => System.Net.WebUtility.HtmlEncode(x);
+        try
+        {
+            await telegram.SendMessageAsync(telegram.OwnerChatId, $"⚠️ <b>Still private on YouTube</b> · {E(w.Name)}\n<i>{E(title ?? "")}</i>\n"
+                + $"It should be public since {E(Telegram.TopicCards.WhenText(at, w.Timezone))}. Open it in YouTube Studio, look for a restriction, and set Visibility to Public:\n{E(Core.Content.YouTubeRules.StudioUrl(p.ExternalId!))}", null, ct);
+            p.StillPrivateToldAt = Now;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (HttpRequestException ex) { log.LogWarning("Still-private note not sent: {Message}", ex.Message); }
     }
 
     /// <summary>YouTube's developer policies: stored numbers go when the video does, also for posts too old for new readings.</summary>

@@ -130,8 +130,8 @@ public class YouTubeTests(ApiFactory factory)
         var done = (await res.Content.ReadFromJsonAsync<ActionLite>())!.Pack;
         Assert.Equal("Uploaded", done.YouTube.State);
         Assert.Equal((FakeYouTube.VideoId, $"https://youtube.com/shorts/{FakeYouTube.VideoId}"), (done.YouTube.VideoId, done.YouTube.Url));
-        Assert.Equal("private", done.YouTube.Privacy);                   // what YouTube answered (unaudited project)
-        Assert.Contains("Uploaded as private", done.YouTube.Reason);
+        Assert.Equal("private", done.YouTube.Privacy);                   // what YouTube answered, not what was asked
+        Assert.Contains("private. Make it public", done.YouTube.Reason);
         Assert.False(done.YouTube.ByHand);
         // The Short's thumbnail and the playlist, right after the upload.
         Assert.True(done.YouTube.ThumbnailSet);
@@ -180,7 +180,7 @@ public class YouTubeTests(ApiFactory factory)
         Assert.Equal("public", (await checkedRes.Content.ReadFromJsonAsync<ActionLite>())!.Pack.YouTube.Privacy);
         factory.YouTube.PrivacyNow = "private";
 
-        // The locked API copy can't be made public, so the owner uploads by hand and pastes the link.
+        // When a copy stays private, the owner uploads by hand and pastes the link.
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Url(pack, "/youtube/manual"), new { url = "https://example.com/watch?v=abcdefghijk" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsJsonAsync($"/api/workspaces/{DemoSeeder.Dhruvika}/packs/{pack}/youtube/manual", new { url = "x" })).StatusCode);
         var byHand = await owner.PostAsJsonAsync(Url(pack, "/youtube/manual"), new { url = "https://youtube.com/shorts/Abc-def_123?feature=share" });

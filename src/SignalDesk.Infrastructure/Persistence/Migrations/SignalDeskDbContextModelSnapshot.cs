@@ -1335,6 +1335,10 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("scheduled_at");
 
+                    b.Property<DateTime?>("StillPrivateToldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("still_private_told_at");
+
                     b.Property<bool>("Succeeded")
                         .HasColumnType("boolean")
                         .HasColumnName("succeeded");

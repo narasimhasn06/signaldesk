@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
-// Day 9: public pages that Google's YouTube API audit and the Google sign-in screen link to.
+// Day 9: public pages that the Google sign-in screen links to.
 // They describe what SignalDesk actually does; keep them in step with the code.
 
 const updated = '27 December 2026'

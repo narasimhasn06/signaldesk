@@ -32,6 +32,16 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 29 Dec 2026 — Clean-up, first part
+
+- **Discard** a draft (Studio and Telegram), with "Bring it back". Only while nothing of it is published or scheduled. Discarded drafts leave the stand-up and are folded away in the Studio.
+- The stand-up no longer says "approve" for a draft Echo would not post.
+- **Cancel both** on a timed upload: Instagram's post is cancelled and the publish time is taken off at YouTube, where the video stays private.
+- Telegram warns once when a video that should be public is still private on YouTube 15 minutes later (checked every half hour). Migration `Day13StillPrivate`.
+- The YouTube audit switch and its texts are gone (`YOUTUBE_AUDITED` is no longer read): uploads go public without it.
+- ElevenLabs cost estimate follows the Creator plan ($22 for 121,000 credits). **395 automated tests.**
+- Still to do after the trial: delete video files 30 days after publishing, README, case study and screenshots.
+
 ### 29 Dec 2026 — Topics by email (point 3 of the reliability plan)
 
 - After the 06:30 shift the topic cards also go to the owner's email address (Echo page), once a day, with up to 3 tries. An empty morning is said there too. The email links to the Topics page and has no pick button: mail programs open links by themselves.

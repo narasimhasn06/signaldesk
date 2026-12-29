@@ -21,7 +21,7 @@ import './index.css'
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
-  // Day 9: public, no sign-in (Google's audit and sign-in screen link here).
+  // Day 9: public, no sign-in (Google's sign-in screen links here).
   { path: '/privacy', element: <PrivacyPage /> },
   { path: '/terms', element: <TermsPage /> },
   {

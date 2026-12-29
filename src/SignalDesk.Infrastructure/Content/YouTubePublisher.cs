@@ -17,7 +17,7 @@ namespace SignalDesk.Infrastructure.Content;
 /// Day 9: where the Short stands on YouTube. State: NotAllowed (fictional or drafts-only workspace), NotReady (something to
 /// do first: Reason says what), Ready (Upload works), Uploading, Uploaded or Failed.
 /// </summary>
-public sealed record YouTubeState(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool Audited,
+public sealed record YouTubeState(string State, string Reason, bool Connected, int Remaining, int MaxPerDay,
     Publication? Upload, Publication? LastFailure, string? Account = null);
 
 public sealed record UploadRequest(string? Privacy, DateTime? PublishAt);
@@ -50,7 +50,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         var conn = await db.ChannelConnections.AsNoTracking().SingleOrDefaultAsync(c => c.WorkspaceId == pack.WorkspaceId && c.Channel == YouTubeConnector.Channel, ct);
         var connected = conn is not null;
 
-        YouTubeState S(string state, string reason) => new(state, reason, connected, remaining, o.MaxUploadsPerDay, o.Audited, done, failed, conn?.AccountName);
+        YouTubeState S(string state, string reason) => new(state, reason, connected, remaining, o.MaxUploadsPerDay, done, failed, conn?.AccountName);
 
         if (done is not null) return S("Uploaded", UploadedReason(done, workspace.Timezone));
         if (InFlight.ContainsKey(pack.Id)) return S("Uploading", "Uploading to YouTube…");
@@ -73,25 +73,17 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
     {
         var privacy = p.Privacy ?? "private";
         var how = p.CompositionId is null ? "Uploaded by hand in YouTube Studio" : "Uploaded by SignalDesk";
-        if (p.ScheduledAt is { } at && privacy == "private" && at > Now && youTube.Options.Audited)
+        if (p.ScheduledAt is { } at && privacy == "private" && at > Now)
             return $"{how}; YouTube makes it public at {TopicCards.WhenText(at, timeZone)}.";
         return privacy switch
         {
             "public" => $"{how}, public.",
             "unlisted" => $"{how}, unlisted (only people with the link can watch).",
-            _ when p.CompositionId is not null && !youTube.Options.Audited => LockedNote,
             _ => $"{how}, private. Make it public in YouTube Studio when you're ready.",
         };
     }
 
     public const string DeletedNote = "Deleted on YouTube.";
-
-    /// <summary>
-    /// YouTube may lock uploads from a project that hasn't passed the audit as private (its help pages say so). On 23 Dec 2026
-    /// it let the owner switch the first Day 9 upload to public in YouTube Studio, so the note says what to try first.
-    /// </summary>
-    public const string LockedNote = "Uploaded as private. Make it public in YouTube Studio (Visibility → Public), then Check status here. " +
-        "If YouTube has locked it (possible until Google's API audit passes), upload the MP4 by hand and paste its link below.";
 
     /// <summary>The owner's Upload. Safe to call again: a pack is uploaded at most once.</summary>
     public async Task<PackResult> UploadAsync(ContentPack pack, UploadRequest input, string actor, string? requestId, CancellationToken ct)
@@ -107,8 +99,6 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         var language = await db.BrandProfiles.AsNoTracking().Where(b => b.WorkspaceId == pack.WorkspaceId).Select(b => b.ShortLanguage).FirstOrDefaultAsync(ct);
         var privacy = (input.Privacy ?? "private").Trim().ToLowerInvariant();
         if (!YouTubeRules.Privacies.Contains(privacy)) return new(false, "Privacy must be private, unlisted or public.", pack);
-        if (input.PublishAt is not null && !youTube.Options.Audited)
-            return new(false, "Scheduling needs Google's YouTube API audit: until then YouTube may lock API uploads private, so a publish time might never take effect.", pack);
         var publishAt = input.PublishAt is { } at ? DateTime.SpecifyKind(at.Kind == DateTimeKind.Local ? at.ToUniversalTime() : at, DateTimeKind.Utc) : (DateTime?)null;
         var meta = YouTubeRules.Build(draft.Title, draft.Body, draft.Tags, language, privacy, publishAt, youTube.Options.CategoryId);
         var problems = YouTubeRules.Problems(meta, short_.DurationSeconds, Now);
@@ -277,7 +267,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         return new(true, $"Saved: {YouTubeRules.ShortUrl(id)}. Use Check status on YouTube to confirm it's public.", pack);
     }
 
-    /// <summary>Reads the video's privacy back from YouTube (for example after a hand upload, or once the audit passes).</summary>
+    /// <summary>Reads the video's privacy back from YouTube (for example after a hand upload).</summary>
     public async Task<PackResult> RefreshAsync(ContentPack pack, CancellationToken ct)
     {
         var row = await db.Publications.Where(p => p.PackId == pack.Id && p.Channel == ContentChannel.YouTube && p.Succeeded)
@@ -317,8 +307,7 @@ public sealed class YouTubePublisher(SignalDeskDbContext db, ContentPackService 
         if (!telegram.IsConfigured) return;
         var title = await db.Topics.AsNoTracking().Where(t => t.Id == pack.TopicId).Select(t => t.Title).FirstOrDefaultAsync(ct) ?? "";
         var text = p.Succeeded
-            ? $"▶️ <b>Short uploaded to YouTube</b> ({WebUtility.HtmlEncode(p.Privacy ?? "private")})\n<i>{WebUtility.HtmlEncode(title)}</i>\n{p.Url}" +
-              (p.Privacy == "private" && !youTube.Options.Audited ? "\nLocked private until the API audit passes: check the title, description and AI label in YouTube Studio: " + YouTubeRules.StudioUrl(p.ExternalId!) : "")
+            ? $"▶️ <b>Short uploaded to YouTube</b> ({WebUtility.HtmlEncode(p.Privacy ?? "private")})\n<i>{WebUtility.HtmlEncode(title)}</i>\n{p.Url}"
             : $"⚠️ <b>YouTube upload failed</b>\n<i>{WebUtility.HtmlEncode(title)}</i>\n{WebUtility.HtmlEncode(p.Error ?? "")}";
         try { await telegram.SendMessageAsync(telegram.OwnerChatId, text, null, ct); }
         catch (HttpRequestException ex) { log.LogWarning("Telegram YouTube note failed: {Message}", ex.Message); }

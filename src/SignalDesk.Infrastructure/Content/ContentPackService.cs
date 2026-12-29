@@ -266,6 +266,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             case PackStatus.Publishing: return new(false, "Publishing is already under way.", pack);
             case PackStatus.Published: return new(true, "Already published.", pack);
             case PackStatus.Failed: return new(false, "The writer failed on this pack: regenerate it first.", pack);
+            case PackStatus.Discarded: return new(false, Locked(pack.Status), pack);
         }
         var workspace = await db.Workspaces.SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var check = await CheckAsync(pack, workspace, ct);
@@ -305,6 +306,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             case PackStatus.Publishing: return new(false, "Publishing is already under way.", pack);
             case PackStatus.Published: return new(false, "This post is already on LinkedIn.", pack);
             case PackStatus.Failed: return new(false, "The writer failed on this pack: regenerate it first.", pack);
+            case PackStatus.Discarded: return new(false, Locked(pack.Status), pack);
         }
         var workspace = await db.Workspaces.SingleAsync(w => w.Id == pack.WorkspaceId, ct);
         var check = await CheckAsync(pack, workspace, ct);
@@ -336,6 +338,40 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         pack.ApprovedVia = null;
         pack.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
+        await RefreshTelegramAsync(pack, ct);
+    }
+
+    /// <summary>The owner doesn't want this draft: it leaves every to-do list. Only while nothing of it is out or planned.</summary>
+    public async Task<PackResult> DiscardAsync(ContentPack pack, string actor, string? requestId, CancellationToken ct)
+    {
+        if (pack.Status == PackStatus.Discarded) return new(true, "Already discarded.", pack);
+        if (pack.Status is PackStatus.Writing or PackStatus.Publishing) return new(false, Locked(pack.Status), pack);
+        if (pack.Status == PackStatus.Published || await db.Publications.AnyAsync(p => p.PackId == pack.Id && p.Succeeded, ct))
+            return new(false, "Part of this is already published, so it can't be discarded.", pack);
+        if (await db.ScheduledPosts.AnyAsync(s => s.PackId == pack.Id && (s.Status == ScheduleStatus.Scheduled || s.Status == ScheduleStatus.Publishing), ct))
+            return new(false, "A post of this draft is scheduled: cancel it first.", pack);
+        pack.Status = PackStatus.Discarded;
+        await ClearAsync(pack, actor, ActivityActions.PackDiscarded, requestId, ct);
+        return new(true, "Discarded. Nothing was posted.", pack);
+    }
+
+    public async Task<PackResult> BringBackAsync(ContentPack pack, string actor, string? requestId, CancellationToken ct)
+    {
+        if (pack.Status != PackStatus.Discarded) return new(false, "This draft is not discarded.", pack);
+        pack.Status = Current(pack, ContentChannel.LinkedIn) is null ? PackStatus.Failed
+            : Unsupported(pack, ContentChannel.LinkedIn) > 0 ? PackStatus.NeedsFixes : PackStatus.AwaitingApproval;
+        await ClearAsync(pack, actor, ActivityActions.PackBroughtBack, requestId, ct);
+        return new(true, "It is back and waits for your approval.", pack);
+    }
+
+    /// <summary>Both ways round, earlier approvals no longer count.</summary>
+    private async Task ClearAsync(ContentPack pack, string actor, string action, string? requestId, CancellationToken ct)
+    {
+        (pack.StatusReason, pack.ApprovedAt, pack.ApprovedBy, pack.ApprovedVia) = (null, null, null, null);
+        (pack.VideoApprovedAt, pack.VideoApprovedBy, pack.VideoApprovedVia, pack.VideoCompositionId) = (null, null, null, null);
+        pack.UpdatedAt = Now;
+        await db.SaveChangesAsync(ct);
+        await activity.LogAsync(pack.WorkspaceId, actor, action, new { packId = pack.Id }, requestId, ct);
         await RefreshTelegramAsync(pack, ct);
     }
 
@@ -421,7 +457,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     /// <summary>Sends the LinkedIn draft to the owner's Telegram with Approve / Edit on web / Regenerate.</summary>
     public async Task<bool> SendToTelegramAsync(ContentPack pack, string? requestId, CancellationToken ct)
     {
-        if (!telegram.IsConfigured || pack.Status is PackStatus.Writing or PackStatus.Failed) return false;
+        if (!telegram.IsConfigured || pack.Status is PackStatus.Writing or PackStatus.Failed or PackStatus.Discarded) return false;
         var (text, buttons) = await TelegramViewAsync(pack, null, ct);
         // Sent again: the older copy loses its buttons, so an Approve there can't approve text it no longer shows.
         if (pack.TelegramMessageId is { } old)
@@ -556,7 +592,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     /// <summary>Day 8: the owner approves the finished Short (independently of the LinkedIn post).</summary>
     public async Task<PackResult> ApproveVideoAsync(ContentPack pack, string actor, string via, string? requestId, CancellationToken ct)
     {
-        if (pack.Status is PackStatus.Writing or PackStatus.Failed) return new(false, Locked(pack.Status), pack);
+        if (pack.Status is PackStatus.Writing or PackStatus.Failed or PackStatus.Discarded) return new(false, Locked(pack.Status), pack);
         var (check, latest) = await VideoCheckAsync(pack, ct);
         if (check.Decision == PublishDecision.Blocked) return new(false, check.Reason, pack);
         if (VideoApproved(pack, latest)) return new(true, "This Short is already approved.", pack);
@@ -755,6 +791,10 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
                 footer = PackCards.ReadyLine(pack.StatusReason ?? check.Reason);
                 buttons = pack.StatusReason?.StartsWith(ScheduledPrefix, StringComparison.Ordinal) == true ? PackCards.TextUndo(pack.Id) : null;
                 break;
+            case PackStatus.Discarded:
+                footer = "🗑 <b>Discarded.</b> Nothing was posted.";
+                buttons = PackCards.BringBack(pack.Id);
+                break;
             case PackStatus.PublishFailed:
                 footer = PackCards.FailedLine(pack.StatusReason ?? "unknown error");
                 break;
@@ -821,6 +861,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         PackStatus.Publishing => "Publishing is under way.",
         PackStatus.Published => "This pack is already published; it can't be changed.",
         PackStatus.Failed => "The writer failed on this pack: regenerate it.",
+        PackStatus.Discarded => "This draft was discarded: bring it back first.",
         PackStatus.NeedsFixes => "Some claims have no source: fix them first.",
         _ => "This pack can't be changed now.",
     };

@@ -26,6 +26,8 @@ public enum PackStatus
     PublishFailed = 6,
     /// <summary>The writer failed and nothing usable was produced.</summary>
     Failed = 7,
+    /// <summary>The owner decided not to use it. Nothing was posted; it can be brought back.</summary>
+    Discarded = 8,
 }
 
 public enum ClaimVerdict
@@ -169,6 +171,8 @@ public sealed class Publication
     public DateTime? PublicAt { get; set; }
     /// <summary>Day 9 (YouTube): when the video's status was last read back from YouTube.</summary>
     public DateTime? CheckedAt { get; set; }
+    /// <summary>Day 13 (YouTube): when the owner was told that a video meant to be public is still private.</summary>
+    public DateTime? StillPrivateToldAt { get; set; }
     /// <summary>Day 9 (YouTube): the Short's thumbnail was sent to YouTube.</summary>
     public bool ThumbnailSet { get; set; }
     /// <summary>Day 13 (YouTube): since when the thumbnail waits for YouTube to finish processing the video; null = nothing is waiting.</summary>

@@ -59,6 +59,8 @@ public static class ActivityActions
     public const string PackYouTubeFailed = "pack.youtube_failed";
     public const string PackInstagramPublished = "pack.instagram_published";
     public const string PackInstagramFailed = "pack.instagram_failed";
+    public const string PackDiscarded = "pack.discarded";
+    public const string PackBroughtBack = "pack.brought_back";
     public const string PackScheduled = "pack.scheduled";
     public const string ScheduleCancelled = "pack.schedule_cancelled";
     public const string ScheduleRan = "pack.schedule_ran";

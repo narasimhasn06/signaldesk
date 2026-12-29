@@ -34,7 +34,7 @@ public sealed record DraftVersionDto(int Version, bool IsCurrent, string Title, 
 public sealed record RewriteInput(string? Instruction);
 
 /// <summary>Day 9: the Short on YouTube. State: NotAllowed, NotReady, Ready, Failed, Uploading or Uploaded.</summary>
-public sealed record YouTubeDto(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool Audited, bool CanUpload,
+public sealed record YouTubeDto(string State, string Reason, bool Connected, int Remaining, int MaxPerDay, bool CanUpload,
     string? VideoId, string? Url, string? StudioUrl, string? Privacy, DateTime? ScheduledAt, DateTime? UploadedAt, DateTime? CheckedAt,
     string? UploadedByName, string? LastError, bool ByHand, bool ThumbnailSet, string? PlaylistTitle, string? Account);
 
@@ -137,6 +137,11 @@ public static class ContentEndpoints
             return LongAction(slug, id, principal, db, packs, youTube, scopes, ct, RoleRules.CanEditDrafts, "Your role cannot regenerate drafts.",
                 (service, p) => service.RegenerateAsync(p, principal.UserId().ToString(), trace, Finish));
         });
+
+        ws.MapPost("/packs/{id:guid}/{what:regex(^(discard|restore)$)}", (string slug, Guid id, string what, ClaimsPrincipal principal, SignalDeskDbContext db,
+            ContentPackService packs, ChannelPublishers youTube, HttpContext http, CancellationToken ct) =>
+            PackAction(slug, id, principal, db, packs, youTube, ct, RoleRules.CanApprove, "Only the workspace owner can discard a draft.",
+                p => what == "discard" ? packs.DiscardAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct) : packs.BringBackAsync(p, principal.UserId().ToString(), http.TraceIdentifier, ct)));
 
         // Day 8: ?channel=linkedin (the default) approves the post; ?channel=video approves the finished Short.
         ws.MapPost("/packs/{id:guid}/approve", (string slug, Guid id, string? channel, ClaimsPrincipal principal, SignalDeskDbContext db,
@@ -310,7 +315,7 @@ public static class ContentEndpoints
             return Results.Ok(new
             {
                 channels = states, canManage = RoleRules.CanConnectChannels(access.Role),
-                youTube = new { audited = yt.Value.Audited, maxUploadsPerDay = yt.Value.MaxUploadsPerDay, refreshTokenDays = yt.Value.RefreshTokenDays },
+                youTube = new { maxUploadsPerDay = yt.Value.MaxUploadsPerDay, refreshTokenDays = yt.Value.RefreshTokenDays },
             });
         });
 
@@ -580,7 +585,7 @@ public static class ContentEndpoints
             RoleRules.CanEditDrafts(access.Role) && ContentPackService.IsEditable(pack.Status),
             RoleRules.CanApprove(access.Role), packs.TelegramReady, pack.SentAt, pack.ApprovedAt, pack.ApprovedVia,
             pack.ApprovedBy is null ? null : Name(pack.ApprovedBy), video,
-            RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published),
+            RoleRules.CanEditDrafts(access.Role) && pack.Status is not (PackStatus.Writing or PackStatus.Failed or PackStatus.Published or PackStatus.Discarded),
             await YouTubeAsync(pack, access, db, youTube, ct), await InstagramAsync(pack, access, db, youTube, ct),
             await SchedulesAsync(pack, access, youTube, ct), await packs.SignalAsync(pack, topic, ct));
     }
@@ -611,7 +616,7 @@ public static class ContentEndpoints
         var s = await youTube.YouTube.StateAsync(pack, ct);
         var up = s.Upload;
         var names = await NamesAsync(db, [up?.CreatedBy ?? ""], ct);
-        return new YouTubeDto(s.State, s.Reason, s.Connected, s.Remaining, s.MaxPerDay, s.Audited,
+        return new YouTubeDto(s.State, s.Reason, s.Connected, s.Remaining, s.MaxPerDay,
             RoleRules.CanApprove(access.Role) && s.State is "Ready" or "Failed",
             up?.ExternalId, up?.Url, up?.ExternalId is { } id ? YouTubeRules.StudioUrl(id) : null, up?.Privacy, up?.ScheduledAt, up?.CreatedAt,
             up?.CheckedAt, up is null ? null : Name(names, up.CreatedBy), s.LastFailure?.Error, up is not null && up.CompositionId is null,

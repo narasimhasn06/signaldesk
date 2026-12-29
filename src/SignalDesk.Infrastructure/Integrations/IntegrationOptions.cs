@@ -68,8 +68,8 @@ public sealed class ElevenLabsOptions
     /// <summary>Measured on Day 2: Eleven Lipsync ≈ 270 credits per second of video sent.</summary>
     // Measured on the account on Day 6 (two renders): about 107-134 credits per second of face video.
     public double LipsyncCreditsPerSecond { get; set; } = 135;
-    /// <summary>Starter plan: US$5 for 30,000 credits a month.</summary>
-    public decimal UsdPerCredit { get; set; } = 0.000167m;
+    /// <summary>Creator plan: US$22 for 121,000 credits a month (Starter: US$6 for 30,000, so 0.0002).</summary>
+    public decimal UsdPerCredit { get; set; } = 0.000182m;
 }
 
 /// <summary>Echo's Telegram bot. Only the owner chat id may act on topic cards (Day 4).</summary>
@@ -133,10 +133,6 @@ public sealed class YouTubeOptions
     /// <summary>Day 13: the same guard for the owner's own videos, which are approved one by one.</summary>
     public int MaxOwnUploadsPerDay { get; set; } = 10;
     public string CategoryId { get; set; } = "28";
-    /// <summary>
-    /// False until Google's YouTube API audit passes: YouTube then keeps every API upload private, whatever is asked.
-    /// </summary>
-    public bool Audited { get; set; }
 }
 
 /// <summary>Instagram API with Instagram Login (Business Login for Instagram): no Facebook Page needed.</summary>

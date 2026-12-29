@@ -149,6 +149,27 @@ public class MetricsApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_timed_Short_that_stays_private_is_reported_once()
+    {
+        await Pack(Start.AddMinutes(-30), "Stuck <Short>", 0.5, (ContentChannel.YouTube, FakeYouTube.VideoId, null));
+        factory.YouTube.PublishAt = "2026-12-26T13:00:00Z";
+        await Tick();
+        factory.YouTube.PublishAt = null;            // YouTube drops the time once it has passed, and says private all the same
+        _clock.Now = new DateTime(2026, 12, 26, 13, 10, 0, DateTimeKind.Utc);
+        await Tick();
+        Assert.Empty(_phone.Texts);                  // ten minutes late is no problem yet
+        for (var i = 1; i <= 3; i++)
+        {
+            _clock.Now = _clock.Now.AddMinutes(31);
+            await Tick();
+        }
+        var text = Assert.Single(_phone.Texts);
+        Assert.Contains("Still private on YouTube", text);
+        Assert.Contains("Stuck &lt;Short&gt;", text);
+        Assert.Contains("26 Dec, 18:30", text);
+    }
+
+    [Fact]
     public async Task The_comment_to_pin_reaches_the_phone_once_when_the_Short_goes_public()
     {
         var pack = await Pack(Start.AddMinutes(-30), "Pinned", 0.5, (ContentChannel.YouTube, FakeYouTube.VideoId, null));

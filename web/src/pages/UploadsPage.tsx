@@ -290,9 +290,10 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
   const published = u.channels.filter(c => c.state === 'Published').map(c => c.channel)
   const planned = u.channels.filter(c => c.scheduleId).map(c => channelName[c.channel])
   const timedOnYouTube = u.channels.some(c => c.channel === 'youtube' && c.state === 'Published' && c.at)
+  const stoppable = timedOnYouTube ? ['YouTube', ...planned] : planned
   const locked = [
     planned.length > 0 && `Approved, so the texts are locked. To change them, cancel ${planned.join(' and ')} above first.`,
-    timedOnYouTube && 'YouTube already has the video and makes it public at the set time by itself. Until then YouTube calls it private; change it in YouTube Studio.',
+    timedOnYouTube && 'YouTube already has the video and makes it public at the set time by itself. Until then YouTube calls it private; change its texts in YouTube Studio.',
   ].filter(Boolean).join(' ')
   const names = open.map(c => channelName[c.channel]).join(' and ')
   const problems = [...new Set(u.channels.filter(c => c.state === 'NotReady').flatMap(c => c.problems))]
@@ -319,6 +320,10 @@ function UploadCard({ upload: u, list, base, workspace }: { upload: Upload; list
             )}
           </ChannelLine>
         ))}
+        {(timedOnYouTube || planned.length > 1) && list.canApprove && (
+          <button className="text-label text-muted underline hover:text-bad" disabled={act.isPending}
+            onClick={() => { if (window.confirm(`Stop ${stoppable.join(' and ')}?${timedOnYouTube ? ' The video stays on YouTube as private.' : ''}`)) act.mutate(() => api<UploadAction>(`${url}/schedule`, { method: 'DELETE' })) }}>{stoppable.length > 1 ? 'Cancel both' : `Cancel ${stoppable[0]}`}</button>
+        )}
       </div>
       {!u.ready && (
         <div className="flex flex-wrap items-center gap-3 text-sm">

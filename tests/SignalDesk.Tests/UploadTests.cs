@@ -351,6 +351,34 @@ public class UploadApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Cancel_both_takes_the_time_off_at_YouTube_too()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        await ConnectAsync(owner);
+        var u = await AddAsync(owner, Fields("Second thoughts"));
+        await RefusedAsync(await owner.DeleteAsync($"{Base}/{u.Id}/schedule"));       // nothing waits yet
+        var at = DateTime.UtcNow.Date.AddDays(1).AddHours(13);
+        await OkAsync(await owner.PostAsJsonAsync($"{Base}/{u.Id}/approve", new { at }));
+        await RunSchedulerAsync();
+        factory.YouTube.PublishAt = at.ToString("O");
+        try
+        {
+            var done = await OkAsync(await owner.DeleteAsync($"{Base}/{u.Id}/schedule"));
+            Assert.StartsWith("Cancelled: nothing goes public on Instagram or YouTube.", done.Message);
+        }
+        finally { factory.YouTube.PublishAt = null; }
+        var sent = JsonDocument.Parse(factory.YouTube.Updates.Last().Body).RootElement;
+        Assert.Equal(FakeYouTube.VideoId, sent.GetProperty("id").GetString());
+        Assert.Equal("private", sent.GetProperty("status").GetProperty("privacyStatus").GetString());
+        Assert.True(sent.GetProperty("status").GetProperty("containsSyntheticMedia").GetBoolean());     // the AI label survives
+        Assert.False(sent.GetProperty("status").TryGetProperty("publishAt", out _));
+        var after = await GetAsync(owner, u.Id);
+        Assert.Equal(("Published", "private", (DateTime?)null), (Of(after, "youtube").State, Of(after, "youtube").Privacy, Of(after, "youtube").At));
+        Assert.Equal("Ready", Of(after, "instagram").State);
+        await RefusedAsync(await owner.DeleteAsync($"{Base}/{u.Id}/schedule"));
+    }
+
+    [Fact]
     public async Task A_channel_that_refuses_can_be_tried_again_alone()
     {
         var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);

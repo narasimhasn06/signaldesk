@@ -176,7 +176,7 @@ Step '6. YouTube check' {
     elseif ($yt.canConnect) { $state = 'not connected yet (Settings -> Channels -> Connect YouTube)' }
     else { $state = "can't connect: $($yt.reason)" }
     Write-Host "YouTube channel: $state"
-    Write-Host ("Audited: {0}; uploads per 24 h: {1}; Google sign-in lasts {2} days" -f $ch.youTube.audited, $ch.youTube.maxUploadsPerDay, $ch.youTube.refreshTokenDays)
+    Write-Host ("Uploads per 24 h: {0}; Google sign-in lasts {1} days" -f $ch.youTube.maxUploadsPerDay, $ch.youTube.refreshTokenDays)
     if (-not $PackId) {
         $list = Invoke-RestMethod -Uri "$api/packs" -Headers $h -TimeoutSec 30
         $first = @($list.packs | Sort-Object createdAt -Descending)[0]

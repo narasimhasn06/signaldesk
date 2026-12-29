@@ -57,7 +57,7 @@ public sealed class PhoneApproval(SignalDeskDbContext db, ContentPackService pac
         if (!telegram.IsConfigured) return false;
         var c = await db.Compositions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == compositionId && x.Status == RenderStatus.Ready, ct);
         var pack = c is null ? null : await packs.FindAsync(c.PackId, ct);
-        if (c?.Url is null || pack?.SentAt is null) return false;
+        if (c?.Url is null || pack?.SentAt is null || pack.Status == PackStatus.Discarded) return false;
         var w = await db.Workspaces.AsNoTracking().SingleAsync(x => x.Id == pack.WorkspaceId, ct);
         if (w.Kind == WorkspaceKind.Fictional) return false;
         // Telegram fetches files up to 20 MB by itself; a bigger one is a link.

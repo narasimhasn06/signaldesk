@@ -24,7 +24,7 @@ public sealed record UploadChannel(string Channel, string State, string? Account
     DateTime? At, DateTime? PublicAt, string? Privacy, Guid? ScheduleId, string? Thumbnail = null);
 
 /// <summary>Day 13: the cards on the Uploads page: adding a video, its texts, and the owner's one approval.</summary>
-public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, YouTubeClient youTube, InstagramClient instagram,
+public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage, IVideoTools video, YouTubeClient youTube, YouTubeConnector connector,
     SchedulerSignal signal, IActivityLogger activity, TimeProvider clock)
 {
     public static readonly TimeSpan LinkLife = TimeSpan.FromHours(1);
@@ -241,6 +241,38 @@ public sealed class UploadService(SignalDeskDbContext db, IMediaStorage storage,
         var channel = await db.ScheduledPosts.Where(s => s.Id == scheduleId).Select(s => s.Channel).SingleAsync(ct);
         await activity.LogAsync(u.WorkspaceId, actor, ActivityActions.UploadCancelled, new { uploadId = u.Id, title = Label(u), channel = Key(channel) }, requestId, ct);
         return new(true, $"Cancelled: nothing goes to {Name(channel)}.", u);
+    }
+
+    /// <summary>
+    /// Stops everything that is not out yet, on both channels. YouTube already has a timed video and would publish it by itself, so its
+    /// publish time is taken off there; the video stays on YouTube as private.
+    /// </summary>
+    public async Task<UploadResult> CancelAllAsync(Upload u, string actor, string? requestId, CancellationToken ct)
+    {
+        var stopped = new List<string>();
+        foreach (var s in await db.ScheduledPosts.AsNoTracking().Where(s => s.UploadId == u.Id && s.Status == ScheduleStatus.Scheduled).OrderBy(s => s.Channel).ToListAsync(ct))
+            if ((await CancelAsync(u, s.Id, actor, requestId, ct)).Ok) stopped.Add(Name(s.Channel));
+        var now = Now;
+        var note = "";
+        var timed = await db.Publications.Where(p => p.UploadId == u.Id && p.Channel == ContentChannel.YouTube && p.Succeeded && p.Privacy == "private" && p.ScheduledAt > now && p.ExternalId != null).ToListAsync(ct);
+        foreach (var p in timed)
+        {
+            try
+            {
+                var (_, token) = await connector.AccessAsync(u.WorkspaceId, ct);
+                await youTube.StopPublishTimeAsync(token, p.ExternalId!, ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                return new(false, $"{(stopped.Count > 0 ? $"{string.Join(" and ", stopped)} cancelled, but " : "")}YouTube still publishes it at the set time: {ex.Message} Take the time off in YouTube Studio.", u);
+            }
+            p.ScheduledAt = null;
+            await db.SaveChangesAsync(ct);
+            await activity.LogAsync(u.WorkspaceId, actor, ActivityActions.UploadCancelled, new { uploadId = u.Id, title = Label(u), channel = YouTubeConnector.Channel }, requestId, ct);
+            stopped.Add("YouTube");
+            note = " The video stays on YouTube as private: delete it or publish it in YouTube Studio.";
+        }
+        return stopped.Count == 0 ? new(false, "Nothing is waiting any more.", u) : new(true, $"Cancelled: nothing goes public on {string.Join(" or ", stopped)}.{note}", u);
     }
 
     public static string Label(Upload u) => u.Title.Length > 0 ? u.Title : u.FileName;

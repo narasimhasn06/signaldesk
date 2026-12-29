@@ -164,7 +164,7 @@ export type TopicSettings = {
 // Day 5: content packs, claims and channels
 
 export type ChannelName = 'linkedin' | 'script' | 'youtube' | 'instagram'
-export type PackStatus = 'Writing' | 'NeedsFixes' | 'AwaitingApproval' | 'ReadyToPublish' | 'Publishing' | 'Published' | 'PublishFailed' | 'Failed'
+export type PackStatus = 'Writing' | 'NeedsFixes' | 'AwaitingApproval' | 'ReadyToPublish' | 'Publishing' | 'Published' | 'PublishFailed' | 'Failed' | 'Discarded'
 
 export type Draft = {
   channel: ChannelName
@@ -280,7 +280,6 @@ export type YouTubeState = {
   connected: boolean
   remaining: number
   maxPerDay: number
-  audited: boolean
   canUpload: boolean
   videoId: string | null
   url: string | null
@@ -333,7 +332,7 @@ export type ChannelState = {
 export type ChannelList = {
   channels: ChannelState[]
   canManage: boolean
-  youTube?: { audited: boolean; maxUploadsPerDay: number; refreshTokenDays: number }
+  youTube?: { maxUploadsPerDay: number; refreshTokenDays: number }
 }
 
 // Day 6: avatar renders and the presenter

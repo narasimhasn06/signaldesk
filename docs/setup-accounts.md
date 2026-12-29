@@ -61,7 +61,7 @@ If a key was ever pushed to GitHub: rotate it first, then tell Claude so the his
 
 ## Known limits that shape later days
 
-- **YouTube:** YouTube's help says videos uploaded by an API project it has not audited are locked as **private** (no appeal). SignalDesk uploads as private; on 23 Dec 2026 YouTube still let the owner make the upload public in YouTube Studio. If one is locked, publish by hand and paste the link (Day 9 guide). Decided 22 Dec: apply for the audit after Day 10.
+- **YouTube:** YouTube's help says videos uploaded by an API project it has not audited are locked as **private** (no appeal). In practice (23–29 Dec 2026) uploads from this project, also timed ones, went public, so the audit request was withdrawn and SignalDesk no longer asks for it. If a video that should be public stays private, Echo says so on Telegram; then publish it in YouTube Studio, or upload by hand and paste the link.
 - **Google OAuth in Testing:** refresh tokens of a Testing-status app expire after 7 days; reconnect weekly until the app is published.
 - **LinkedIn member token:** about 60 days; Day 5 adds an expiry warning.
 - **Instagram:** the video must be at a public URL when published (R2 provides it); publishing has a daily limit per account. A label for AI-made content can be set at publish time (`is_ai_generated`).

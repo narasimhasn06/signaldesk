@@ -88,6 +88,9 @@ public static class UploadEndpoints
         ws.MapPost("/{id:guid}/thumbnail/again", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, UploadService uploads, IMediaStorage storage, CancellationToken ct) =>
             ActAsync(slug, id, principal, db, uploads, storage, true, (u, _) => uploads.ThumbnailAgainAsync(u, ct), ct));
 
+        ws.MapDelete("/{id:guid}/schedule", (string slug, Guid id, ClaimsPrincipal principal, SignalDeskDbContext db, UploadService uploads, IMediaStorage storage, HttpContext http, CancellationToken ct) =>
+            ActAsync(slug, id, principal, db, uploads, storage, true, (u, _) => uploads.CancelAllAsync(u, principal.UserId().ToString(), http.TraceIdentifier, ct), ct));
+
         ws.MapDelete("/{id:guid}/schedule/{scheduleId:guid}", (string slug, Guid id, Guid scheduleId, ClaimsPrincipal principal, SignalDeskDbContext db, UploadService uploads, IMediaStorage storage, HttpContext http, CancellationToken ct) =>
             ActAsync(slug, id, principal, db, uploads, storage, true, (u, _) => uploads.CancelAsync(u, scheduleId, principal.UserId().ToString(), http.TraceIdentifier, ct), ct));
     }

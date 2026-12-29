@@ -161,6 +161,25 @@ public sealed class YouTubeClient(IHttpClientFactory http, IOptions<YouTubeOptio
             items[0].TryGetProperty("snippet", out var sn) ? Time(sn, "publishedAt") : null);
     }
 
+    /// <summary>
+    /// Takes the publish time off a waiting video, so it stays private. An update replaces the whole status, so what was set at the upload
+    /// (AI label, made for kids, licence...) is read first and sent again.
+    /// </summary>
+    public async Task StopPublishTimeAsync(string accessToken, string videoId, CancellationToken ct)
+    {
+        using var get = Api(HttpMethod.Get, $"/youtube/v3/videos?part=status&id={Uri.EscapeDataString(videoId)}", accessToken);
+        using var doc = await SendAsync(get, "video status", ct);
+        if (!doc.RootElement.TryGetProperty("items", out var items) || items.GetArrayLength() == 0) return;   // deleted: nothing can go public
+        var status = new Dictionary<string, object> { ["privacyStatus"] = "private" };
+        foreach (var keep in new[] { "license", "embeddable", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia" })
+            if (items[0].GetProperty("status").TryGetProperty(keep, out var v)) status[keep] = v.Clone();
+        using var put = Api(HttpMethod.Put, "/youtube/v3/videos?part=status", accessToken);
+        put.Content = new StringContent(JsonSerializer.Serialize(new { id = videoId, status }, Json), Encoding.UTF8, "application/json");
+        using (await SendAsync(put, "video update", ct)) { }
+        var now = await GetVideoStatusAsync(accessToken, videoId, ct);
+        if (now.PublishAt is not null || now.Privacy == "public") throw new HttpRequestException("YouTube kept the publish time.");
+    }
+
     /// <summary>Day 12: status and statistics of up to 50 videos in one call (1 quota unit). Deleted videos are left out.</summary>
     public async Task<List<YouTubeVideoNumbers>> GetNumbersAsync(string accessToken, IReadOnlyCollection<string> videoIds, CancellationToken ct)
     {

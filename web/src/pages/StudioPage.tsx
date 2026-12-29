@@ -11,10 +11,10 @@ import { ScheduleControl, ScheduledLines } from '../components/Schedule'
 
 const statusLabel: Record<PackStatus, string> = {
   Writing: 'Writing…', NeedsFixes: 'Needs fixes', AwaitingApproval: 'Waiting for approval', ReadyToPublish: 'Ready to publish',
-  Publishing: 'Publishing…', Published: 'Published', PublishFailed: 'Publish failed', Failed: 'Writer failed',
+  Publishing: 'Publishing…', Published: 'Published', PublishFailed: 'Publish failed', Failed: 'Writer failed', Discarded: 'Discarded',
 }
 const statusTone: Record<PackStatus, Tone> = {
-  Writing: 'info', NeedsFixes: 'bad', AwaitingApproval: 'warn', ReadyToPublish: 'echo', Publishing: 'info', Published: 'ok', PublishFailed: 'bad', Failed: 'bad',
+  Writing: 'info', NeedsFixes: 'bad', AwaitingApproval: 'warn', ReadyToPublish: 'echo', Publishing: 'info', Published: 'ok', PublishFailed: 'bad', Failed: 'bad', Discarded: 'neutral',
 }
 const channelLabel: Record<ChannelName, string> = { linkedin: 'LinkedIn', script: 'Short script', youtube: 'YouTube', instagram: 'Instagram' }
 
@@ -31,7 +31,11 @@ function Studio({ workspace }: { workspace: Workspace }) {
   const list = useQuery({ queryKey: ['packs', workspace.slug], queryFn: () => api<PackList>(`${base}/packs`), refetchInterval: 15_000 })
   const topicParam = params.get('topic')
   const fromTopic = topicParam ? list.data?.packs.find(p => p.topicId === topicParam)?.id : undefined
-  const selected = params.get('pack') ?? fromTopic ?? list.data?.packs[0]?.id ?? null
+  const [showDiscarded, setShowDiscarded] = useState(false)
+  const packs = list.data?.packs ?? []
+  const discarded = packs.filter(p => p.status === 'Discarded').length
+  const shown = packs.filter(p => showDiscarded || p.status !== 'Discarded' || p.id === params.get('pack'))
+  const selected = params.get('pack') ?? fromTopic ?? shown[0]?.id ?? null
   const select = (id: string) => setParams({ pack: id })
 
   return (
@@ -46,7 +50,7 @@ function Studio({ workspace }: { workspace: Workspace }) {
       {list.data && list.data.packs.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
           <nav aria-label="Content packs" className="space-y-2">
-            {list.data.packs.map(p => (
+            {shown.map(p => (
               <button key={p.id} onClick={() => select(p.id)}
                 className={`w-full rounded-card border p-3 text-left text-sm ${p.id === selected ? 'border-brand bg-surface' : 'border-line bg-surface hover:bg-sunken'}`}>
                 <span className="line-clamp-2 font-medium">{p.topicTitle}</span>
@@ -57,6 +61,9 @@ function Studio({ workspace }: { workspace: Workspace }) {
                 </span>
               </button>
             ))}
+            {discarded > 0 && (
+              <button className="px-1 text-sm text-muted underline" onClick={() => setShowDiscarded(v => !v)}>{showDiscarded ? 'Hide discarded' : `Show ${discarded} discarded`}</button>
+            )}
           </nav>
           {selected && <PackView key={selected} workspace={workspace} packId={selected} />}
         </div>
@@ -101,7 +108,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
     queryClient.invalidateQueries({ queryKey: ['packs', workspace.slug] })
   }
   const action = useMutation({
-    mutationFn: (a: 'approve' | 'approve?channel=video' | 'publish' | 'regenerate' | 'send' | 'request-approval') => apiPost<PackAction>(`${url}/${a}`),
+    mutationFn: (a: 'approve' | 'approve?channel=video' | 'publish' | 'regenerate' | 'send' | 'request-approval' | 'discard' | 'restore') => apiPost<PackAction>(`${url}/${a}`),
     onSuccess: r => { queryClient.setQueryData(['pack', workspace.slug, packId], r.pack); setMessage({ text: r.message, ok: true, at: Date.now() }); refresh() },
     onError: e => { setMessage({ text: (e as Error).message, ok: false, at: Date.now() }); refresh() },
   })
@@ -146,7 +153,7 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
         {p.statusReason && p.status !== 'Published' && <p className="mt-2 text-sm text-muted">{p.statusReason}</p>}
         {p.approvedAt && <p className="mt-1 text-label text-muted">Approved {when(p.approvedAt, workspace.timezone)} by {p.approvedByName} via {p.approvedVia}</p>}
 
-        {p.status !== 'Published' && p.status !== 'Writing' && p.status !== 'ReadyToPublish' && (p.signal.ready || p.approval.decision !== 'Publish') && (
+        {p.status !== 'Published' && p.status !== 'Writing' && p.status !== 'ReadyToPublish' && p.status !== 'Discarded' && (p.signal.ready || p.approval.decision !== 'Publish') && (
           <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${p.approval.decision === 'Blocked' ? 'bg-bad-soft text-bad' : p.approval.decision === 'Publish' ? 'bg-ok-soft text-ok' : 'bg-sunken text-muted'}`}>
             <span className="font-medium">{p.approval.decision === 'Blocked' ? 'Approval blocked: ' : 'Approve: '}</span>{p.approval.reason}
           </div>
@@ -169,7 +176,11 @@ function PackView({ workspace, packId }: { workspace: Workspace; packId: string 
             <Button onClick={() => { if (window.confirm('Publish the approved post on LinkedIn now?')) action.mutate('publish') }} disabled={action.isPending}>Publish now</Button>
           )}
           {p.canEdit && <Button variant="quiet" onClick={() => action.mutate('regenerate')} disabled={action.isPending}>{action.isPending && action.variables === 'regenerate' ? 'Rewriting (up to 5 minutes)…' : 'Regenerate'}</Button>}
-          {p.canApprove && p.telegramReady && p.status !== 'Published' && p.status !== 'Writing' && (
+          {p.canApprove && ['AwaitingApproval', 'NeedsFixes', 'Failed', 'PublishFailed'].includes(p.status) && (
+            <Button variant="quiet" onClick={() => action.mutate('discard')} disabled={action.isPending}>Discard</Button>
+          )}
+          {p.canApprove && p.status === 'Discarded' && <Button onClick={() => action.mutate('restore')} disabled={action.isPending}>Bring it back</Button>}
+          {p.canApprove && p.telegramReady && !['Published', 'Writing', 'Discarded'].includes(p.status) && (
             <Button variant="quiet" onClick={() => action.mutate('send')} disabled={action.isPending}>{p.sentAt ? 'Send to Telegram again' : 'Send to Telegram'}</Button>
           )}
           {!p.canApprove && p.canRequestApproval && (
@@ -252,7 +263,7 @@ function VideoApprovalRow({ video, canApprove, pending, timezone, onApprove }: {
   )
 }
 
-/** Day 9: upload the approved Short to YouTube (as private until the API audit passes), or record a hand upload by its link. */
+/** Day 9: upload the approved Short to YouTube (public, private or at a set time), or record a hand upload by its link. */
 function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: Pack; onDone: (r: PackAction | null, ok: boolean, text?: string) => void }) {
   const yt = pack.youTube
   const packUrl = `/api/workspaces/${workspace.slug}/packs/${pack.id}`
@@ -266,8 +277,7 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
     onSuccess: r => { setError(''); setLink(''); onDone(r, true) },
     onError: e => setError((e as Error).message),
   })
-  const lockedCopy = yt.state === 'Uploaded' && !yt.byHand && yt.privacy === 'private' && !yt.audited
-  const canRecord = pack.canApprove && yt.state !== 'NotAllowed' && yt.state !== 'Uploading' && (lockedCopy || yt.canUpload)
+  const canRecord = pack.canApprove && yt.state !== 'NotAllowed' && yt.state !== 'Uploading' && yt.canUpload
   const upload = useMutation({
     mutationFn: () => apiPost<PackAction>(url, { privacy, publishAt: schedule ? new Date(schedule).toISOString() : null }),
     onSuccess: r => { setError(''); onDone(r, true) },
@@ -284,13 +294,12 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
     onError: e => setError((e as Error).message),
   })
   const tone: Tone = yt.state === 'Uploaded' ? (yt.privacy === 'public' ? 'ok' : 'info') : yt.state === 'Failed' ? 'bad' : yt.state === 'Ready' ? 'info' : 'warn'
-  const label = yt.state === 'Uploaded' ? (lockedCopy ? 'On YouTube · private' : `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}`) : yt.state === 'Ready' ? 'Ready to upload'
+  const label = yt.state === 'Uploaded' ? `On YouTube · ${yt.privacy ?? 'private'}${yt.byHand ? ' · by hand' : ''}` : yt.state === 'Ready' ? 'Ready to upload'
     : yt.state === 'Failed' ? 'Upload failed' : yt.state === 'Uploading' ? 'Uploading…' : yt.state === 'NotAllowed' ? 'Not published here' : 'Not ready'
   const where = yt.account ? `YouTube, ${yt.account},` : 'YouTube'
   const confirmText = () => schedule
     ? `Upload this Short to ${where} now and schedule it public for ${new Date(schedule).toLocaleString()}?`
-    : yt.audited ? `Upload this Short to ${where} as ${privacy}?`
-      : `Upload this Short to ${where} as ${privacy}? Until the API audit passes, YouTube may keep it private: then make it public in YouTube Studio, or upload it by hand.`
+    : `Upload this Short to ${where} as ${privacy}?`
   return (
     <div className="mt-3 rounded-lg bg-sunken px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -333,12 +342,10 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
               <option value="public">Public</option>
             </select>
           </label>
-          {yt.audited && (
-            <label>Schedule public at (optional)
-              <input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)}
-                className="ml-2 rounded-lg border border-line bg-surface px-2 py-1" />
-            </label>
-          )}
+          <label>Schedule public at (optional)
+            <input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)}
+              className="ml-2 rounded-lg border border-line bg-surface px-2 py-1" />
+          </label>
           <Button onClick={() => { if (window.confirm(confirmText())) upload.mutate() }} disabled={upload.isPending}>
             {upload.isPending ? 'Uploading (up to a minute)…' : yt.state === 'Failed' ? 'Try the upload again' : 'Upload to YouTube'}
           </Button>
@@ -355,9 +362,6 @@ function YouTubeRow({ workspace, pack, onDone }: { workspace: Workspace; pack: P
           video gets YouTube's “altered or synthetic content” label. By uploading, you confirm that you have the rights to this video and that it
           follows the <a className="text-brand underline" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>.
         </p>
-      )}
-      {yt.canUpload && !yt.audited && (
-        <p className="mt-1 text-label text-muted">Until Google's YouTube API audit passes, uploads go up as private and YouTube may lock them; make one public in YouTube Studio, or upload by hand and paste the link.</p>
       )}
       {canRecord && (
         <form className="mt-2 flex flex-wrap items-center gap-2 text-sm" onSubmit={e => { e.preventDefault(); if (link.trim()) manual.mutate() }}>

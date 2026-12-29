@@ -187,7 +187,6 @@ Step '4. Write .local\render.env' {
         'YouTube__ClientId' = $v['GOOGLE_CLIENT_ID']
         'YouTube__ClientSecret' = $v['GOOGLE_CLIENT_SECRET']
         'YouTube__RedirectUri' = "$apiHost/api/channels/youtube/callback"
-        'YouTube__Audited' = (D 'YOUTUBE_AUDITED' 'false')
         'YouTube__RefreshTokenDays' = (D 'YOUTUBE_REFRESH_TOKEN_DAYS' '7')
         'YouTube__MaxUploadsPerDay' = (D 'YOUTUBE_MAX_UPLOADS_PER_DAY' '3')
         'Instagram__AccessToken' = $v['INSTAGRAM_ACCESS_TOKEN']

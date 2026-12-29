@@ -100,9 +100,9 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
 
         var packs = await (from p in db.ContentPacks.AsNoTracking()
                            join t in db.Topics.AsNoTracking() on p.TopicId equals t.Id
-                           where p.WorkspaceId == w.Id && p.UpdatedAt >= since
+                           where p.WorkspaceId == w.Id && p.UpdatedAt >= since && p.Status != PackStatus.Discarded
                            orderby p.UpdatedAt descending
-                           select new { p.Id, p.Status, p.VideoApprovedAt, p.VideoCompositionId, t.Title }).ToListAsync(ct);
+                           select new { p.Id, p.Status, p.VideoApprovedAt, p.VideoCompositionId, p.Notes, t.Title, t.Trust }).ToListAsync(ct);
         var ids = packs.Select(p => p.Id).ToList();
         var shorts = (await db.Compositions.AsNoTracking().Where(c => ids.Contains(c.PackId) && c.Status == RenderStatus.Ready)
             .Select(c => new { c.Id, c.PackId, c.FinishedAt }).ToListAsync(ct)).GroupBy(c => c.PackId).ToDictionary(g => g.Key, g => g.MaxBy(c => c.FinishedAt)!.Id);
@@ -111,9 +111,17 @@ public sealed class EchoDesk(SignalDeskDbContext db, IActivityLogger activity, S
             .Select(s => new { s.PackId, s.Channel }).ToListAsync(ct);
         var connected = await db.ChannelConnections.AsNoTracking().Where(c => c.WorkspaceId == w.Id).ToListAsync(ct);
 
+        var min = await db.TopicSettings.Where(s => s.WorkspaceId == w.Id).Select(s => (int?)s.MinTrust).SingleOrDefaultAsync(ct) ?? Core.Trust.TrustScoring.DefaultMinTrust;
         foreach (var p in packs)
         {
             var link = $"/studio?pack={p.Id}";
+            // Never "approve" for a draft that Echo itself would not post.
+            var advisedAgainst = p.Trust < min || p.Notes.Any(n => n.StartsWith(FinalEditor.NotWorth, StringComparison.Ordinal));
+            if (advisedAgainst && p.Status is (PackStatus.AwaitingApproval or PackStatus.NeedsFixes))
+            {
+                list.Add(new($"Discard, or look at why Echo would not post it: {p.Title}", link));
+                continue;
+            }
             if (p.Status == PackStatus.AwaitingApproval) list.Add(new($"Approve the LinkedIn post: {p.Title}", link));
             if (p.Status == PackStatus.NeedsFixes) list.Add(new($"Check a line in the LinkedIn post: {p.Title}", link));
             if (p.Status == PackStatus.PublishFailed) list.Add(new($"LinkedIn refused the post: {p.Title}", link));

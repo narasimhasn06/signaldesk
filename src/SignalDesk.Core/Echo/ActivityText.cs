@@ -31,6 +31,8 @@ public static class ActivityText
             ActivityActions.PackApproved => "Approved the LinkedIn post",
             ActivityActions.PackVideoApproved => "Approved the Short",
             ActivityActions.PackApprovalRequested => "Asked the owner to approve",
+            ActivityActions.PackDiscarded => "Discarded a draft",
+            ActivityActions.PackBroughtBack => "Brought a discarded draft back",
             ActivityActions.PackScheduled => $"Scheduled a post for {Channel()}",
             ActivityActions.ScheduleCancelled => $"Cancelled the {Channel()} schedule",
             ActivityActions.PackPublished => "Published on LinkedIn",

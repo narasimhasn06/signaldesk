@@ -434,7 +434,6 @@ function ChannelsCard({ workspace }: { workspace: Workspace }) {
             {yt.connected && !yt.expired && q.data?.canManage && <PlaylistPicker workspace={workspace} />}
             {yt.canConnect && ytInfo && (
               <ul className="mt-2 space-y-1 text-label text-muted">
-                {!ytInfo.audited && <li>Uploads go up as <strong>private</strong>: make them public in YouTube Studio. Until Google's YouTube API audit passes, YouTube may lock an upload private; then upload it by hand and paste the link in the Studio.</li>}
                 {ytInfo.refreshTokenDays > 0 && <li>While the Google app is in Testing, the connection lasts {ytInfo.refreshTokenDays} days: reconnect weekly.</li>}
                 <li>Sign in with the Google account that owns {workspace.name}’s channel. While the Google app is in Testing, that account must be one of its test users.</li>
                 {workspace.newsShift && <li>At most {ytInfo.maxUploadsPerDay} uploads by Echo in any 24 hours, so a mistake can't flood the channel (your own videos don't count).</li>}

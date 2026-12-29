@@ -36,6 +36,7 @@ Thumbs.db
 
 # Hand-over files Claude drops into the folder (archives it unpacks)
 .claude-outputs/
+Claude outputs/
 
 # Day 2 check script output (test video, R2 test file)
 .local/

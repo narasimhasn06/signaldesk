@@ -48,6 +48,7 @@ public sealed class RenderService(SignalDeskDbContext db, ElevenLabsClient eleve
         if (running is not null) return new(true, "A render of this pack is already under way.", running);
 
         if (pack.Status is PackStatus.Writing or PackStatus.Failed) return new(false, "The pack has no finished script yet.");
+        if (pack.Status == PackStatus.Discarded) return new(false, "This draft was discarded: bring it back first.");
         var script = ContentPackService.Current(pack, ContentChannel.Script);
         if (script is null || string.IsNullOrWhiteSpace(script.Body)) return new(false, "The pack has no Short script.");
         var unsupported = pack.Claims.Count(c => c.Channel == ContentChannel.Script && c.Verdict == ClaimVerdict.Unsupported);

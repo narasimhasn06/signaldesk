@@ -84,6 +84,10 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
                 return await phone.ApproveTextAsync(pack, true, actor, ct);
             case PackCards.Cancel:
                 return await phone.CancelTextAsync(pack, actor, ct);
+            case PackCards.Discard:
+                return (await packs.DiscardAsync(pack, actor, null, ct)).Message;
+            case PackCards.Restore:
+                return (await packs.BringBackAsync(pack, actor, null, ct)).Message;
             case PackCards.PostNow:
                 return (await packs.ApproveAsync(pack, actor, "telegram", null, ct)).Message;
             case PackCards.Edit:

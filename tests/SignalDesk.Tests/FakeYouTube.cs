@@ -42,7 +42,9 @@ public sealed class FakeYouTube : HttpMessageHandler
     public ConcurrentDictionary<string, bool> Deleted { get; } = new();
 
     public IEnumerable<Call> UploadStarts => Calls.Where(c => c.Method == "POST" && c.Path == "/upload/youtube/v3/videos");
-    public IEnumerable<Call> UploadPuts => Calls.Where(c => c.Method == "PUT");
+    public IEnumerable<Call> UploadPuts => Calls.Where(c => c.Method == "PUT" && c.Path == "/upload/session/1");
+    /// <summary>Day 13: changes to a video that is already there (videos.update).</summary>
+    public IEnumerable<Call> Updates => Calls.Where(c => c.Method == "PUT" && c.Path == "/youtube/v3/videos");
     public IEnumerable<Call> Revokes => Calls.Where(c => c.Path == "/revoke");
     public IEnumerable<Call> Thumbnails => Calls.Where(c => c.Path == "/upload/youtube/v3/thumbnails/set");
     public IEnumerable<Call> PlaylistInserts => Calls.Where(c => c.Method == "POST" && c.Path == "/youtube/v3/playlistItems");
@@ -54,7 +56,7 @@ public sealed class FakeYouTube : HttpMessageHandler
         var body = "";
         if (request.Content is not null)
         {
-            if (request.Method == HttpMethod.Put || uri.AbsolutePath.EndsWith("/thumbnails/set", StringComparison.Ordinal)) bytes = (await request.Content.ReadAsByteArrayAsync(ct)).LongLength;
+            if ((request.Method == HttpMethod.Put && uri.AbsolutePath != "/youtube/v3/videos") || uri.AbsolutePath.EndsWith("/thumbnails/set", StringComparison.Ordinal)) bytes = (await request.Content.ReadAsByteArrayAsync(ct)).LongLength;
             else body = await request.Content.ReadAsStringAsync(ct);
         }
         Calls.Enqueue(new Call(request.Method.Method, uri.Host, uri.AbsolutePath, uri.Query, body, request.Headers.Authorization?.Parameter, bytes,
@@ -101,9 +103,12 @@ public sealed class FakeYouTube : HttpMessageHandler
                     : Json(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
             case "/youtube/v3/videos" when uri.Query.Contains("part=processingDetails", StringComparison.Ordinal):
                 return Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","processingDetails":{"processingStatus":"{{{Processing}}}"}}]}""");
+            case "/youtube/v3/videos" when request.Method == HttpMethod.Put:
+                if (!body.Contains("publishAt", StringComparison.Ordinal)) PublishAt = null;
+                return Json(HttpStatusCode.OK, "{}");
             case "/youtube/v3/videos":
                 return uri.Query.Contains(VideoId, StringComparison.Ordinal) && !Deleted.ContainsKey(VideoId)
-                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","status":{"uploadStatus":"processed","privacyStatus":"{{{PrivacyNow}}}"{{{(PublishAt is null ? "" : $",\"publishAt\":\"{PublishAt}\"")}}}},"snippet":{"publishedAt":"{{{PublishedAt}}}"},"statistics":{"viewCount":"{{{Views}}}","likeCount":"6"}}]}""")
+                    ? Json(HttpStatusCode.OK, $$$"""{"items":[{"id":"{{{VideoId}}}","status":{"uploadStatus":"processed","privacyStatus":"{{{PrivacyNow}}}","containsSyntheticMedia":true{{{(PublishAt is null ? "" : $",\"publishAt\":\"{PublishAt}\"")}}}},"snippet":{"publishedAt":"{{{PublishedAt}}}"},"statistics":{"viewCount":"{{{Views}}}","likeCount":"6"}}]}""")
                     : Json(HttpStatusCode.OK, """{"items":[]}""");
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);

@@ -207,6 +207,48 @@ public class EchoApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_draft_can_be_discarded_and_brought_back_and_Echo_never_asks_to_approve_what_it_advises_against()
+    {
+        var now = DateTime.UtcNow;
+        var (app, inbox, _) = App();
+        using var _app = app;
+        var weak = await PackAsync(app.Services, PackStatus.AwaitingApproval, now, "Thin story", trust: 30);
+        var good = await PackAsync(app.Services, PackStatus.AwaitingApproval, now, "Good story");
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        async Task<List<string>> WaitingAsync() => (await owner.GetFromJsonAsync<JsonElement>($"/api/workspaces/{Slug}/echo/standup")).GetProperty("waiting").EnumerateArray().Select(x => x.GetProperty("text").GetString()!).ToList();
+        Assert.Equal(["Approve the LinkedIn post: Good story", "Discard, or look at why Echo would not post it: Thin story"], (await WaitingAsync()).Order());
+
+        // From the phone: discarded, its message says so and offers the way back.
+        await InAsync(app, async s => await s.GetRequiredService<SignalDeskDbContext>().ContentPacks.Where(p => p.Id == weak.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.TelegramMessageId, 7)));
+        async Task TapAsync(string data)
+        {
+            using var update = JsonDocument.Parse($$"""{"callback_query":{"id":"cb","from":{"id":{{ApiFactory.TelegramOwner}}},"message":{"message_id":7},"data":"{{data}}"} }""");
+            await InAsync(app, s => s.GetRequiredService<TelegramUpdateHandler>().HandleAsync(update.RootElement));
+        }
+        await TapAsync($"pd:{weak.Id:N}");
+        Assert.Contains(inbox.Sent, x => x.Url.EndsWith("/editMessageText", StringComparison.Ordinal) && x.Body.Contains($"pb:{weak.Id:N}", StringComparison.Ordinal) && x.Body.Contains("Discarded", StringComparison.Ordinal));
+        Assert.Equal(["Approve the LinkedIn post: Good story"], await WaitingAsync());
+        var url = $"/api/workspaces/{Slug}/packs/{weak.Id}";
+        foreach (var no in new[] { "approve", "regenerate", "render" }) Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsync($"{url}/{no}", null)).StatusCode);
+        await TapAsync($"pb:{weak.Id:N}");
+        Assert.Equal("AwaitingApproval", (await owner.GetFromJsonAsync<JsonElement>(url)).GetProperty("status").GetString());
+
+        // On the web: the owner only, and never while a post of it is planned or out.
+        var editor = await factory.SignedInClientAsync(DemoSeeder.EditorEmail);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsync($"{url}/discard", null)).StatusCode);
+        (await owner.PostAsync($"{url}/discard", null)).EnsureSuccessStatusCode();
+        await InAsync(app, async s =>
+        {
+            var db = s.GetRequiredService<SignalDeskDbContext>();
+            db.ScheduledPosts.Add(new ScheduledPost { WorkspaceId = _ws, PackId = good.Id, Channel = ContentChannel.LinkedIn, DueAt = now.AddDays(1), CreatedAt = now, CreatedBy = "test" });
+            return await db.SaveChangesAsync();
+        });
+        var refused = await owner.PostAsync($"/api/workspaces/{Slug}/packs/{good.Id}/discard", null);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("cancel it first", await refused.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task The_mornings_topics_go_out_by_email_once_and_again_when_it_was_refused()
     {
         var (app, inbox, clock) = App(new DateTimeOffset(2026, 12, 30, 1, 10, 0, TimeSpan.Zero));   // Wednesday 06:40 in India

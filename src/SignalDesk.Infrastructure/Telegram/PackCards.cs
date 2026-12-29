@@ -15,6 +15,8 @@ public static class PackCards
     public const string TextOnly = "pl";
     public const string WithVideo = "pv";
     public const string Cancel = "pc";
+    public const string Discard = "pd";
+    public const string Restore = "pb";
     public const string VideoYes = "va";
     public const string VideoNo = "vn";
     public const string VideoCancel = "vc";
@@ -34,10 +36,13 @@ public static class PackCards
             rows.Add([video ? B("📝 Without video", TextOnly) : B("🎬 With video", WithVideo), B("🚀 Post now", PostNow)]);
         }
         rows.Add([B("✏️ Edit on web", Edit), B("🔄 Rewrite", Regenerate)]);
+        rows.Add([B("🗑 Discard", Discard)]);
         return rows;
     }
 
     public static IReadOnlyList<IReadOnlyList<InlineButton>> TextUndo(Guid packId) => [[new InlineButton("↩️ Cancel this post", $"{Cancel}:{packId:N}")]];
+
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> BringBack(Guid packId) => [[new InlineButton("↩️ Bring it back", $"{Restore}:{packId:N}")]];
 
     /// <summary>Under a finished video; without a slot it can only be put aside.</summary>
     public static IReadOnlyList<IReadOnlyList<InlineButton>> VideoButtons(Guid compositionId, string? slot) => slot is null
@@ -46,7 +51,7 @@ public static class PackCards
 
     public static IReadOnlyList<IReadOnlyList<InlineButton>> VideoUndo(Guid compositionId) => [[new InlineButton("↩️ Cancel the video posts", $"{VideoCancel}:{compositionId:N}")]];
 
-    public static (string Action, Guid PackId)? ParseCallback(string? data) => Parse(data, [Approve, Edit, Regenerate, PostNow, TextOnly, WithVideo, Cancel]);
+    public static (string Action, Guid PackId)? ParseCallback(string? data) => Parse(data, [Approve, Edit, Regenerate, PostNow, TextOnly, WithVideo, Cancel, Discard, Restore]);
 
     public static (string Action, Guid CompositionId)? ParseVideoCallback(string? data) => Parse(data, [VideoYes, VideoNo, VideoCancel]);
 
