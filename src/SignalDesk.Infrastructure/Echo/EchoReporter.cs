@@ -16,13 +16,14 @@ using SignalDesk.Infrastructure.Telegram;
 
 namespace SignalDesk.Infrastructure.Echo;
 
-/// <summary>Day 11: sends the daily stand-up (Telegram) and the weekly report (email), each once per period even across restarts.</summary>
+/// <summary>Day 11: sends the daily stand-up (Telegram) and the weekly report and the morning's topics (email), each once per period even across restarts.</summary>
 public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsDesk metrics, TelegramClient telegram, IEmailSender email, IActivityLogger activity,
     IOptions<ContentOptions> content, TimeProvider clock, ILogger<EchoReporter> log)
 {
     public const int MaxAttempts = 3;
     public static readonly TimeSpan StandupCatchUp = TimeSpan.FromHours(4);
     public static readonly TimeSpan WeeklyCatchUp = TimeSpan.FromHours(24);
+    public static readonly TimeSpan TopicsCatchUp = TimeSpan.FromHours(2);
     public static readonly TimeOnly WeeklyAt = new(9, 0);
 
     private string Web => content.Value.WebBaseUrl.TrimEnd('/');
@@ -42,10 +43,32 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsD
             var monday = LocalTime.Monday(today);
             if (s.ReportEnabled && s.ReportEmail.Length > 0 && email.IsReady && Due(LocalTime.ToUtc(monday, WeeklyAt, w.Timezone), WeeklyCatchUp))
                 sent += await OnceAsync(w, EchoReportKind.Weekly, monday, () => SendWeeklyAsync(w, monday.AddDays(-7), s.ReportEmail, false, ct), ct) ? 1 : 0;
+            // The shift sends the topics itself; this is the second and third try when the email didn't go out.
+            if (await db.EchoReports.AnyAsync(r => r.WorkspaceId == w.Id && r.Kind == EchoReportKind.Topics && r.Period == today && r.SentAt == null && r.Attempts < MaxAttempts && r.CreatedAt > now - TopicsCatchUp, ct))
+                sent += await EmailTopicsAsync(w, ct) ? 1 : 0;
         }
         return sent;
 
         bool Due(DateTime at, TimeSpan late) => now >= at && now - at <= late;
+    }
+
+    /// <summary>After the morning shift: today's topics to the owner's address, once a day. False when it is off, not set up, already sent or refused.</summary>
+    public async Task<bool> EmailTopicsAsync(Workspace w, CancellationToken ct)
+    {
+        var s = await desk.SettingsAsync(w.Id, ct);
+        if (w.Kind != WorkspaceKind.Real || !s.TopicsEmailEnabled || s.ReportEmail.Length == 0 || !email.IsReady) return false;
+        return await OnceAsync(w, EchoReportKind.Topics, desk.Today(w), () => SendTopicsAsync(w, s.ReportEmail, ct), ct);
+    }
+
+    /// <summary>The cards of today that still wait for a decision; says so when there are none.</summary>
+    public async Task<string> SendTopicsAsync(Workspace w, string to, CancellationToken ct)
+    {
+        var today = desk.Today(w);
+        var (from, _) = LocalTime.Range(today, 1, w.Timezone);
+        var topics = await db.Topics.AsNoTracking().Where(t => t.WorkspaceId == w.Id && t.BuiltAt >= from && (t.Status == TopicStatus.Card || t.Status == TopicStatus.NeedsLook)).OrderBy(t => t.Rank).ToListAsync(ct);
+        var (subject, html) = TopicsEmail.Build(w, topics.Where(t => t.Status == TopicStatus.Card).ToList(), topics.Count(t => t.Status == TopicStatus.NeedsLook), today, Web);
+        await email.SendAsync(to, subject, Plain(html), html, ct);
+        return subject;
     }
 
     private async Task<bool> OnceAsync(Workspace w, EchoReportKind kind, DateOnly period, Func<Task<string>> send, CancellationToken ct)
@@ -62,7 +85,7 @@ public sealed class EchoReporter(SignalDeskDbContext db, EchoDesk desk, MetricsD
             row.SentAt = clock.GetUtcNow().UtcDateTime;
             row.Error = null;
             await db.SaveChangesAsync(CancellationToken.None);
-            await activity.LogAsync(w.Id, "echo", kind == EchoReportKind.Standup ? ActivityActions.EchoStandupSent : ActivityActions.EchoReportSent, new { period }, null, CancellationToken.None);
+            await activity.LogAsync(w.Id, "echo", kind switch { EchoReportKind.Standup => ActivityActions.EchoStandupSent, EchoReportKind.Topics => ActivityActions.EchoTopicsEmailed, _ => ActivityActions.EchoReportSent }, new { period }, null, CancellationToken.None);
             return true;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

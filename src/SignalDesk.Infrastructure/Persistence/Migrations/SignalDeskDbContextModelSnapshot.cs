@@ -889,6 +889,12 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("standup_enabled");
 
+                    b.Property<bool>("TopicsEmailEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("topics_email_enabled");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");

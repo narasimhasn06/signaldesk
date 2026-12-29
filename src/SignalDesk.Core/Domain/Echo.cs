@@ -13,6 +13,8 @@ public sealed class EchoSettings
     /// <summary>The weekly report email, Mondays at 09:00. Needs <see cref="ReportEmail"/>.</summary>
     public bool ReportEnabled { get; set; } = true;
     public string ReportEmail { get; set; } = "";
+    /// <summary>The morning's topics by email too, right after the shift, to <see cref="ReportEmail"/>.</summary>
+    public bool TopicsEmailEnabled { get; set; } = true;
     /// <summary>L3: Echo may post a LinkedIn draft by itself only when its topic mentions one of these. Empty = never.</summary>
     public List<string> AutoPostTopics { get; set; } = [];
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -50,6 +52,8 @@ public enum EchoReportKind
 {
     Standup = 0,
     Weekly = 1,
+    /// <summary>The morning's topics by email.</summary>
+    Topics = 2,
 }
 
 /// <summary>A stand-up or weekly report for one period: one row each, so a restart never sends it twice.</summary>
@@ -58,7 +62,7 @@ public sealed class EchoReport
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkspaceId { get; set; }
     public EchoReportKind Kind { get; set; }
-    /// <summary>The local day (stand-up) or the Monday the week starts on (weekly).</summary>
+    /// <summary>The local day (stand-up, topics) or the Monday the week starts on (weekly).</summary>
     public DateOnly Period { get; set; }
     public string Text { get; set; } = "";
     public int Attempts { get; set; }

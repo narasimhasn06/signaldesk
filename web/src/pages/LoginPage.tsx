@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/session'
 
 const demoEmail = import.meta.env.VITE_DEMO_EMAIL as string | undefined
@@ -9,18 +9,20 @@ const input = 'mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2'
 export default function LoginPage() {
   const { me, login } = useAuth()
   const navigate = useNavigate()
+  // Back to the page that asked for the sign-in, such as the Topics link in an email.
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  if (me) return <Navigate to="/" replace />
+  if (me) return <Navigate to={from} replace />
 
   async function run(e: string, p: string) {
     setBusy(true)
     setError('')
     try {
       await login(e, p)
-      navigate('/', { replace: true })
+      navigate(from, { replace: true })
     } catch (err) {
       setError((err as Error).message)
     } finally {

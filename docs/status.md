@@ -32,6 +32,12 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 29 Dec 2026 — Topics by email (point 3 of the reliability plan)
+
+- After the 06:30 shift the topic cards also go to the owner's email address (Echo page), once a day, with up to 3 tries. An empty morning is said there too. The email links to the Topics page and has no pick button: mail programs open links by themselves.
+- Echo page: one address, two switches (topics, weekly report) and "Send today's topics now". Migration `Day13TopicsEmail`.
+- Signing in goes back to the page that was asked for, and `?ws=` in a link opens the right workspace. **392 automated tests.**
+
 ### 29 Dec 2026 — A reprint is not a second source
 
 - Raised by a reader on LinkedIn: news sites copy the same press release, so two sources can be one. Echo now compares the texts: a report whose text is 40% or more word for word the original's, or another report's, earns no confirmation points, and the card says which site it repeats. A release told again in new words is not caught.

@@ -207,6 +207,60 @@ public class EchoApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_mornings_topics_go_out_by_email_once_and_again_when_it_was_refused()
+    {
+        var (app, inbox, clock) = App(new DateTimeOffset(2026, 12, 30, 1, 10, 0, TimeSpan.Zero));   // Wednesday 06:40 in India
+        using var _app = app;
+        List<JsonElement> Mails() => inbox.Sent.Where(x => x.Url.EndsWith("/v3/smtp/email", StringComparison.Ordinal)).Select(x => JsonDocument.Parse(x.Body).RootElement).ToList();
+        Task<bool> SendAsync() => InAsync(app, async s => await s.GetRequiredService<EchoReporter>().EmailTopicsAsync(await s.GetRequiredService<SignalDeskDbContext>().Workspaces.AsNoTracking().SingleAsync(w => w.Id == _ws), CancellationToken.None));
+        var shift = new Shift { WorkspaceId = _ws, StartedAt = clock.Now.UtcDateTime, FinishedAt = clock.Now.UtcDateTime, Status = ShiftStatus.Succeeded, StartedBy = "test" };
+        Topic T(string title, TopicStatus status, int rank, int daysAgo = 0) => new()
+        {
+            WorkspaceId = _ws, ShiftId = shift.Id, Title = title, Status = status, Rank = rank, Score = 71, Trust = 90, BuiltAt = clock.Now.UtcDateTime.AddDays(-daysAgo), NewestAt = clock.Now.UtcDateTime,
+            WhatHappened = "It <happened>.", Links = ["https://www.example.com/a?b=1&c=2", "javascript:alert(1)"],
+        };
+        await InAsync(app, async s =>
+        {
+            var db = s.GetRequiredService<SignalDeskDbContext>();
+            db.Shifts.Add(shift);
+            db.Topics.AddRange(T("Second & last", TopicStatus.Card, 2), T("First story", TopicStatus.Card, 1), T("Came close", TopicStatus.NeedsLook, 3), T("Yesterday's", TopicStatus.Card, 1, daysAgo: 1));
+            return await db.SaveChangesAsync();
+        });
+        Assert.False(await SendAsync());                                 // no address yet
+        await InAsync(app, async s =>
+        {
+            var db = s.GetRequiredService<SignalDeskDbContext>();
+            db.EchoSettings.Add(new EchoSettings { WorkspaceId = _ws, ReportEmail = "me@example.com", StandupEnabled = false, ReportEnabled = false });
+            return await db.SaveChangesAsync();
+        });
+
+        inbox.Refuse = true;
+        Assert.False(await SendAsync());
+        inbox.Refuse = false;
+        inbox.Sent.Clear();
+        clock.Now = clock.Now.AddMinutes(1);
+        for (var i = 0; i < 2; i++) await InAsync(app, s => s.GetRequiredService<EchoReporter>().RunDueAsync(CancellationToken.None));
+        Assert.False(await SendAsync());                                 // a second shift the same day
+        var mail = Assert.Single(Mails());
+        Assert.Equal("Wed 30 Dec: 2 topics, first \"First story\"", mail.GetProperty("subject").GetString());
+        var html = mail.GetProperty("htmlContent").GetString()!;
+        Assert.True(html.IndexOf("First story", StringComparison.Ordinal) < html.IndexOf("Second &amp; last", StringComparison.Ordinal));
+        Assert.Contains("It &lt;happened&gt;.", html);
+        Assert.Contains("href=\"https://www.example.com/a?b=1&amp;c=2\"", html);
+        Assert.Contains($"href=\"https://desk.test/topics?ws={Slug}\"", html);
+        foreach (var no in new[] { "javascript:", "Came close", "Yesterday" }) Assert.DoesNotContain(no, html);
+
+        // An empty morning says so, and the switch turns it off.
+        clock.Now = clock.Now.AddDays(1);
+        Assert.True(await SendAsync());
+        Assert.Equal("Thu 31 Dec: no topic passed today", Mails()[^1].GetProperty("subject").GetString());
+        clock.Now = clock.Now.AddDays(1);
+        await InAsync(app, async s => await s.GetRequiredService<SignalDeskDbContext>().EchoSettings.Where(x => x.WorkspaceId == _ws).ExecuteUpdateAsync(u => u.SetProperty(x => x.TopicsEmailEnabled, false)));
+        Assert.False(await SendAsync());
+        await InAsync(app, async s => await s.GetRequiredService<SignalDeskDbContext>().EchoReports.Where(r => r.WorkspaceId != _ws).ExecuteDeleteAsync());
+    }
+
+    [Fact]
     public async Task The_timesheet_adds_up_to_the_cost_entries()
     {
         var (app, _, _) = App();
@@ -284,7 +338,7 @@ public class EchoApiTests(ApiFactory factory) : IAsyncLifetime
         object Input(string level, string at = "18:00", string email = "", params string[] topics) => new { permissionLevel = level, standupEnabled = true, standupAt = at, reportEnabled = true, reportEmail = email, autoPostTopics = topics };
         var url = $"/api/workspaces/{Slug}/echo";
 
-        foreach (var path in new[] { "pause", "resume", "standup/send", "report/test" })
+        foreach (var path in new[] { "pause", "resume", "standup/send", "report/test", "topics/test" })
             Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsync($"{url}/{path}", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync($"{url}/settings", Input("L1"))).StatusCode);
         Assert.Equal(JsonValueKind.Null, (await editor.GetFromJsonAsync<JsonElement>(url)).GetProperty("settings").ValueKind);   // the owner's address stays private

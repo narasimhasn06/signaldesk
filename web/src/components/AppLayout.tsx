@@ -21,8 +21,9 @@ const pages = [
 
 export default function AppLayout() {
   const { me, ready } = useAuth()
+  const { pathname, search } = useLocation()
   if (!ready) return <p className="p-8 text-muted">Loading…</p>
-  if (!me) return <Navigate to="/login" replace />
+  if (!me) return <Navigate to="/login" replace state={{ from: pathname + search }} />
   return (
     <WorkspaceProvider>
       <Shell />

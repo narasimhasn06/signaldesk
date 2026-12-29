@@ -236,10 +236,11 @@ function SettingsForm({ base, echo, settings, onSaved }: { base: string; echo: E
     mutationFn: () => apiPut<EchoMessage>(`${base}/settings`, { ...form, permissionLevel: level }),
     onSuccess: r => { onSaved(r.echo); if (r.echo.permissionLevel !== echo.permissionLevel) void refresh() },
   })
-  const send = useMutation({ mutationFn: (path: 'standup/send' | 'report/test') => apiPost<{ message: string }>(`${base}/${path}`) })
+  const send = useMutation({ mutationFn: (path: 'standup/send' | 'topics/test' | 'report/test') => apiPost<{ message: string }>(`${base}/${path}`) })
   const fields = save.error instanceof ApiError ? save.error.fields : {}
   const dirty = level !== echo.permissionLevel || JSON.stringify(form) !== JSON.stringify(settings)
   const set = <K extends keyof EchoSettings>(k: K, v: EchoSettings[K]) => setForm(f => ({ ...f, [k]: v }))
+  const canMail = !send.isPending && !dirty && echo.emailReady && settings.reportEmail !== ''
   const problem = (k: string) => fields[k]?.map(m => <p key={m} className="mt-1 text-label text-bad">{m}</p>)
 
   return (
@@ -277,13 +278,17 @@ function SettingsForm({ base, echo, settings, onSaved }: { base: string; echo: E
           <Button variant="quiet" className="mt-2" onClick={() => send.mutate('standup/send')} disabled={send.isPending || !echo.telegramReady}>Send it now</Button>
         </div>
         <div className="text-sm">
-          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={form.reportEnabled} onChange={e => set('reportEnabled', e.target.checked)} /> Weekly report by email</label>
-          <label className="mt-2 block">Mondays at 09:00, to
+          <label className="block"><span className="font-medium">Your email address</span>
             <input type="email" value={form.reportEmail} placeholder="you@example.com" onChange={e => set('reportEmail', e.target.value)} className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2" /></label>
           {problem('reportEmail')}
-          {!echo.emailReady && <p className="mt-1 text-label text-warn">Email is not set up on this server yet, so no report is sent.</p>}
-          <Button variant="quiet" className="mt-2" onClick={() => send.mutate('report/test')} disabled={send.isPending || dirty || !echo.emailReady || settings.reportEmail === ''}>Send a test report</Button>
-          {dirty && settings.reportEmail !== form.reportEmail && <span className="ml-2 text-label text-muted">Save first</span>}
+          {!echo.emailReady && <p className="mt-1 text-label text-warn">Email is not set up on this server yet, so nothing is sent.</p>}
+          <label className="mt-3 flex items-center gap-2"><input type="checkbox" checked={form.topicsEmailEnabled} onChange={e => set('topicsEmailEnabled', e.target.checked)} /> Topics by email, after the morning shift</label>
+          <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={form.reportEnabled} onChange={e => set('reportEnabled', e.target.checked)} /> Weekly report by email, Mondays at 09:00</label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="quiet" onClick={() => send.mutate('topics/test')} disabled={!canMail}>Send today’s topics now</Button>
+            <Button variant="quiet" onClick={() => send.mutate('report/test')} disabled={!canMail}>Send a test report</Button>
+          </div>
+          {dirty && <p className="mt-1 text-label text-muted">Save your changes first.</p>}
         </div>
       </div>
       {send.data && <p role="status" className="mt-3 text-sm text-ok">{send.data.message}</p>}

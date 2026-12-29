@@ -10,7 +10,7 @@
 
 | Time (IST) | Work |
 | --- | --- |
-| 06:30 | Reads the news sources, groups stories, opens the original pages, scores each topic and sends the good ones to Telegram |
+| 06:30 | Reads the news sources, groups stories, opens the original pages, scores each topic and sends the good ones to Telegram and by email |
 | When you pick a topic | Writes the LinkedIn post, video script, YouTube text and Instagram caption, then checks each claim |
 | When you approve the text | Gives the LinkedIn post the next free day at 12:00 and, when the topic suits a Short, starts the video |
 | While it makes the video | Records the voice and lip-synced face, adds captions and cards, and finishes the Short |
@@ -59,7 +59,7 @@ flowchart LR
 - Channel tokens are encrypted in the database. Roles: Owner, Editor, Viewer.
 - Every action and every outside call is on the Activity page.
 - A backup script saves the database, then restores the copy to prove it works.
-- CI runs the build, 391 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
+- CI runs the build, 392 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
 
 ![Metrics page with views per channel, AI cost and stories](docs/images/metrics.png)
 

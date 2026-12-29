@@ -48,6 +48,7 @@ public static class ActivityText
             ActivityActions.EchoResumed => "Resumed Echo",
             ActivityActions.EchoStandupSent => "Sent the daily stand-up",
             ActivityActions.EchoReportSent => "Sent the weekly report",
+            ActivityActions.EchoTopicsEmailed => "Sent the morning's topics by email",
             ActivityActions.EchoAutoPost => "Planned a LinkedIn post without asking (permission L3)",
             ActivityActions.PackYouTubeDressed => "Set the Short's thumbnail and playlist on YouTube",
             ActivityActions.MetricsRead => $"Read the numbers of {N("posts")} post{(N("posts") == 1 ? "" : "s")}",

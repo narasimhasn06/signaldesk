@@ -419,7 +419,7 @@ export type RenderEstimate = { characters: number; faceSeconds: number; credits:
 
 export type EchoKpis = { days: number; published: Record<string, number>; packs: number; readyUntouched: number; medianApprovalMinutes: number | null; usdPerStory: number | null }
 
-export type EchoSettings = { standupEnabled: boolean; standupAt: string; reportEnabled: boolean; reportEmail: string; autoPostTopics: string[] }
+export type EchoSettings = { standupEnabled: boolean; standupAt: string; reportEnabled: boolean; reportEmail: string; autoPostTopics: string[]; topicsEmailEnabled: boolean }
 
 export type EchoProfile = {
   permissionLevel: 'L1' | 'L2' | 'L3'

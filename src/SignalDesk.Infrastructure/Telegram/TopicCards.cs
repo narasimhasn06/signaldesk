@@ -92,7 +92,7 @@ public static class TopicCards
         return $"{Local(utc, timeZone).ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)} {zone}";
     }
 
-    private static string Site(string url) =>
+    public static string Site(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) ? (u.Host.StartsWith("www.", StringComparison.Ordinal) ? u.Host[4..] : u.Host) : "link";
 
     private static string E(string s) => WebUtility.HtmlEncode(s);

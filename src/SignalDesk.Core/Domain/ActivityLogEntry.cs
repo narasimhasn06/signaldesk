@@ -67,6 +67,7 @@ public static class ActivityActions
     public const string EchoSettingsSaved = "echo.settings_saved";
     public const string EchoStandupSent = "echo.standup_sent";
     public const string EchoReportSent = "echo.report_sent";
+    public const string EchoTopicsEmailed = "echo.topics_emailed";
     public const string EchoAutoPost = "echo.auto_post";
     public const string EchoAutoPostSkipped = "echo.auto_post_skipped";
     public const string PackYouTubeDressed = "pack.youtube_dressed";

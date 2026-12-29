@@ -406,6 +406,7 @@ public sealed class SignalDeskDbContext(DbContextOptions<SignalDeskDbContext> op
             e.HasKey(s => s.WorkspaceId);
             e.Property(s => s.StandupAt).HasMaxLength(5);
             e.Property(s => s.ReportEmail).HasMaxLength(200);
+            e.Property(s => s.TopicsEmailEnabled).HasDefaultValue(true).HasSentinel(true);
             e.Property(s => s.AutoPostTopics).HasColumnType("text[]");
             e.HasOne<Workspace>().WithOne().HasForeignKey<EchoSettings>(s => s.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });

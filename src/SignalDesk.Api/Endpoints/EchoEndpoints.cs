@@ -14,10 +14,10 @@ using SignalDesk.Infrastructure.Telegram;
 namespace SignalDesk.Api.Endpoints;
 
 public sealed record EchoChannelDto(string Channel, string Account);
-public sealed record EchoSettingsDto(bool StandupEnabled, string StandupAt, bool ReportEnabled, string ReportEmail, IReadOnlyList<string> AutoPostTopics);
+public sealed record EchoSettingsDto(bool StandupEnabled, string StandupAt, bool ReportEnabled, string ReportEmail, IReadOnlyList<string> AutoPostTopics, bool TopicsEmailEnabled);
 public sealed record EchoDto(string PermissionLevel, string Kind, string ReportsTo, string Timezone, DateTime? PausedAt, int HeldPosts, DateTime? WorkingSince,
     IReadOnlyList<EchoChannelDto> Channels, EchoSettingsDto? Settings, bool CanManage, bool TelegramReady, bool EmailReady, EchoKpis Kpis);
-public sealed record EchoSettingsInput(string? PermissionLevel, bool StandupEnabled, string? StandupAt, bool ReportEnabled, string? ReportEmail, IReadOnlyList<string>? AutoPostTopics);
+public sealed record EchoSettingsInput(string? PermissionLevel, bool StandupEnabled, string? StandupAt, bool ReportEnabled, string? ReportEmail, IReadOnlyList<string>? AutoPostTopics, bool TopicsEmailEnabled = true);
 public sealed record EchoMessage(string Message, EchoDto Echo);
 
 /// <summary>Day 11: Echo as a colleague: profile, stand-up, shift log, timesheet, pause and reports.</summary>
@@ -75,14 +75,14 @@ public static class EchoEndpoints
 
             var s = await db.EchoSettings.SingleOrDefaultAsync(x => x.WorkspaceId == access.Workspace.Id, ct);
             if (s is null) db.EchoSettings.Add(s = new EchoSettings { WorkspaceId = access.Workspace.Id });
-            (s.StandupEnabled, s.StandupAt, s.ReportEnabled, s.ReportEmail, s.AutoPostTopics, s.UpdatedAt) =
-                (input.StandupEnabled, input.StandupAt!.Trim(), input.ReportEnabled, address, topics, clock.GetUtcNow().UtcDateTime);
+            (s.TopicsEmailEnabled, s.StandupEnabled, s.StandupAt, s.ReportEnabled, s.ReportEmail, s.AutoPostTopics, s.UpdatedAt) =
+                (input.TopicsEmailEnabled, input.StandupEnabled, input.StandupAt!.Trim(), input.ReportEnabled, address, topics, clock.GetUtcNow().UtcDateTime);
             var w = await db.Workspaces.SingleAsync(x => x.Id == access.Workspace.Id, ct);
             var before = w.PermissionLevel;
             w.PermissionLevel = level;
             await db.SaveChangesAsync(ct);
             await activity.LogAsync(w.Id, principal.UserId().ToString(), ActivityActions.EchoSettingsSaved,
-                new { from = before.ToString(), to = level.ToString(), s.StandupEnabled, s.StandupAt, s.ReportEnabled, autoPostTopics = topics.Count }, http.TraceIdentifier, ct);
+                new { from = before.ToString(), to = level.ToString(), s.StandupEnabled, s.StandupAt, s.ReportEnabled, s.TopicsEmailEnabled, autoPostTopics = topics.Count }, http.TraceIdentifier, ct);
             return Results.Ok(new EchoMessage("Saved.", await ToDtoAsync(access with { Workspace = w }, db, desk, reporter, email, ct)));
         });
 
@@ -125,21 +125,25 @@ public static class EchoEndpoints
             return Results.Ok(new { message = "Sent to your Telegram." });
         });
 
-        // The weekly report with the running week's numbers, to the address in the settings.
-        ws.MapPost("/report/test", async (string slug, ClaimsPrincipal principal, SignalDeskDbContext db, EchoDesk desk, EchoReporter reporter, IEmailSender email, CancellationToken ct) =>
+        // Today's topics or the running week's report, to the address in the settings.
+        ws.MapPost("/{what:regex(^(topics|report)$)}/test", async (string slug, string what, ClaimsPrincipal principal, SignalDeskDbContext db, EchoDesk desk, EchoReporter reporter, IEmailSender email, CancellationToken ct) =>
         {
             var access = await WorkspaceAccess.FindAsync(db, principal, slug, ct);
             if (access is null) return WorkspaceAccess.NotFound();
-            if (!RoleRules.CanManageEcho(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can send the report.");
+            if (!RoleRules.CanManageEcho(access.Role)) return WorkspaceAccess.Forbidden("Only the workspace owner can send this email.");
             var to = (await desk.SettingsAsync(access.Workspace.Id, ct)).ReportEmail;
-            if (to.Length == 0) return Results.Problem("Save an email address for the report first.", statusCode: StatusCodes.Status409Conflict);
+            if (to.Length == 0) return Results.Problem("Save an email address first.", statusCode: StatusCodes.Status409Conflict);
             if (!email.IsReady) return Results.Problem("Email is not set up on this server: set Brevo__ApiKey and Brevo__From.", statusCode: StatusCodes.Status409Conflict);
-            try { await reporter.SendWeeklyAsync(access.Workspace, LocalTime.Monday(desk.Today(access.Workspace)), to, test: true, ct); }
+            try
+            {
+                if (what == "topics") await reporter.SendTopicsAsync(access.Workspace, to, ct);
+                else await reporter.SendWeeklyAsync(access.Workspace, LocalTime.Monday(desk.Today(access.Workspace)), to, test: true, ct);
+            }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Net.Mail.SmtpException or TaskCanceledException && !ct.IsCancellationRequested)
             {
                 return Results.Problem($"The email was not sent: {ex.Message}", statusCode: StatusCodes.Status502BadGateway);
             }
-            return Results.Ok(new { message = $"Test report sent to {to}." });
+            return Results.Ok(new { message = what == "topics" ? $"Today's topics sent to {to}." : $"Test report sent to {to}." });
         });
     }
 
@@ -152,7 +156,7 @@ public static class EchoEndpoints
         var manage = RoleRules.CanManageEcho(access.Role);
         var s = await desk.SettingsAsync(w.Id, ct);
         return new EchoDto(w.PermissionLevel.ToString(), w.Kind.ToString(), owner ?? "the workspace owner", w.Timezone, w.PausedAt, w.PausedAt is null ? 0 : await desk.HeldAsync(w.Id, ct), first,
-            channels, manage ? new EchoSettingsDto(s.StandupEnabled, s.StandupAt, s.ReportEnabled, s.ReportEmail, s.AutoPostTopics) : null, manage, reporter.TelegramReady, email.IsReady,
+            channels, manage ? new EchoSettingsDto(s.StandupEnabled, s.StandupAt, s.ReportEnabled, s.ReportEmail, s.AutoPostTopics, s.TopicsEmailEnabled) : null, manage, reporter.TelegramReady, email.IsReady,
             await desk.KpisAsync(w, 30, ct));
     }
 }
