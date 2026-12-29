@@ -223,4 +223,11 @@ public class TopicRulesTests
         Assert.Contains("Recency 18.5/20", html);
         Assert.Contains("#1 · Interest 81", html);
     }
+
+    [Theory]
+    [InlineData("Perplexity opens its search API", true)]
+    [InlineData("GPT-4o and o1 base models share perplexity despite reasoning gaps", false)]
+    [InlineData("Perplexity scores fall as the perplexity of new models drops", false)]
+    public void A_product_name_that_is_also_a_term_counts_only_as_the_product(string text, bool counts) =>
+        Assert.Equal(counts, TopicScoring.MatchedKeywords(text, ["perplexity"]).Count == 1);
 }

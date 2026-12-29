@@ -12,8 +12,9 @@
 | --- | --- |
 | 06:30 | Reads the news sources, groups stories, opens the original pages, scores each topic and sends the good ones to Telegram |
 | When you pick a topic | Writes the LinkedIn post, video script, YouTube text and Instagram caption, then checks each claim |
-| When you ask for the video | Records the voice and lip-synced face, adds captions and cards, and finishes the Short |
-| When you approve | Publishes now or at the time you choose |
+| When you approve the text | Gives the LinkedIn post the next free day at 12:00 and, when the topic suits a Short, starts the video |
+| While it makes the video | Records the voice and lip-synced face, adds captions and cards, and finishes the Short |
+| When you approve the video | Gives YouTube and Instagram the next free evening at 18:00. Every approval is one tap in Telegram, with an undo; other times are chosen in the Studio |
 | 08:00 | Reads views, likes and comments from YouTube and Instagram |
 | 18:00 | Sends a stand-up: yesterday, today, next, waiting on you |
 | Monday | Reviews its own topic scoring and emails a weekly report |
@@ -58,7 +59,7 @@ flowchart LR
 - Channel tokens are encrypted in the database. Roles: Owner, Editor, Viewer.
 - Every action and every outside call is on the Activity page.
 - A backup script saves the database, then restores the copy to prove it works.
-- CI runs the build, 385 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
+- CI runs the build, 389 automated tests against a real Postgres with the outside services simulated, a stack check and a secrets scan before each deployment.
 
 ![Metrics page with views per channel, AI cost and stories](docs/images/metrics.png)
 

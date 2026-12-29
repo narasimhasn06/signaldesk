@@ -735,7 +735,15 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var topicTitle = topic.Title;
         var check = await CheckAsync(pack, workspace, ct);
         string? footer = null;
-        IReadOnlyList<IReadOnlyList<InlineButton>>? buttons = PackCards.Buttons(pack.Id);
+        var held = check.Decision == PublishDecision.Blocked ? check.Reason : await HoldReasonAsync(pack, ct);
+        string? slot = null;
+        if (held is not null) check = check with { Reason = held };
+        else if (check.Decision == PublishDecision.Publish)
+        {
+            slot = TopicCards.WhenText(await PostingSlots.NextAsync(db, workspace, [ContentChannel.LinkedIn], options.Value.LinkedInAt, Now, pack.Id, ct), workspace.Timezone);
+            check = check with { Reason = $"LinkedIn on {slot}{(SuggestsShort(pack) ? ", and Echo makes the video for you to approve" : "")}." };
+        }
+        IReadOnlyList<IReadOnlyList<InlineButton>>? buttons = PackCards.Buttons(pack.Id, held is null, slot, SuggestsShort(pack));
         switch (pack.Status)
         {
             case PackStatus.Published:
@@ -745,7 +753,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
                 break;
             case PackStatus.ReadyToPublish:
                 footer = PackCards.ReadyLine(pack.StatusReason ?? check.Reason);
-                buttons = null;
+                buttons = pack.StatusReason?.StartsWith(ScheduledPrefix, StringComparison.Ordinal) == true ? PackCards.TextUndo(pack.Id) : null;
                 break;
             case PackStatus.PublishFailed:
                 footer = PackCards.FailedLine(pack.StatusReason ?? "unknown error");
@@ -780,7 +788,11 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         return new PackSignal(reasons.Count == 0, topic.Trust, reasons);
     }
 
-    private async Task<string?> HoldReasonAsync(ContentPack pack, CancellationToken ct)
+    /// <summary>Did the final editor say that this topic also suits a Short?</summary>
+    public static bool SuggestsShort(ContentPack pack) => pack.Notes.Any(n => n.StartsWith(FinalEditor.ShortNote + "Yes", StringComparison.Ordinal));
+
+    /// <summary>Why a tap on the phone may not publish this pack (Echo advises against it), or null.</summary>
+    public async Task<string?> HoldReasonAsync(ContentPack pack, CancellationToken ct)
     {
         var advised = pack.Notes.Any(n => n == FinalEditor.NotRun || n.StartsWith(FinalEditor.NotWorth, StringComparison.Ordinal));
         var trust = await db.Topics.AsNoTracking().Where(t => t.Id == pack.TopicId).Select(t => t.Trust).SingleAsync(ct);

@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
@@ -328,6 +330,134 @@ public class InstagramScheduleTests(ApiFactory factory)
     }
 
     /// <summary>A unique word without digits (digits would be checked as claims).</summary>
+    /// <summary>Telegram: keeps every call and answers ok.</summary>
+    private sealed class Phone : HttpMessageHandler
+    {
+        public List<(string Method, string Body)> Calls { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls.Add((request.RequestUri!.Segments[^1], await request.Content!.ReadAsStringAsync(ct)));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true,"result":{"message_id":77}}""", System.Text.Encoding.UTF8, "application/json") };
+        }
+        protected override void Dispose(bool disposing) { }
+        public string Last(string method) => Calls.Last(c => c.Method == method).Body;
+    }
+
+    [Fact]
+    public async Task Three_taps_on_the_phone_schedule_the_post_make_the_video_and_schedule_the_Short()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        await ConnectInstagramAsync(owner);
+        await ConnectLinkedInAsync(owner);
+        await ConnectYouTubeAsync(owner);
+        factory.Instagram.QuotaUsed = 0;
+        var phone = new Phone();
+        var app = factory.WithWebHostBuilder(b =>
+        {
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
+                { ["Telegram:BotToken"] = "1:test", ["Telegram:UpdatesMode"] = "off", ["Content:WebBaseUrl"] = "https://desk.test" }));
+            b.ConfigureTestServices(s => s.AddHttpClient(Infrastructure.Telegram.TelegramClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => phone));
+        });
+        async Task<T> With<T>(Func<IServiceProvider, Task<T>> act)
+        {
+            using var scope = app.Services.CreateScope();
+            return await act(scope.ServiceProvider);
+        }
+        // The same way in as a real tap.
+        async Task<string> TapAsync(string data)
+        {
+            using var update = JsonDocument.Parse($$"""{"callback_query":{"id":"cb","from":{"id":{{ApiFactory.TelegramOwner}}},"message":{"message_id":77},"data":"{{data}}"} }""");
+            await With(sp => sp.GetRequiredService<Infrastructure.Telegram.TelegramUpdateHandler>().HandleAsync(update.RootElement));
+            return JsonDocument.Parse(phone.Last("answerCallbackQuery")).RootElement.GetProperty("text").GetString()!;
+        }
+        Task<List<ScheduledPost>> OpenAsync(Guid p) => With(sp => sp.GetRequiredService<ScheduleService>().OpenAsync(p, CancellationToken.None));
+
+        var pack = await PackAsync(owner, Ws);
+        (await owner.PutAsJsonAsync(Url(pack, "/drafts/script"), new { body = $"A short hook, take {Letters()}.\n\nOne beat about the news, in plain words.\n\nFollow for more." })).EnsureSuccessStatusCode();
+        await With(async sp =>
+        {
+            // Earlier tests may have left a mark against this topic; here Echo has nothing against it and suggests a Short.
+            var db = sp.GetRequiredService<SignalDeskDbContext>();
+            var row = await db.ContentPacks.SingleAsync(x => x.Id == pack);
+            row.Notes = [FinalEditor.ShortNote + "Yes. A clear story."];
+            row.SentAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            Assert.Null(await sp.GetRequiredService<ContentPackService>().HoldReasonAsync(row, CancellationToken.None));
+            return 0;
+        });
+
+        // Second tap: the text. LinkedIn gets noon on a free day, and the video starts.
+        Assert.Contains("Making the video", await TapAsync($"pa:{pack:N}"));
+        var post = Assert.Single(await OpenAsync(pack));
+        Assert.Equal(ContentChannel.LinkedIn, post.Channel);
+        var zone = await With(sp => sp.GetRequiredService<SignalDeskDbContext>().Workspaces.Where(w => w.Slug == Ws).Select(w => w.Timezone).SingleAsync());
+        Assert.Equal(new TimeSpan(12, 0, 0), SignalDesk.Core.Echo.LocalTime.ToLocal(post.DueAt, zone).TimeOfDay);
+        Assert.Equal("Already approved.", await TapAsync($"pa:{pack:N}"));
+
+        // Undo, and again without a second video.
+        Assert.StartsWith("Schedule cancelled", await TapAsync($"pc:{pack:N}"));
+        Assert.Empty(await OpenAsync(pack));
+        Assert.DoesNotContain("video", await TapAsync($"pl:{pack:N}"));
+
+        var composition = await With(async sp =>
+        {
+            while (await sp.GetRequiredService<RenderService>().ProcessNextAsync(CancellationToken.None) is not null) { }
+            while (await sp.GetRequiredService<ComposeService>().ProcessNextAsync(CancellationToken.None) is not null) { }
+            return await sp.GetRequiredService<SignalDeskDbContext>().Compositions.SingleAsync(c => c.PackId == pack && c.Status == RenderStatus.Ready);
+        });
+        Assert.True(await With(sp => sp.GetRequiredService<PhoneApproval>().SendVideoAsync(composition.Id, CancellationToken.None)));
+        Assert.Contains("https://media.test/final/", phone.Last("sendVideo"));
+        Assert.Contains($"va:{composition.Id:N}", phone.Last("sendMessage"));
+
+        // Third tap: the video. YouTube (public) and Instagram get the same free evening.
+        Assert.StartsWith("YouTube and Instagram:", await TapAsync($"va:{composition.Id:N}"));
+        var shorts = (await OpenAsync(pack)).Where(s => s.Channel != ContentChannel.LinkedIn).ToList();
+        Assert.Equal(2, shorts.Count);
+        Assert.Equal("public", shorts.Single(s => s.Channel == ContentChannel.YouTube).Privacy);
+        Assert.Equal(new TimeSpan(18, 0, 0), SignalDesk.Core.Echo.LocalTime.ToLocal(Assert.Single(shorts.Select(s => s.DueAt).Distinct()), zone).TimeOfDay);
+        Assert.Contains($"vc:{composition.Id:N}", phone.Last("editMessageText"));
+        Assert.Equal("Already scheduled.", await TapAsync($"va:{composition.Id:N}"));
+
+        // The next post of this workspace gets another day than this one.
+        var next = await With(async sp =>
+        {
+            var db = sp.GetRequiredService<SignalDeskDbContext>();
+            return await PostingSlots.NextAsync(db, await db.Workspaces.SingleAsync(w => w.Slug == Ws), [ContentChannel.YouTube], "18:00", DateTime.UtcNow, null, CancellationToken.None);
+        });
+        Assert.DoesNotContain(shorts, s => s.DueAt.Date == next.Date);
+
+        // Undo takes both back; a stranger's tap does nothing at all.
+        Assert.Equal("Cancelled.", await TapAsync($"vc:{composition.Id:N}"));
+        Assert.DoesNotContain(await OpenAsync(pack), s => s.Channel != ContentChannel.LinkedIn);
+        using var stranger = JsonDocument.Parse($$"""{"callback_query":{"id":"cb","from":{"id":999},"data":"va:{{composition.Id:N}}"} }""");
+        Assert.Equal(Infrastructure.Telegram.UpdateOutcome.Rejected, await With(sp => sp.GetRequiredService<Infrastructure.Telegram.TelegramUpdateHandler>().HandleAsync(stranger.RootElement)));
+
+        // Echo advises against it: no tap publishes, and the draft on the phone has no approve button.
+        Assert.StartsWith("Schedule cancelled", await TapAsync($"pc:{pack:N}"));
+        await With(async sp =>
+        {
+            var db = sp.GetRequiredService<SignalDeskDbContext>();
+            (await db.ContentPacks.SingleAsync(x => x.Id == pack)).Notes = [FinalEditor.NotWorth + "the source is not official."];
+            return await db.SaveChangesAsync();
+        });
+        foreach (var tap in new[] { $"pa:{pack:N}", $"pn:{pack:N}", $"pv:{pack:N}", $"va:{composition.Id:N}" }) await TapAsync(tap);
+        Assert.Empty(await OpenAsync(pack));
+        Assert.Equal("AwaitingApproval", (await owner.GetFromJsonAsync<PackLite>(Url(pack)))!.Status);
+        await With(async sp => { var svc = sp.GetRequiredService<ContentPackService>(); return await svc.SendToTelegramAsync((await svc.FindAsync(pack, CancellationToken.None))!, null, CancellationToken.None); });
+        Assert.DoesNotContain($"pa:{pack:N}", phone.Last("sendMessage"));
+        Assert.Contains($"pe:{pack:N}", phone.Last("sendMessage"));
+    }
+
+    private async Task ConnectYouTubeAsync(HttpClient owner)
+    {
+        var start = await owner.PostAsync($"/api/workspaces/{Ws}/channels/youtube/connect", null);
+        Assert.True(start.IsSuccessStatusCode, await start.Content.ReadAsStringAsync());
+        var state = System.Web.HttpUtility.ParseQueryString(new Uri((await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!).Query)["state"]!;
+        var c = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        c.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        Assert.Contains("youtube=connected", (await c.GetAsync($"/api/channels/youtube/callback?code={FakeYouTube.Code}&state={Uri.EscapeDataString(state)}")).Headers.Location!.ToString());
+    }
+
     private static string Letters() => new(Guid.NewGuid().ToString("N").Select(c => (char)('a' + c % 16)).ToArray());
 
     private static string Url(Guid pack, string rest = "") => $"/api/workspaces/{Ws}/packs/{pack}{rest}";

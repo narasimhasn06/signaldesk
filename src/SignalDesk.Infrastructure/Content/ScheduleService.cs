@@ -77,7 +77,7 @@ public sealed class ScheduleService(SignalDeskDbContext db, ContentPackService p
         {
             case ContentChannel.LinkedIn:
             {
-                var r = await packs.ApproveForLaterAsync(pack, at, actor, "web", requestId, ct);
+                var r = await packs.ApproveForLaterAsync(pack, at, actor, actor.StartsWith("telegram:", StringComparison.Ordinal) ? "telegram" : "web", requestId, ct);
                 if (!r.Ok) return r;
                 break;
             }

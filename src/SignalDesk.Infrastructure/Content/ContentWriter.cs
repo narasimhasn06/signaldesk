@@ -15,6 +15,9 @@ public sealed class ContentOptions
     public bool AutoBuildOnPick { get; set; } = true;
     /// <summary>Where the web app runs; Telegram's "Edit on web" and the LinkedIn callback point here.</summary>
     public string WebBaseUrl { get; set; } = "http://localhost:5176";
+    /// <summary>Local times for posts approved on the phone, one a day per channel: the LinkedIn post, and the Short on YouTube and Instagram.</summary>
+    public string LinkedInAt { get; set; } = "12:00";
+    public string ShortAt { get; set; } = "18:00";
     /// <summary>The most news items the writer and checker read for one topic.</summary>
     public int MaxSources { get; set; } = 8;
 }
@@ -281,8 +284,9 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
              "pinnedComment":"..."}
             """);
         sb.AppendLine("""
-            LinkedIn text: plain text. A one-line hook, a blank line, 3 to 5 short points (each on its own line starting with "- "),
-            a blank line, then one question for readers. Under 1,000 characters. No links and no hashtags in the text (Echo adds the
+            LinkedIn text: plain text, easy to read on a phone. A one-line hook, a blank line, 3 or 4 short points (each on its own line starting with "- ",
+            one idea and at most 20 words each; a condition that belongs to a figure stays with it), at most one date in the whole post and only when the reader needs it,
+            a blank line, then one question for readers. Under 800 characters. No links and no hashtags in the text (Echo adds the
             source links and the 3 hashtags you list).
             Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta (each beat 30-40 words,
             count them). The hook is under 10 words

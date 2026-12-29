@@ -17,7 +17,7 @@ public enum UpdateOutcome { Ignored, Handled, Rejected }
 /// chat is refused and written to the activity log with that chat's id.
 /// </summary>
 public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient telegram, TopicDecisions decisions,
-    ContentPackService packs, ContentQueue queue, IOptions<ContentOptions> content, IActivityLogger activity, ILogger<TelegramUpdateHandler> log)
+    ContentPackService packs, ContentQueue queue, IOptions<ContentOptions> content, PhoneApproval phone, IActivityLogger activity, ILogger<TelegramUpdateHandler> log)
 {
     public async Task<UpdateOutcome> HandleAsync(JsonElement update, CancellationToken ct = default)
     {
@@ -49,6 +49,12 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
             await TryAnswerAsync(callbackId, pack is null ? "This draft is no longer available." : await PackTapAsync(packTap.Value.Action, pack, actor, ct), ct);
             return UpdateOutcome.Handled;
         }
+        if (PackCards.ParseVideoCallback(data) is { } video)
+        {
+            long? message = cb.TryGetProperty("message", out var m) && m.TryGetProperty("message_id", out var mid) && mid.TryGetInt64(out var n) ? n : null;
+            await TryAnswerAsync(callbackId, await phone.VideoTapAsync(video.Action, video.CompositionId, message, actor, ct), ct);
+            return UpdateOutcome.Handled;
+        }
         if (topic is null)
         {
             await TryAnswerAsync(callbackId, "This card is no longer available.", ct);
@@ -65,12 +71,20 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
         return UpdateOutcome.Handled;
     }
 
-    /// <summary>Day 5: Approve publishes (or stops at ready to publish), Edit sends the web link, Regenerate rewrites in the background.</summary>
+    /// <summary>Approve gives the post the next free day (Post now publishes it at once), Edit sends the web link, Regenerate rewrites in the background.</summary>
     private async Task<string> PackTapAsync(string action, ContentPack pack, string actor, CancellationToken ct)
     {
         switch (action)
         {
             case PackCards.Approve:
+                return await phone.ApproveTextAsync(pack, null, actor, ct);
+            case PackCards.TextOnly:
+                return await phone.ApproveTextAsync(pack, false, actor, ct);
+            case PackCards.WithVideo:
+                return await phone.ApproveTextAsync(pack, true, actor, ct);
+            case PackCards.Cancel:
+                return await phone.CancelTextAsync(pack, actor, ct);
+            case PackCards.PostNow:
                 return (await packs.ApproveAsync(pack, actor, "telegram", null, ct)).Message;
             case PackCards.Edit:
                 try { await telegram.SendMessageAsync(telegram.OwnerChatId, $"✏️ Edit the drafts here: {System.Net.WebUtility.HtmlEncode(packs.WebLink(pack))}", null, ct); }
@@ -130,7 +144,7 @@ public sealed class TelegramUpdateHandler(SignalDeskDbContext db, TelegramClient
             try
             {
                 await telegram.SendMessageAsync(telegram.OwnerChatId,
-                    "👋 Echo here. Topic cards arrive after the 06:30 IST shift. Tap <b>Pick</b>, <b>Skip</b> or <b>Combine</b> on a card; the picked topic comes back as a LinkedIn draft to <b>Approve</b>.", null, ct);
+                    "👋 Echo here. Topic cards arrive after the 06:30 IST shift. Tap <b>Pick</b>, <b>Skip</b> or <b>Combine</b> on a card; the picked topic comes back as a draft to <b>Approve</b>, and when it suits a Short, the finished video comes here too.", null, ct);
             }
             catch (HttpRequestException ex) { log.LogWarning(ex, "Telegram reply failed"); }
             return UpdateOutcome.Handled;

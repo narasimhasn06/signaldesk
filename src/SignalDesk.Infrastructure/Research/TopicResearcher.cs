@@ -174,7 +174,8 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             (for a story about an app: the app's developer, not the assistants it connects to).
             mainPoint: the one thing the pages say really happened or was found, in one sentence: what a reader would tell a friend after reading to the end.
             That is the outcome, not the task, plan or setup it began with. When something failed, went differently than intended, was paused or broke
-            a rule, that is the main point and the sentence says so. Do not trust the STORY line above for this: headlines are often wrong.
+            a rule, that is the main point and the sentence says so. It is the news itself (who announced, proposed or found what), never a supporting detail,
+            an example or an older measurement that the pages use to explain the news. When the pages call a result preliminary, the sentence does too. Do not trust the STORY line above for this: headlines are often wrong.
             quote and p as for facts.
             pages: every page once. role "original" = the maker's own announcement, repository, paper or report that the story is about;
             "report" = someone else writing about it; "other" = about something else, such as a rival product or a linked page that doesn't mention this story. quote = one sentence copied from that page that

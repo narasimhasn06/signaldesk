@@ -127,6 +127,7 @@ public static class DependencyInjection
         services.AddScoped<Uploads.UploadPublisher>();
         services.AddScoped<ChannelHealth>();
         services.AddScoped<ScheduleService>();
+        services.AddScoped<PhoneApproval>();
         services.AddScoped<ChannelPublishers>();
         services.AddSingleton<SchedulerSignal>();
         services.AddScoped<ContentWriter>();

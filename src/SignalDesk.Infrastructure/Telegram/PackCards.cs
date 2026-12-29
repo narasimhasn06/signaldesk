@@ -11,21 +11,50 @@ public static class PackCards
     public const string Edit = "pe";
     public const string Regenerate = "pr";
 
-    public static IReadOnlyList<IReadOnlyList<InlineButton>> Buttons(Guid packId) =>
-    [
-        [
-            new InlineButton("✅ Approve", $"{Approve}:{packId:N}"),
-            new InlineButton("✏️ Edit on web", $"{Edit}:{packId:N}"),
-            new InlineButton("🔄 Regenerate", $"{Regenerate}:{packId:N}"),
-        ],
-    ];
+    public const string PostNow = "pn";
+    public const string TextOnly = "pl";
+    public const string WithVideo = "pv";
+    public const string Cancel = "pc";
+    public const string VideoYes = "va";
+    public const string VideoNo = "vn";
+    public const string VideoCancel = "vc";
 
-    public static (string Action, Guid PackId)? ParseCallback(string? data)
+    /// <summary>
+    /// Under a draft. The first button is the usual way: the next free day, with the video when the topic suits one. The second row is the
+    /// other way round. A pack that Echo advises against has no approve button at all.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> Buttons(Guid packId, bool canApprove = true, string? slot = null, bool video = false)
+    {
+        InlineButton B(string text, string action) => new(text, $"{action}:{packId:N}");
+        var rows = new List<IReadOnlyList<InlineButton>>();
+        if (canApprove && slot is null) rows.Add([B("✅ Approve", Approve)]);
+        else if (canApprove)
+        {
+            rows.Add([B($"✅ Approve · {slot}{(video ? " + video" : "")}", Approve)]);
+            rows.Add([video ? B("📝 Without video", TextOnly) : B("🎬 With video", WithVideo), B("🚀 Post now", PostNow)]);
+        }
+        rows.Add([B("✏️ Edit on web", Edit), B("🔄 Rewrite", Regenerate)]);
+        return rows;
+    }
+
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> TextUndo(Guid packId) => [[new InlineButton("↩️ Cancel this post", $"{Cancel}:{packId:N}")]];
+
+    /// <summary>Under a finished video; without a slot it can only be put aside.</summary>
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> VideoButtons(Guid compositionId, string? slot) => slot is null
+        ? [[new InlineButton("🗑 Don't use it", $"{VideoNo}:{compositionId:N}")]]
+        : [[new InlineButton($"✅ Approve video · {slot}", $"{VideoYes}:{compositionId:N}")], [new InlineButton("🗑 Don't use it", $"{VideoNo}:{compositionId:N}")]];
+
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> VideoUndo(Guid compositionId) => [[new InlineButton("↩️ Cancel the video posts", $"{VideoCancel}:{compositionId:N}")]];
+
+    public static (string Action, Guid PackId)? ParseCallback(string? data) => Parse(data, [Approve, Edit, Regenerate, PostNow, TextOnly, WithVideo, Cancel]);
+
+    public static (string Action, Guid CompositionId)? ParseVideoCallback(string? data) => Parse(data, [VideoYes, VideoNo, VideoCancel]);
+
+    private static (string Action, Guid Id)? Parse(string? data, string[] actions)
     {
         if (string.IsNullOrEmpty(data)) return null;
         var parts = data.Split(':', 2);
-        if (parts.Length != 2 || parts[0] is not (Approve or Edit or Regenerate) || !Guid.TryParseExact(parts[1], "N", out var id)) return null;
-        return (parts[0], id);
+        return parts.Length == 2 && actions.Contains(parts[0]) && Guid.TryParseExact(parts[1], "N", out var id) ? (parts[0], id) : null;
     }
 
     /// <summary>The draft, what the fact-check found, and what Approve will do. <paramref name="footer"/> replaces the buttons once decided.</summary>

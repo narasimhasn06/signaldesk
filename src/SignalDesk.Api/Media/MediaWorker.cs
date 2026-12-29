@@ -46,6 +46,8 @@ public sealed class MediaWorker(IServiceScopeFactory scopes, IOptions<MediaOptio
                 if (composed is not null)
                 {
                     log.LogInformation("Short {CompositionId}: {Status} {Error}", composed.Id, composed.Status, composed.Error);
+                    if (composed.Status == SignalDesk.Core.Domain.RenderStatus.Ready)
+                        await scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Content.PhoneApproval>().SendVideoAsync(composed.Id, stop);
                     continue;
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5), stop);

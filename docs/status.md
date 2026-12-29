@@ -32,6 +32,14 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 29 Dec 2026 — Three taps on Telegram (point 2 of the reliability plan)
+
+- Pick the topic, approve the text, approve the video. Approving the text schedules LinkedIn for the next free day at 12:00 and starts the video when the final editor said the topic suits a Short; the finished video arrives in Telegram, and approving it schedules YouTube (public) and Instagram for the next free evening at 18:00. One post a day per channel. Buttons for "Post now", "Without video"/"With video" and an undo for each step. Times: `Content__LinkedInAt`, `Content__ShortAt`.
+- A draft Echo advises against has no approve button on the phone, and an old button is refused. A video can only be approved from its own message, never a newer one unseen.
+- "perplexity" (the measure) no longer counts as the company Perplexity; research that only researchers can use rates lower; the main point must be the news itself, with "preliminary" kept.
+- LinkedIn posts: 3 or 4 points of at most 20 words, at most one date, under 800 characters.
+- **389 automated tests.**
+
 ### 28 Dec 2026 — Morning shift fixed
 
 - First scheduled YesterOops video went public on YouTube and Instagram at 09:00.

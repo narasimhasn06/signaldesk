@@ -74,11 +74,17 @@ public static partial class TopicScoring
             var t = k.Trim();
             if (t.Length == 0) continue;
             var pattern = $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(t)}(?![\p{{L}}\p{{N}}])";
-            if (Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)))
+            var limit = TimeSpan.FromMilliseconds(200);
+            // "perplexity" is also a measure of language models: a story that writes it in lower case is not about the company.
+            if (AlsoWords.Contains(t) && Regex.IsMatch(text, pattern.Replace(Regex.Escape(t), Regex.Escape(t.ToLowerInvariant()), StringComparison.Ordinal), RegexOptions.CultureInvariant, limit)) continue;
+            if (Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, limit))
                 found.Add(t);
         }
         return found;
     }
+
+    /// <summary>Product names that are also everyday or technical words.</summary>
+    private static readonly HashSet<string> AlsoWords = new(StringComparer.OrdinalIgnoreCase) { "perplexity", "cursor" };
 
     private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)
     {

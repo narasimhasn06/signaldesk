@@ -349,7 +349,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
         string Prompt() =>
             $"You rate AI news topics for this audience: {audience}.\n" +
             "For each topic give \"depth\" from 1 to 5: how much concrete, technical substance it offers this audience " +
-            "(1 = gossip, funding or opinion with nothing to try; 3 = a product or policy change worth knowing; " +
+            "(1 = gossip, funding or opinion with nothing to try; 2 = research that only researchers can use, or a debate about it; 3 = a product or policy change worth knowing; " +
             "5 = a new model, tool, API, benchmark or technique they can use or test now). Add \"why\" in at most 12 words.\n" +
             "Reply with a JSON array of objects {\"i\": number, \"story\": the topic's headline copied from the list, \"depth\": number, \"why\": string}, one per topic.\n\n" +
             string.Join("\n", open.Select(i => $"{i}. {best[i].Lead.Title} — {Trim(best[i].Lead.Summary, 240)}"));
@@ -484,7 +484,7 @@ public sealed partial class TopicBuilder(SignalDeskDbContext db, GeminiClient ge
             "For each topic write: \"title\" (at most 70 characters, plain and specific), \"whatHappened\" (exactly 2 short sentences, " +
             "facts only from the reports given; say who reports a figure that nobody independent measured), \"whyItMatters\" (1 sentence for this audience), " +
             "\"angle\" (1 sentence: the post or Short this creator could make). No hype, no emoji. " +
-            "Where a topic has a MAIN POINT, the title and whatHappened tell exactly that, even when the Topic line says something else, and the angle builds on it. A number keeps the meaning it has in the report. Do not add facts that are not in the reports.\n" +
+            "Where a topic has a MAIN POINT, the title and whatHappened tell exactly that, even when the Topic line says something else, and the angle builds on it. A number keeps the meaning it has in the report, and a result that a report calls preliminary is called preliminary. A technical word that is also a product name (perplexity) is explained in a few plain words. Do not add facts that are not in the reports.\n" +
             $"Reply with a JSON array of exactly {which.Count} objects, one for every topic, {{\"i\": the topic's number, \"story\": its headline copied exactly from the Topic line, \"title\", \"whatHappened\", \"whyItMatters\", \"angle\"}}. " +
             "All six keys are required.\n\n" + string.Join("\n\n", which.Select(i => $"Topic {i}: {cards[i].Lead.Title}\n{Block(cards[i])}"));
     }

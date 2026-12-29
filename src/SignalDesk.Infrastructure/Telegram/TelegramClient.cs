@@ -29,6 +29,12 @@ public sealed class TelegramClient(IHttpClientFactory http, IOptions<TelegramOpt
         return doc.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
     }
 
+    /// <summary>A video that Telegram fetches from its public address (20 MB at most) and plays in the chat.</summary>
+    public async Task SendVideoAsync(string chatId, string url, CancellationToken ct)
+    {
+        using var _ = await CallAsync("sendVideo", new { chat_id = chatId, video = url, supports_streaming = true }, ct);
+    }
+
     /// <summary>Day 8: a question the owner answers by replying (Telegram opens the reply box by itself).</summary>
     public async Task<long?> SendForceReplyAsync(string chatId, string html, string placeholder, CancellationToken ct)
     {

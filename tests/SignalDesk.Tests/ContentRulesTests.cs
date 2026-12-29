@@ -237,10 +237,14 @@ public class ContentRulesTests
     public void Pack_callbacks_round_trip_and_topic_callbacks_are_not_mistaken_for_them()
     {
         var id = Guid.NewGuid();
-        var data = PackCards.Buttons(id)[0].Select(b => b.CallbackData).ToList();
+        var data = PackCards.Buttons(id, true, "31 Dec, 12:00 IST", true).Concat(PackCards.TextUndo(id)).SelectMany(r => r).Select(b => b.CallbackData).ToList();
         Assert.All(data, d => Assert.True(d.Length <= 64));
         Assert.Equal((PackCards.Approve, id), PackCards.ParseCallback(data[0]));
-        Assert.Equal((PackCards.Regenerate, id), PackCards.ParseCallback(data[2]));
+        Assert.All(data, d => Assert.Equal(id, PackCards.ParseCallback(d)!.Value.PackId));
+        Assert.DoesNotContain(PackCards.Buttons(id, canApprove: false).SelectMany(r => r), b => PackCards.ParseCallback(b.CallbackData)!.Value.Action is PackCards.Approve or PackCards.PostNow);
+        var video = PackCards.VideoButtons(id, "31 Dec, 18:00 IST").Concat(PackCards.VideoUndo(id)).SelectMany(r => r).Select(b => b.CallbackData).ToList();
+        Assert.All(video, d => Assert.Equal(id, PackCards.ParseVideoCallback(d)!.Value.CompositionId));
+        Assert.All(video, d => Assert.Null(PackCards.ParseCallback(d)));
         Assert.Null(PackCards.ParseCallback($"tp:{id:N}"));
         Assert.Null(TopicCards.ParseCallback($"pa:{id:N}"));
     }
