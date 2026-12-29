@@ -737,7 +737,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         string? footer = null;
         var held = check.Decision == PublishDecision.Blocked ? check.Reason : await HoldReasonAsync(pack, ct);
         string? slot = null;
-        if (held is not null) check = check with { Reason = held };
+        if (held is not null) check = check with { Reason = check.Decision == PublishDecision.Blocked ? held : "in the Studio only. Echo advises against this one, for the reasons above." };
         else if (check.Decision == PublishDecision.Publish)
         {
             slot = TopicCards.WhenText(await PostingSlots.NextAsync(db, workspace, [ContentChannel.LinkedIn], options.Value.LinkedInAt, Now, pack.Id, ct), workspace.Timezone);

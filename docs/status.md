@@ -32,6 +32,11 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 29 Dec 2026 — A reprint is not a second source
+
+- Raised by a reader on LinkedIn: news sites copy the same press release, so two sources can be one. Echo now compares the texts: a report whose text is 40% or more word for word the original's, or another report's, earns no confirmation points, and the card says which site it repeats. A release told again in new words is not caught.
+- Clearer last line on Telegram for a draft Echo advises against. **391 automated tests.**
+
 ### 29 Dec 2026 — Three taps on Telegram (point 2 of the reliability plan)
 
 - Pick the topic, approve the text, approve the video. Approving the text schedules LinkedIn for the next free day at 12:00 and starts the video when the final editor said the topic suits a Short; the finished video arrives in Telegram, and approving it schedules YouTube (public) and Instagram for the next free evening at 18:00. One post a day per channel. Buttons for "Post now", "Without video"/"With video" and an undo for each step. Times: `Content__LinkedInAt`, `Content__ShortAt`.

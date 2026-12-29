@@ -21,6 +21,8 @@ public sealed record SheetPage(int Number, string Url, string Site, string Title
     public RepositoryFacts? Repository { get; init; }
     /// <summary>When the page says it was published (UTC).</summary>
     public DateTime? Published { get; init; }
+    /// <summary>The site whose text this report mostly repeats (<see cref="CopiedText"/>): it confirms nothing by itself.</summary>
+    public string? CopyOf { get; init; }
 }
 
 /// <summary>One fact with the source's own words. Verified is set by code (<see cref="Quotes"/>), never by the model.</summary>

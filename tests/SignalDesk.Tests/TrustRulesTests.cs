@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using SignalDesk.Core.Content;
 using SignalDesk.Core.Domain;
@@ -427,4 +428,48 @@ public class TrustRulesTests
     [InlineData("Sources close to the maker say more is coming.", "Sources close to the maker say more is coming.")]
     public void The_editor_reads_a_draft_without_its_list_of_sources(string body, string expected) =>
         Assert.Equal(expected, SignalDesk.Infrastructure.Content.FinalEditor.TextOf(new SignalDesk.Core.Domain.Draft { Body = body, CreatedBy = "echo" }));
+
+    // 120 different words, so every run of eight is unique; the seed makes another text.
+    private static string Story(string seed, int words = 120) => string.Join(' ', Enumerable.Range(0, words).Select(i => $"{seed}{i}"));
+
+    [Fact]
+    public void A_reprint_of_the_release_does_not_confirm_it_but_a_report_that_quotes_it_does()
+    {
+        const string News = "The new model is available to everybody today.";
+        var release = $"{News} {Story("release")}";
+        ResearchTrust Try(string report)
+        {
+            using var doc = JsonDocument.Parse($$"""
+                {"pages":[{"p":1,"role":"original","quote":"{{News}}"},{"p":2,"role":"report","quote":"{{News}}"}],"facts":[],"conflicts":[]}
+                """);
+            var pages = new[] { ("https://openai.com/a", release), ("https://techcrunch.com/b", report) }.Select((x, i) => (i + 1, new PageText(x.Item1, x.Item1, "t", x.Item2, null))).ToList();
+            var sheet = TopicResearcher.Read(doc.RootElement, pages, Now);
+            return new(sheet, TrustScoring.Score(sheet).Parts.Single(p => p.Factor == TrustScoring.ConfirmedFactor));
+        }
+
+        // Word for word, also with an own opening and closing.
+        var copy = Try($"{Story("intro", 40)} {release} {Story("about", 30)}");
+        Assert.Equal((0, "techcrunch.com repeats openai.com almost word for word"), ((int)copy.Part.Points, copy.Part.Reason));
+        Assert.Equal("openai.com", copy.Sheet.Pages[1].CopyOf);
+
+        // Own words with two quoted sentences.
+        var own = Try($"{News} {Story("own")} {string.Join(' ', Enumerable.Range(20, 25).Select(i => $"release{i}"))} {Story("more", 60)}");
+        Assert.Equal(25, own.Part.Points);
+        Assert.Null(own.Sheet.Pages[1].CopyOf);
+    }
+
+    private sealed record ResearchTrust(FactSheet Sheet, SignalDesk.Core.Topics.ScorePart Part);
+
+    [Fact]
+    public void Two_reprints_of_one_release_count_as_one_report()
+    {
+        SheetPage P(int n, string site) => new(n, $"https://{site}/x", site, "t", PageRole.Report, true, true, "states the main news");
+        var release = Story("release");
+        var pages = CopiedText.Mark([P(1, "smallblog.example"), P(2, "techcrunch.com"), P(3, "techcrunch.com")],
+            new Dictionary<int, string> { [1] = release, [2] = release, [3] = release });
+        // The known outlet stays, the unknown site is the copy, and one publisher never copies itself.
+        Assert.Equal(["techcrunch.com", null, null], pages.Select(p => p.CopyOf));
+        Assert.Equal(0, TrustScoring.Score(new FactSheet(pages, Facts(3), [], [], Now)).Parts.Single(p => p.Factor == TrustScoring.ConfirmedFactor).Points);
+        Assert.Equal(0, CopiedText.Share("too short to say anything about where it came from", release));
+    }
 }

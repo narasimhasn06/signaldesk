@@ -259,7 +259,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var aside = list.Where(p => p.Role == PageRole.Discussion).Select(p => p.Number).ToHashSet();
         if (main is not null && aside.Contains(facts[0].Page)) main = null;
         facts.RemoveAll(f => aside.Contains(f.Page));
-        return new FactSheet(list, facts, limits, Strings(root, "conflicts", 3), now) { MainPoint = main };
+        return new FactSheet(CopiedText.Mark(list, text), facts, limits, Strings(root, "conflicts", 3), now) { MainPoint = main };
     }
 
     /// <summary>"culturedcode.com" belongs to "Cultured Code"; "todoist.com" doesn't.</summary>
