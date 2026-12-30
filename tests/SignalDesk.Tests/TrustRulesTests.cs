@@ -123,19 +123,21 @@ public class TrustRulesTests
             ["https://some-blog.net/y", "https://reddit.com/r/a", "http://localhost/admin", "https://the-decoder.com/x", "https://the-decoder.com/z"]));
 
         const string quote = "All 13 models from nine developers abandoned the safe medical guidance that they had initially provided.";
-        TopicScore Score(params string[] urls)
+        const string own = "Lead author Maria Lopez told The Decoder that newer models did no better.";
+        TopicScore Score(string extra, params string[] urls)
         {
             using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
             {
                 maker = "",
-                pages = urls.Select((u, i) => new { p = i + 1, role = i == 0 ? "report" : "original", quote }),
+                pages = urls.Select((u, i) => new { p = i + 1, role = i == 0 ? "report" : "original", quote, adds = i == 0 ? [] : new[] { extra } }),
                 facts = Enumerable.Repeat(new { text = quote, quote, p = 1 }, 3),
             }));
-            return TrustScoring.Score(TopicResearcher.Read(doc.RootElement, urls.Select((u, i) => (i + 1, new PageText(u, u, "t", quote, null))).ToList(), Now));
+            return TrustScoring.Score(TopicResearcher.Read(doc.RootElement, urls.Select((u, i) => (i + 1, new PageText(u, u, "t", i == 0 ? quote : $"{quote} {extra}", null))).ToList(), Now));
         }
-        Assert.Equal(55, Score("https://techcrunch.com/a").Score);
-        Assert.Equal(80, Score("https://techcrunch.com/a", "https://the-decoder.com/x").Score);
-        Assert.Equal(100, Score("https://techcrunch.com/a", "https://www.science.org/doi/10.1126/science.ael6556").Score);
+        Assert.Equal(55, Score("", "https://techcrunch.com/a").Score);
+        Assert.Equal(55, Score("", "https://techcrunch.com/a", "https://the-decoder.com/x").Score);   // the same story again
+        Assert.Equal(80, Score(own, "https://techcrunch.com/a", "https://the-decoder.com/x").Score);
+        Assert.Equal(75, Score("", "https://techcrunch.com/a", "https://www.science.org/doi/10.1126/science.ael6556").Score);
     }
 
     [Fact]
@@ -152,7 +154,7 @@ public class TrustRulesTests
     public void A_rivals_page_is_neither_the_original_nor_a_confirmation()
     {
         PageText Page(string url, string text) => new(url, url, "t", text, null);
-        const string news = "Cultured Code announced that the Things app now supports MCP so that Claude can create to-dos.";
+        const string news = "Cultured Code announced that the Things app now supports MCP so that Claude can create to-dos, its engineer Werner Jainek told TechCrunch.";
         const string rival = "Connect your to-do app to Claude and ChatGPT with the Todoist MCP server today.";
         const string own = "Things 3.26 adds two MCP servers for Claude and ChatGPT in public beta.";
         FactSheet Sheet(string url, string text)
@@ -437,10 +439,10 @@ public class TrustRulesTests
     {
         const string News = "The new model is available to everybody today.";
         var release = $"{News} {Story("release")}";
-        ResearchTrust Try(string report)
+        ResearchTrust Try(string report, params string[] adds)
         {
             using var doc = JsonDocument.Parse($$"""
-                {"pages":[{"p":1,"role":"original","quote":"{{News}}"},{"p":2,"role":"report","quote":"{{News}}"}],"facts":[],"conflicts":[]}
+                {"pages":[{"p":1,"role":"original","quote":"{{News}}"},{"p":2,"role":"report","quote":"{{News}}","adds":{{JsonSerializer.Serialize(adds)}}}],"facts":[],"conflicts":[]}
                 """);
             var pages = new[] { ("https://openai.com/a", release), ("https://techcrunch.com/b", report) }.Select((x, i) => (i + 1, new PageText(x.Item1, x.Item1, "t", x.Item2, null))).ToList();
             var sheet = TopicResearcher.Read(doc.RootElement, pages, Now);
@@ -452,11 +454,33 @@ public class TrustRulesTests
         Assert.Equal((0, "techcrunch.com repeats openai.com almost word for word"), ((int)copy.Part.Points, copy.Part.Reason));
         Assert.Equal("openai.com", copy.Sheet.Pages[1].CopyOf);
 
-        // Own words with two quoted sentences.
-        var own = Try($"{News} {Story("own")} {string.Join(' ', Enumerable.Range(20, 25).Select(i => $"release{i}"))} {Story("more", 60)}");
-        Assert.Equal(25, own.Part.Points);
+        // The release told again in new words adds nothing, also with a date and the outlet's name in it, or with an invented "addition".
+        const string Dated = "The company announced the launch on Tuesday, December 29, TechCrunch has learned.";
+        foreach (var adds in new[] { [], new[] { Dated }, ["Analyst Maria Lopez called the price of $12 a surprise."] })
+        {
+            var reworded = Try($"{News} {Dated} {Story("own", 200)}", adds);
+            Assert.Equal((0, "techcrunch.com adds nothing to openai.com"), ((int)reworded.Part.Points, reworded.Part.Reason));
+        }
+
+        // Real reporting that quotes half of the release keeps its points for the one thing it found out itself.
+        const string Found = "A spokesperson told TechCrunch that older devices will not get the update.";
+        var own = Try($"{Found} {release} {Story("more", 20)}", Found);
+        Assert.Equal((25, "techcrunch.com reports it too, with something of its own"), ((int)own.Part.Points, own.Part.Reason));
         Assert.Null(own.Sheet.Pages[1].CopyOf);
     }
+
+    [Theory]
+    [InlineData("The launch happened on Tuesday, Dec. 29, according to TechCrunch.", false)]
+    [InlineData("OpenAI says the model costs 5 dollars and is out for everybody.", false)]
+    [InlineData("“We built the model for everybody who writes code,” the company said.", false)]
+    [InlineData("The “everybody” label is generous.", false)]
+    [InlineData("The model costs $12 for each million tokens.", true)]
+    [InlineData("The model was tested by Maria Lopez for a week.", true)]
+    [InlineData("“It failed on half of our own tickets last week,” one customer said.", true)]
+    [InlineData("The company told TechCrunch that older devices are left out.", true)]
+    public void Only_a_new_fact_name_or_quote_makes_a_report_its_own(string sentence, bool adds) =>
+        Assert.Equal(adds, CopiedText.AddsTo(sentence, "techcrunch.com",
+            Quotes.Normalize("We built the model for everybody who writes code, and it costs $5. It is out today in the app."), "openai.com"));
 
     private sealed record ResearchTrust(FactSheet Sheet, SignalDesk.Core.Topics.ScorePart Part);
 
@@ -466,7 +490,7 @@ public class TrustRulesTests
         SheetPage P(int n, string site) => new(n, $"https://{site}/x", site, "t", PageRole.Report, true, true, "states the main news");
         var release = Story("release");
         var pages = CopiedText.Mark([P(1, "smallblog.example"), P(2, "techcrunch.com"), P(3, "techcrunch.com")],
-            new Dictionary<int, string> { [1] = release, [2] = release, [3] = release });
+            new Dictionary<int, string> { [1] = release, [2] = release, [3] = release }, new Dictionary<int, List<string>>());
         // The known outlet stays, the unknown site is the copy, and one publisher never copies itself.
         Assert.Equal(["techcrunch.com", null, null], pages.Select(p => p.CopyOf));
         Assert.Equal(0, TrustScoring.Score(new FactSheet(pages, Facts(3), [], [], Now)).Parts.Single(p => p.Factor == TrustScoring.ConfirmedFactor).Points);

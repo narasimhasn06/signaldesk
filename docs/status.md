@@ -32,6 +32,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 30 Dec 2026 — Last fixes before the 7-day trial
+
+- **What does the second article add?** (raised by the same LinkedIn reader) Another site now confirms a story only when it has a figure, a name, a quote or an answer given to that site that the first page doesn't have, proven to be in its text. A reworded press release earns nothing; own reporting that quotes the release at length keeps its points. Not caught: a rewrite that invents a detail. Side effect: some real but thin reports lose the 25 points too.
+- No more "Say who reports this figure" when the sentence names the one who reports that figure. Every other objection stays.
+- Telegram offers a video only when the script, YouTube and Instagram texts are clean, and no credits are spent on one that couldn't be approved.
+- Studio: a discarded draft says so and has no render button. **408 automated tests.**
+
 ### 29 Dec 2026 — Clean-up, first part
 
 - **Discard** a draft (Studio and Telegram), with "Bring it back". Only while nothing of it is published or scheduled. Discarded drafts leave the stand-up and are folded away in the Studio.

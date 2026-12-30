@@ -37,10 +37,11 @@ public sealed class PhoneApproval(SignalDeskDbContext db, ContentPackService pac
         var said = $"LinkedIn: {TopicCards.WhenText(at, w.Timezone)}.";
         if (!(video ?? ContentPackService.SuggestsShort(pack))) return said;
 
-        var made = await renders.QueueAsync(pack, actor, null, ct);
+        // Refused before any credits are spent: a video whose texts have a problem couldn't be approved afterwards.
+        var made = ContentPackService.VideoTextProblem(pack) is { } problem ? new RenderResult(false, problem) : await renders.QueueAsync(pack, actor, null, ct);
         await TellAsync(made.Ok
             ? "🎬 Echo is making the video. It comes here in a few minutes, and nothing goes to YouTube or Instagram before you approve it."
-            : $"🎬 The LinkedIn post is scheduled, but the video can't be made: {E(made.Message)}\n{E(packs.WebLink(pack))}", ct);
+            : $"🎬 The LinkedIn post is scheduled, but the video can't be made: {E(made.Message)} Then press Render video in the Studio; the finished video comes here.\n{E(packs.WebLink(pack))}", ct);
         return said + (made.Ok ? " Making the video." : " No video: see below.");
     }
 

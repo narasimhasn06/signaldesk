@@ -164,7 +164,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         }
         sb.AppendLine("Answer with one JSON object only:");
         sb.AppendLine("""
-            {"maker":"...","mainPoint":{"text":"...","quote":"...","p":1},"pages":[{"p":1,"role":"original|report|other","quote":"..."}],
+            {"maker":"...","mainPoint":{"text":"...","quote":"...","p":1},"pages":[{"p":1,"role":"original|report|other","quote":"...","adds":["..."]}],
              "facts":[{"text":"...","quote":"...","p":1,"saidBy":"...","ownFigure":true}],
              "limits":[{"text":"...","quote":"...","p":1}],
              "conflicts":["..."]}
@@ -180,6 +180,8 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             pages: every page once. role "original" = the maker's own announcement, repository, paper or report that the story is about;
             "report" = someone else writing about it; "other" = about something else, such as a rival product or a linked page that doesn't mention this story. quote = one sentence copied from that page that
             states the main news of this story, or "" when the page doesn't state it.
+            adds = only for a report: up to 3 sentences about this story, copied character for character from that page, each with a fact, a figure, a
+            person's words or an answer to that outlet that the other pages don't have. An empty list when the report only tells the others' content again.
             facts: 5 to 10 facts that matter most to a developer: what it is, who made it, what it does, key numbers with their conditions,
             and anything that went wrong or was stopped.
             A result that was measured on only some of the things studied names them: "82% of 360 conversations with three models", never just "82%".
@@ -259,7 +261,11 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
         var aside = list.Where(p => p.Role == PageRole.Discussion).Select(p => p.Number).ToHashSet();
         if (main is not null && aside.Contains(facts[0].Page)) main = null;
         facts.RemoveAll(f => aside.Contains(f.Page));
-        return new FactSheet(CopiedText.Mark(list, text), facts, limits, Strings(root, "conflicts", 3), now) { MainPoint = main };
+        // What each report may add to the others: the sentences the model points at and the quotes of its facts, all proven to be in the page.
+        var own = list.ToDictionary(p => p.Number, p => (roles.TryGetValue(p.Number, out var e) ? Strings(e, "adds", 3, 600) : [])
+            .Concat(facts.Where(f => f.Page == p.Number && f.Verified).Select(f => f.Quote))
+            .Where(q => text.TryGetValue(p.Number, out var t) && Quotes.Found(q, t)).ToList());
+        return new FactSheet(CopiedText.Mark(list, text, own), facts, limits, Strings(root, "conflicts", 3), now) { MainPoint = main };
     }
 
     /// <summary>"culturedcode.com" belongs to "Cultured Code"; "todoist.com" doesn't.</summary>
@@ -273,9 +279,9 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
     private static IEnumerable<JsonElement> Items(JsonElement root, string name) =>
         root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object) : [];
 
-    private static List<string> Strings(JsonElement root, string name, int max) =>
+    private static List<string> Strings(JsonElement root, string name, int max, int length = 240) =>
         root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
-            ? v.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => Cut(e.GetString()!.Trim(), 240)).Where(s => s.Length > 0).Take(max).ToList()
+            ? v.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => Cut(e.GetString()!.Trim(), length)).Where(s => s.Length > 0).Take(max).ToList()
             : [];
 
     private static string Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";

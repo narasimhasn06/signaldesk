@@ -60,6 +60,7 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
             }
         }
 
+        if (ownFigures is { Count: > 0 }) Credited(claims, drafts, sources, ownFigures);
         if (checkLinks) claims.AddRange(Links(packId, drafts, sources, now));
         claims.AddRange(Numbers(packId, drafts, sources, now, claims));
         return new CheckResult(claims, checkedBy, notes);
@@ -86,7 +87,7 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
         {
             sb.AppendLine();
             sb.AppendLine("OWN FIGURES (the maker's own numbers, not independently measured). A draft that uses one must say at least once who reports it.");
-            sb.AppendLine("If a draft uses one and never says so, list that claim with supported = false and the reason \"Say who reports this figure.\"");
+            sb.AppendLine($"If a draft uses one and never says so, list that claim with supported = false and the reason \"{SayWho}\"");
             foreach (var f in ownFigures.Take(8)) sb.AppendLine($"- {f}");
         }
         sb.AppendLine();
@@ -135,6 +136,32 @@ public sealed class FactChecker(GeminiClient gemini, ILogger<FactChecker> log)
             });
         }
         return list;
+    }
+
+    public const string SayWho = "Say who reports this figure.";
+    private static readonly System.Text.RegularExpressions.Regex Says = new(@"\b(says?|said|reports?|reported|claims?|claimed|states?|stated|notes?|according to|measured by|its own)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// "Say who reports this figure" is a question code can answer: when a sentence of the draft names the maker as the one who says that very
+    /// figure, and a source has it, the objection falls. Every other objection stays.
+    /// </summary>
+    public static void Credited(List<ContentClaim> claims, IReadOnlyList<Draft> drafts, IReadOnlyList<PackSource> sources, IReadOnlyList<string> ownFigures)
+    {
+        var figures = ownFigures.Select(f => System.Text.RegularExpressions.Regex.Match(f, @"^(.*) \(reported by ([^)]+)\)$", System.Text.RegularExpressions.RegexOptions.Singleline))
+            .Where(m => m.Success).Select(m => (Text: m.Groups[1].Value, Maker: m.Groups[2].Value.Trim())).ToList();
+        foreach (var c in claims.Where(c => c.Verdict == ClaimVerdict.Unsupported && c.Reason.StartsWith(SayWho.TrimEnd('.'), StringComparison.OrdinalIgnoreCase)))
+        {
+            var numbers = FactNumbers.Claimed(c.Text);
+            if (numbers.Count == 0 || drafts.FirstOrDefault(d => d.Channel == c.Channel) is not { } draft) continue;
+            // Only the one who really reports this figure counts, not just any name in the sentence.
+            var makers = figures.Where(f => FactNumbers.Unsupported(c.Text, f.Text).Count == 0).Select(f => f.Maker).ToList();
+            var named = FactNumbers.Sentences(TextOf(draft)).Any(s => Says.IsMatch(s) && makers.Any(m => s.Contains(m, StringComparison.OrdinalIgnoreCase))
+                && numbers.All(n => FactNumbers.Claimed(s).Contains(n)));
+            var source = sources.FirstOrDefault(s => FactNumbers.Unsupported(c.Text, $"{s.Title}. {s.Summary}").Count == 0);
+            if (!named || source is null) continue;
+            (c.Verdict, c.SourceUrl, c.Reason) = (ClaimVerdict.Supported, source.Url, "The draft says who reports it.");
+        }
     }
 
     /// <summary>In Echo's own drafts every link must be one of the sources; a changed or invented address is refused.</summary>

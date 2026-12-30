@@ -535,7 +535,7 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
         </div>
       )}
       {!ro && !dirty && <RewriteBox workspace={workspace} pack={pack} draft={draft} onDone={onSaved} />}
-      {ro && <p className="text-label text-muted">Read only: {pack.status === 'Writing' ? 'Echo is writing.' : pack.status === 'Published' && draft.channel === 'linkedin' ? 'this post is already on LinkedIn.' : 'your role cannot edit drafts.'}</p>}
+      {ro && <p className="text-label text-muted">Read only: {pack.status === 'Writing' ? 'Echo is writing.' : pack.status === 'Published' && draft.channel === 'linkedin' ? 'this post is already on LinkedIn.' : pack.status === 'Discarded' ? 'discarded. Bring it back to edit it.' : 'your role cannot edit drafts.'}</p>}
     </div>
   )
 }
@@ -586,11 +586,11 @@ function VideoCard({ workspace, pack }: { workspace: Workspace; pack: Pack }) {
   return (
     <Card title={`Video · ${lipsync ? 'voice + lip-synced face (hook and close)' : 'voice only'}`}>
       <p className="text-sm text-muted">
-        Echo reads the Short script in the presenter voice{lipsync ? ', then lip-syncs your recorded face to the hook and the close. The body plays over visuals on Day 7.' : '. This workspace has no recorded presenter, so the Short uses voice over visuals.'}
+        Echo reads the Short script in the presenter voice{lipsync ? ', then lip-syncs your recorded face to the hook and the close. The middle part plays over text cards.' : '. This workspace has no recorded presenter, so the Short uses voice over visuals.'}
         {script && <> The script is {script.words} words (aim for 120–150).</>}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {d.canRender && (
+        {d.canRender && pack.status !== 'Discarded' && (
           <Button onClick={() => confirmRender.mutate()} disabled={start.isPending || confirmRender.isPending || !!running || !!d.problem || blocked}>
             {running ? 'Rendering…' : latest?.status === 'Ready' ? 'Render again' : 'Render video'}
           </Button>

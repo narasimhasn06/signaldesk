@@ -43,9 +43,9 @@ public static class TrustScoring
         // A reprint is the same source twice.
         var others = reports.Where(p => p.CopyOf is null).ToList();
         var strong = others.FirstOrDefault(p => SiteRecord.HasRecord(p.Site));
-        parts.Add(strong is not null ? new(ConfirmedFactor, 25, 25, $"{strong.Site} reports it too")
+        parts.Add(strong is not null ? new(ConfirmedFactor, 25, 25, $"{strong.Site} reports it too, with something of its own")
             : others.Count > 0 ? new(ConfirmedFactor, 10, 25, $"only {others[0].Site}, a site Echo doesn't know")
-            : reports.Count > 0 ? new(ConfirmedFactor, 0, 25, $"{reports[0].Site} repeats {reports[0].CopyOf} almost word for word")
+            : reports.Count > 0 ? new(ConfirmedFactor, 0, 25, $"{reports[0].Site} {reports[0].Note}")
             : new(ConfirmedFactor, 0, 25, "no independent report found"));
 
         // 3. Facts whose quote is in the page, word for word.

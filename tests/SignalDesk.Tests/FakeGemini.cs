@@ -121,7 +121,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
         return JsonSerializer.Serialize(new
         {
             mainPoint = new { text = sentences[0].S.LastOrDefault() ?? "", quote = sentences[0].S.LastOrDefault() ?? "", p = pages[0].N },
-            pages = sentences.Select(x => new { p = x.N, role = x.Host is "openai.com" or "github.com" ? "original" : "report", quote = x.S.FirstOrDefault() ?? "" }),
+            pages = sentences.Select(x => new { p = x.N, role = x.Host is "openai.com" or "github.com" ? "original" : "report", quote = x.S.FirstOrDefault() ?? "", adds = x.S.Where(s => s.Contains("told", StringComparison.Ordinal)) }),
             facts = facts.Append(new { text = "It is 40% cheaper", quote = "Nova costs 40% less than every other model", p = pages[0].N, saidBy = "OpenAI", ownFigure = true }),
             limits = new[] { new { text = "Access starts with paid plans", quote = "Access starts with paid plans", p = pages[0].N }, new { text = "Needs 64 GB of memory", quote = "It needs 64 GB of memory to run", p = pages[0].N } }, conflicts = Array.Empty<string>(),
         });
@@ -152,6 +152,7 @@ public sealed class FakePages : HttpMessageHandler
         if (uri.Host == "techcrunch.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
         var text = uri.ToString().Contains("nova", StringComparison.OrdinalIgnoreCase)
             ? "OpenAI released GPT-9 Nova with a persistent mode for developers today. The model can keep working on one task for 24 hours without a restart. Access starts with paid plans and reaches the API later this month."
+                + (uri.Host.EndsWith("reuters.com", StringComparison.Ordinal) ? " An early customer told Reuters that the price came as a surprise." : "")
             : $"This is a short article published on the site {uri.Host} about a small product. The writers describe a feature that was added to{uri.AbsolutePath.Replace('/', ' ')} this week. They also say that more details about{uri.AbsolutePath.Replace('/', ' ')} will follow at a later date.";
         var date = Published.TryGetValue(uri.ToString(), out var on) ? $"<meta property=\"article:published_time\" content=\"{on:yyyy-MM-ddTHH:mm:ssZ}\">" : "";
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

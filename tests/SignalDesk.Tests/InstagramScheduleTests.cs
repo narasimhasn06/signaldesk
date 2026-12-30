@@ -386,6 +386,25 @@ public class InstagramScheduleTests(ApiFactory factory)
             return 0;
         });
 
+        // A flagged line in the Instagram text: the phone offers no video, and a tap on an older message spends no credits on one.
+        await With(async sp =>
+        {
+            var db = sp.GetRequiredService<SignalDeskDbContext>();
+            db.Claims.Add(new ContentClaim { PackId = pack, Channel = ContentChannel.Instagram, Text = "a flagged line", Verdict = ClaimVerdict.Unsupported, Reason = "No source says this.", CheckedBy = "test", CheckedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var svc = sp.GetRequiredService<ContentPackService>();
+            return await svc.SendToTelegramAsync((await svc.FindAsync(pack, CancellationToken.None))!, null, CancellationToken.None);
+        });
+        Assert.Contains($"pa:{pack:N}", phone.Last("sendMessage"));
+        Assert.DoesNotContain("video\"", phone.Last("sendMessage"));
+        Assert.DoesNotContain($"pv:{pack:N}", phone.Last("sendMessage"));
+        Assert.Contains("needs a fix in the Studio first", phone.Last("sendMessage"));
+        Assert.Contains("No video", await TapAsync($"pa:{pack:N}"));
+        Assert.Contains("Instagram text has no source", phone.Last("sendMessage"));
+        Assert.Equal(0, await With(sp => sp.GetRequiredService<SignalDeskDbContext>().Renders.CountAsync(r => r.PackId == pack)));
+        Assert.StartsWith("Schedule cancelled", await TapAsync($"pc:{pack:N}"));
+        await With(sp => sp.GetRequiredService<SignalDeskDbContext>().Claims.Where(c => c.PackId == pack && c.CheckedBy == "test").ExecuteDeleteAsync());
+
         // Second tap: the text. LinkedIn gets noon on a free day, and the video starts.
         Assert.Contains("Making the video", await TapAsync($"pa:{pack:N}"));
         var post = Assert.Single(await OpenAsync(pack));

@@ -21,7 +21,7 @@ public sealed record SheetPage(int Number, string Url, string Site, string Title
     public RepositoryFacts? Repository { get; init; }
     /// <summary>When the page says it was published (UTC).</summary>
     public DateTime? Published { get; init; }
-    /// <summary>The site whose text this report mostly repeats (<see cref="CopiedText"/>): it confirms nothing by itself.</summary>
+    /// <summary>The site that this report only repeats, copied or reworded (<see cref="CopiedText"/>): it confirms nothing by itself.</summary>
     public string? CopyOf { get; init; }
 }
 

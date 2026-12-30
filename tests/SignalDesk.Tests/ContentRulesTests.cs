@@ -166,6 +166,25 @@ public class ContentRulesTests
         Assert.Equal("https://techcrunch.com/2026/12/21/claude", good.SourceUrl);
     }
 
+    // 30 Dec 2026: "Say who reports this figure" for a caption whose sentence began with "Anthropic says".
+    [Theory]
+    [InlineData("Anthropic says under 10 percent of devices were scanned, and that this is its own count.", "under 10 percent of devices", true)]
+    [InlineData("Anthropic removed the module. Under 10 percent of devices were scanned.", "under 10 percent of devices", false)]
+    [InlineData("Umber Finch says under 10 percent of devices were scanned.", "under 10 percent of devices", false)]
+    [InlineData("Umber Finch counted 153 queries. Anthropic says it removed them.", "153 queries", false)]
+    [InlineData("Anthropic says under 10 percent of devices were scanned.", "devices were scanned", false)]
+    public void An_objection_that_nobody_is_named_falls_only_when_the_sentence_names_who_reports_the_figure(string body, string claim, bool cleared)
+    {
+        PackSource[] sources = [new(1, "https://example.com/a", "Example", "Module removed", "Anthropic says that under 10 percent of devices were scanned. The researcher counted 153 queries.", 4, false)];
+        List<ContentClaim> claims = [new() { Channel = ContentChannel.Instagram, Text = claim, Verdict = ClaimVerdict.Unsupported, Reason = "Say who reports this figure." },
+            new() { Channel = ContentChannel.Instagram, Text = "under 10 percent", Verdict = ClaimVerdict.Unsupported, Reason = "No source says this." }];
+        FactChecker.Credited(claims, [new Draft { Channel = ContentChannel.Instagram, Body = body }], sources,
+            ["Under 10 percent of devices were scanned (reported by Anthropic)", "The module sent 153 queries (reported by Umber Finch)"]);
+        Assert.Equal(cleared ? ClaimVerdict.Supported : ClaimVerdict.Unsupported, claims[0].Verdict);
+        Assert.Equal(cleared ? "https://example.com/a" : null, claims[0].SourceUrl);
+        Assert.Equal(ClaimVerdict.Unsupported, claims[1].Verdict);   // any other objection stays
+    }
+
     [Fact]
     public void The_fact_check_answer_is_read_and_supported_needs_a_source()
     {

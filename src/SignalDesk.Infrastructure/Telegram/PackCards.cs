@@ -23,17 +23,18 @@ public static class PackCards
 
     /// <summary>
     /// Under a draft. The first button is the usual way: the next free day, with the video when the topic suits one. The second row is the
-    /// other way round. A pack that Echo advises against has no approve button at all.
+    /// other way round; <paramref name="video"/> null = no video is possible now, so none is offered. A pack that Echo advises against has no approve button at all.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<InlineButton>> Buttons(Guid packId, bool canApprove = true, string? slot = null, bool video = false)
+    public static IReadOnlyList<IReadOnlyList<InlineButton>> Buttons(Guid packId, bool canApprove = true, string? slot = null, bool? video = false)
     {
         InlineButton B(string text, string action) => new(text, $"{action}:{packId:N}");
         var rows = new List<IReadOnlyList<InlineButton>>();
         if (canApprove && slot is null) rows.Add([B("✅ Approve", Approve)]);
         else if (canApprove)
         {
-            rows.Add([B($"✅ Approve · {slot}{(video ? " + video" : "")}", Approve)]);
-            rows.Add([video ? B("📝 Without video", TextOnly) : B("🎬 With video", WithVideo), B("🚀 Post now", PostNow)]);
+            rows.Add([B($"✅ Approve · {slot}{(video == true ? " + video" : "")}", Approve)]);
+            var now = B("🚀 Post now", PostNow);
+            rows.Add(video switch { true => [B("📝 Without video", TextOnly), now], false => [B("🎬 With video", WithVideo), now], _ => [now] });
         }
         rows.Add([B("✏️ Edit on web", Edit), B("🔄 Rewrite", Regenerate)]);
         rows.Add([B("🗑 Discard", Discard)]);

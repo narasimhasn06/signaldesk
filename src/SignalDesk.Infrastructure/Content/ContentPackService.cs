@@ -566,11 +566,7 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         var latest = await db.Compositions.AsNoTracking().Where(c => c.PackId == pack.Id && c.Status == RenderStatus.Ready)
             .OrderByDescending(c => c.FinishedAt).FirstOrDefaultAsync(ct);
         var script = Current(pack, ContentChannel.Script);
-        var bad = Unsupported(pack, VideoChannels);
-        if (bad > 0)
-            return (new(PublishDecision.Blocked, $"{bad} claim{(bad == 1 ? "" : "s")} in the script, YouTube or Instagram text {(bad == 1 ? "has" : "have")} no source: fix {(bad == 1 ? "it" : "them")} first."), latest);
-        var advice = VideoChannels.Select(c => Current(pack, c)).Where(d => d is not null).SelectMany(d => AdviceRules.Problems(string.Join('\n', [d!.Title, d.Body, .. d.Lines]))).Distinct().ToList();
-        if (advice.Count > 0) return (new(PublishDecision.Blocked, string.Join(" ", advice)), latest);
+        if (VideoTextProblem(pack) is { } problem) return (new(PublishDecision.Blocked, problem), latest);
         if (latest is null) return (new(PublishDecision.Blocked, "There is no finished Short yet: render the video first."), null);
         var render = await db.Renders.AsNoTracking().Where(r => r.Id == latest.RenderId).Select(r => new { r.DraftVersion }).SingleAsync(ct);
         if (script is not null && render.DraftVersion != script.Version)
@@ -583,6 +579,15 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         if (workspace.Kind == WorkspaceKind.Fictional)
             return (new(PublishDecision.ReadyOnly, "Fictional workspace: the approval is recorded; no real channel is connected."), latest);
         return (new(PublishDecision.Publish, "Approve the Short, then upload it to YouTube and publish it on Instagram."), latest);
+    }
+
+    /// <summary>What in the script, YouTube or Instagram text stands in the way of a Short, or null. Known before a video is made, so no credits are spent on one that can't go out.</summary>
+    public static string? VideoTextProblem(ContentPack pack)
+    {
+        var bad = Unsupported(pack, VideoChannels);
+        if (bad > 0) return $"{bad} claim{(bad == 1 ? "" : "s")} in the script, YouTube or Instagram text {(bad == 1 ? "has" : "have")} no source: fix {(bad == 1 ? "it" : "them")} first.";
+        var advice = VideoChannels.Select(c => Current(pack, c)).Where(d => d is not null).SelectMany(d => AdviceRules.Problems(string.Join('\n', [d!.Title, d.Body, .. d.Lines]))).Distinct().ToList();
+        return advice.Count > 0 ? string.Join(" ", advice) : null;
     }
 
     /// <summary>Is the Short approved, and is the approval for the newest finished Short?</summary>
@@ -773,13 +778,14 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         string? footer = null;
         var held = check.Decision == PublishDecision.Blocked ? check.Reason : await HoldReasonAsync(pack, ct);
         string? slot = null;
+        bool? video = VideoTextProblem(pack) is null ? SuggestsShort(pack) : null;
         if (held is not null) check = check with { Reason = check.Decision == PublishDecision.Blocked ? held : "in the Studio only. Echo advises against this one, for the reasons above." };
         else if (check.Decision == PublishDecision.Publish)
         {
             slot = TopicCards.WhenText(await PostingSlots.NextAsync(db, workspace, [ContentChannel.LinkedIn], options.Value.LinkedInAt, Now, pack.Id, ct), workspace.Timezone);
-            check = check with { Reason = $"LinkedIn on {slot}{(SuggestsShort(pack) ? ", and Echo makes the video for you to approve" : "")}." };
+            check = check with { Reason = $"LinkedIn on {slot}{(!SuggestsShort(pack) ? "" : video == true ? ", and Echo makes the video for you to approve" : ". No video yet: a line in its texts needs a fix in the Studio first")}." };
         }
-        IReadOnlyList<IReadOnlyList<InlineButton>>? buttons = PackCards.Buttons(pack.Id, held is null, slot, SuggestsShort(pack));
+        IReadOnlyList<IReadOnlyList<InlineButton>>? buttons = PackCards.Buttons(pack.Id, held is null, slot, video);
         switch (pack.Status)
         {
             case PackStatus.Published:
