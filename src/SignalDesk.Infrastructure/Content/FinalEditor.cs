@@ -72,7 +72,7 @@ public sealed partial class FinalEditor(GeminiClient gemini, ILogger<FinalEditor
         foreach (var d in drafts)
         {
             sb.AppendLine($"--- {FactChecker.Name(d.Channel)} ---");
-            sb.AppendLine(TextOf(d));
+            sb.AppendLine(Shown(d));
         }
         sb.AppendLine();
         sb.AppendLine("""
@@ -96,9 +96,11 @@ public sealed partial class FinalEditor(GeminiClient gemini, ILogger<FinalEditor
 
             Answer with one JSON object only:
             {"problems":[{"draft":"linkedin|script|youtube|instagram","kind":"false|plan|misses|scope|ambiguous|useless|language",
-              "line":"the exact words of the draft, copied character for character, at most 30 words","why":"under 25 words, naming what the source says","fix":"what to write instead, under 25 words"}],
+              "line":"the exact words of the draft, copied character for character, at most 30 words","why":"under 25 words, naming what the source says","fix":"what to do about it, under 25 words","replacement":"..."}],
              "worth":4,"worthWhy":"under 20 words","short":true,"shortWhy":"under 15 words"}
             At most 12 problems, the worst first.
+            replacement = the finished words that take the place of line, ready to publish as they stand: true to the sources, clear on their own, about as long as line,
+            and not repeating what the rest of that draft says. Write "" when the problem can't be solved by replacing that one line. Never put an instruction there.
             """);
         return sb.ToString();
     }
@@ -111,6 +113,48 @@ public sealed partial class FinalEditor(GeminiClient gemini, ILogger<FinalEditor
     {
         Channel = d.Channel, Title = d.Title, Comment = d.Comment, Lines = d.Lines, Tags = d.Tags, CreatedBy = d.CreatedBy, Body = SourceList().Replace(d.Body.Replace("\r\n", "\n", StringComparison.Ordinal), "").Trim(),
     });
+
+    /// <summary>
+    /// The same words with their places named. Run together, the comment to pin looked like text after the hashtags (31 Dec 2026).
+    /// </summary>
+    private static string Shown(Draft d)
+    {
+        var bare = new Draft { Channel = d.Channel, Body = d.Body, CreatedBy = d.CreatedBy };
+        var parts = new List<string>();
+        if (d.Title.Length > 0) parts.Add($"[title] {d.Title}");
+        parts.Add($"[text]\n{TextOf(bare)}");
+        if (d.Lines.Count > 0) parts.Add($"[on-screen headlines]\n{string.Join('\n', d.Lines)}");
+        if (d.Channel is ContentChannel.YouTube or ContentChannel.Instagram && d.Comment.Length > 0) parts.Add($"[comment pinned under the video, a separate post]\n{d.Comment}");
+        return string.Join('\n', parts);
+    }
+
+    /// <summary>
+    /// The draft with the editor's own words in place of the lines it objected to; nothing else changes. Left are the objections without such
+    /// words, whose line is not found as written, or of the fact-check: those are for the writer.
+    /// </summary>
+    public static (ComposedDraft Draft, List<ContentClaim> Left) Corrected(Draft d, IReadOnlyCollection<ContentClaim> problems)
+    {
+        var left = new List<ContentClaim>();
+        var (title, body, comment, lines) = (d.Title, d.Body.Replace("\r\n", "\n", StringComparison.Ordinal), d.Comment.Replace("\r\n", "\n", StringComparison.Ordinal), d.Lines.ToList());
+        foreach (var p in problems)
+        {
+            if (p.CheckedBy != CheckedBy || Instead().Match(p.Reason) is not { Success: true } m) { left.Add(p); continue; }
+            var (old, now) = (p.Text.Trim(), m.Groups[1].Value.Trim());
+            static string Point(string s) => s.StartsWith("- ", StringComparison.Ordinal) ? s[2..] : s;
+            if (old.StartsWith("- ", StringComparison.Ordinal) || now.StartsWith("- ", StringComparison.Ordinal)) (old, now) = (Point(old), Point(now));
+            if (old.Length < 3 || now.Length == 0) { left.Add(p); continue; }
+            string? Swap(string text) => text.IndexOf(old, StringComparison.Ordinal) is >= 0 and var at ? string.Concat(text.AsSpan(0, at), now, text.AsSpan(at + old.Length)) : null;
+            if (Swap(body) is { } b) body = b;
+            else if (Swap(comment) is { } c) comment = c;
+            else if (Swap(title) is { } t) title = t;
+            else if (lines.FindIndex(l => l.Contains(old, StringComparison.Ordinal)) is >= 0 and var i) lines[i] = Swap(lines[i])!;
+            else left.Add(p);
+        }
+        return (new ComposedDraft(d.Channel, title, body, comment, d.Tags, lines), left);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@" Better: “(.+)”$", System.Text.RegularExpressions.RegexOptions.Singleline)]
+    private static partial System.Text.RegularExpressions.Regex Instead();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"(?:^|\n)Sources?:[^\n]*(?:\n(?!\s*\n)[^\n]+)*")]
     private static partial System.Text.RegularExpressions.Regex SourceList();
@@ -130,11 +174,14 @@ public sealed partial class FinalEditor(GeminiClient gemini, ILogger<FinalEditor
             var line = S(e, "line");
             var said = Quotes.Normalize(line);
             if (channel is not { } c || !texts.TryGetValue(c, out var text) || said.Length == 0 || !text.Contains($" {said} ", StringComparison.Ordinal)) continue;
-            var (why, fix) = (S(e, "why"), S(e, "fix"));
+            var (why, fix, instead) = (S(e, "why"), S(e, "fix"), S(e, "replacement"));
+            if (instead.Length is > 0 and <= 220) fix = $"“{instead}”";
+            // The better words matter more than the reason: when it gets long, the reason is cut.
+            var better = fix.Length > 0 ? $" Better: {Cut(fix, 222)}" : "";
             problems.Add(new ContentClaim
             {
                 PackId = packId, Channel = c, Text = Cut(line, 400), Verdict = ClaimVerdict.Unsupported,
-                Reason = Cut($"{(why.Length > 0 ? why.TrimEnd('.') : "This would mislead a reader")}.{(fix.Length > 0 ? $" Better: {fix}" : "")}", 300),
+                Reason = $"{Cut(why.Length > 0 ? why.TrimEnd('.') : "This would mislead a reader", 299 - better.Length)}.{better}",
                 CheckedBy = CheckedBy, CheckedAt = now,
             });
         }

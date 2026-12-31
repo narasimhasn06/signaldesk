@@ -204,6 +204,24 @@ public class TrustPipelineTests(ApiFactory factory) : IAsyncLifetime
         Assert.Contains(saved.Signal.Reasons, r => r.Contains("no claims for the LinkedIn post", StringComparison.Ordinal));
     }
 
+    // 31 Dec 2026: the editor knew the right sentences, the writer didn't use them, and the owner had to paste them in.
+    [Fact]
+    public async Task The_editors_own_words_are_put_in_and_the_draft_is_ready()
+    {
+        var (app, gemini, _) = WithGemini();
+        using var __ = app;
+        var owner = await OwnerAsync(app);
+        gemini.EditorFlags = "Will you try it?";
+        gemini.EditorInstead = "Would you let it run for a day?";
+        var pack = await PackAsync(app, owner);
+        Assert.True(pack.Signal.Ready, string.Join(" ", pack.Signal.Reasons));
+        using var scope = app.Services.CreateScope();
+        var post = await scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>().Drafts.SingleAsync(d => d.PackId == pack.Id && d.Channel == ContentChannel.LinkedIn && d.IsCurrent);
+        Assert.Contains("Would you let it run for a day?", post.Body);
+        Assert.DoesNotContain("Will you try it?", post.Body);
+        Assert.Contains("https://", post.Body);          // the sources and hashtags are still there
+    }
+
     [Fact]
     public async Task The_final_editor_stops_a_draft_that_misleads_and_an_edit_clears_it()
     {

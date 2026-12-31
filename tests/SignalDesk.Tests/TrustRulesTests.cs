@@ -434,6 +434,21 @@ public class TrustRulesTests
     public void The_editor_reads_a_draft_without_its_list_of_sources(string body, string expected) =>
         Assert.Equal(expected, SignalDesk.Infrastructure.Content.FinalEditor.TextOf(new SignalDesk.Core.Domain.Draft { Body = body, CreatedBy = "echo" }));
 
+    [Fact]
+    public void The_editors_words_replace_only_the_line_it_objects_to()
+    {
+        var draft = new SignalDesk.Core.Domain.Draft { Channel = SignalDesk.Core.Domain.ContentChannel.LinkedIn, Body = "Hook.\n\n- One flaw exposed it.\n- Two.\n\nQuestion?", Comment = "Pinned.", Lines = ["Head one"], CreatedBy = "echo" };
+        SignalDesk.Core.Domain.ContentClaim P(string line, string reason, string by = "editor") => new() { Text = line, Reason = reason, CheckedBy = by };
+        var done = SignalDesk.Infrastructure.Content.FinalEditor.Corrected(draft, [P("- One flaw exposed it.", "Leaves out the theft. Better: “Hackers copied code.”"), P("Pinned.", "Vague. Better: “It says “so” itself.”"), P("Head one", "x. Better: “Code copied”")]).Draft;
+        Assert.Equal("Hook.\n\n- Hackers copied code.\n- Two.\n\nQuestion?", done.Body);
+        Assert.Equal("It says “so” itself.", done.Comment);
+        Assert.Equal(["Code copied"], done.Lines);
+        // An instruction instead of words, another checker's objection, or a line that isn't there: the writer has to do it.
+        Assert.Single(SignalDesk.Infrastructure.Content.FinalEditor.Corrected(draft, [P("- Two.", "x. Better: move it up")]).Left);
+        Assert.Single(SignalDesk.Infrastructure.Content.FinalEditor.Corrected(draft, [P("- Two.", "x. Better: “y”", "gemini")]).Left);
+        Assert.Single(SignalDesk.Infrastructure.Content.FinalEditor.Corrected(draft, [P("- Three.", "x. Better: “y”")]).Left);
+    }
+
     // 120 different words, so every run of eight is unique; the seed makes another text.
     private static string Story(string seed, int words = 120) => string.Join(' ', Enumerable.Range(0, words).Select(i => $"{seed}{i}"));
 

@@ -38,7 +38,9 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - The failed shift stayed "running", so the backup waited 15 minutes. A failed shift is now closed at once and tried a second time straight away; if that fails too, the backup tries again every ten minutes or so (six tries a day at most). A failed topic build is tried twice as well.
 - Each workspace runs on its own, so a problem in one can't stop the next. The Telegram message gives the database's real reason.
 - Text the database can't hold (a zero character, half an emoji) is cleaned before saving.
-- A source that isn't sure stays unsure: "The FBI is reportedly investigating" had become "The FBI is investigating". Code now keeps the source's own words when a fact drops such a word, and the writers and the fact-check have the same rule. **414 automated tests.**
+- A source that isn't sure stays unsure: "The FBI is reportedly investigating" had become "The FBI is investigating". Code now keeps the source's own words when a fact drops such a word, and the writers and the fact-check have the same rule.
+- The first draft of the day came back with five objections, each with the right sentence beside it, and left the pasting to the owner. The final editor now gives finished replacement words; Echo puts them in, changes nothing else, and has the draft checked again. Only objections without such words go to the writer.
+- The editor sees which part is the title, the text and the comment to pin (it had read the comment as text after the hashtags). For a story that suits LinkedIn only, problems in the unused video texts no longer count against "Ready". **416 automated tests.**
 
 ### 30 Dec 2026 — Last fixes before the 7-day trial
 

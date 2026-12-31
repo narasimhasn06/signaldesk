@@ -17,6 +17,8 @@ public sealed partial class FakeGemini : HttpMessageHandler
     /// <summary>Words the final editor objects to, for as long as they stand in a draft.</summary>
     public string? EditorFlags { get; set; }
     public bool EditorBroken { get; set; }
+    /// <summary>The editor's own words for the line it objects to.</summary>
+    public string EditorInstead { get; set; } = "";
     public int Worth { get; set; } = 4;
     /// <summary>A model this key may not use.</summary>
     public string? MissingModel { get; set; }
@@ -97,7 +99,7 @@ public sealed partial class FakeGemini : HttpMessageHandler
             return EditorBroken ? "no idea" : JsonSerializer.Serialize(new
             {
                 problems = EditorFlags is { } words && body.Contains(words, StringComparison.Ordinal)
-                    ? new[] { new { draft = "linkedin", kind = "plan", line = words, why = "The source says it will happen", fix = "say it is planned" }, new { draft = "linkedin", kind = "false", line = "words that stand nowhere", why = "x", fix = "y" } }
+                    ? new[] { new { draft = "linkedin", kind = "plan", line = words, why = "The source says it will happen", fix = "say it is planned", replacement = EditorInstead }, new { draft = "linkedin", kind = "false", line = "words that stand nowhere", why = "x", fix = "y", replacement = "" } }
                     : [],
                 worth = Worth, worthWhy = "Nothing to use yet", @short = false, shortWhy = "Nothing to show",
             });

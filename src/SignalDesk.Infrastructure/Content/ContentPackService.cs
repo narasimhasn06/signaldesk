@@ -639,13 +639,15 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
     }
 
     /// <summary>
-    /// The strict review found lines without backing: Echo rewrites only those drafts and has them checked again, at most twice.
+    /// The strict review found lines without backing. Where the final editor gave the better words, those are put in as they are;
+    /// the writer only gets what is left. Everything is checked again, at most twice, and once more after a last
+    /// round that only puts in the editor's words (31 Dec 2026: it knew the right sentences and left them to the owner).
     /// What is still open after that is shown to the owner as "Check this".
     /// </summary>
     private async Task FixAsync(ContentPack pack, Topic topic, WriterInput input, CancellationToken ct)
     {
         var corrected = 0;
-        for (var round = 1; round <= FixRounds; round++)
+        for (var round = 1; round <= FixRounds + 1; round++)
         {
             var open = pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).GroupBy(c => c.Channel).ToList();
             if (open.Count == 0) break;
@@ -656,8 +658,13 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
             {
                 if (Current(pack, g.Key) is not { } draft) continue;
                 var before = g.Count();
-                var result = await writer.RewriteAsync(input, g.Key, draft, ContentWriter.FixInstruction(g.ToList()), ct);
-                if (result.Draft is not { } d || (d.Body == draft.Body && d.Title == draft.Title && d.Lines.SequenceEqual(draft.Lines))) continue;
+                var (d, left) = FinalEditor.Corrected(draft, g.ToList());
+                if (left.Count > 0 && round <= FixRounds)
+                {
+                    var half = new Draft { PackId = pack.Id, Channel = g.Key, Title = d.Title, Body = d.Body, Comment = d.Comment, Tags = [.. d.Tags], Lines = [.. d.Lines], CreatedBy = "echo" };
+                    d = (await writer.RewriteAsync(input, g.Key, half, ContentWriter.FixInstruction(left), ct)).Draft ?? d;
+                }
+                if ( (d.Body == draft.Body && d.Title == draft.Title && d.Comment == draft.Comment && d.Lines.SequenceEqual(draft.Lines))) continue;
                 AddVersion(pack, g.Key, d.Title, d.Body, d.Comment, d.Tags, d.Lines, "echo", "self-fix", Now);
                 changed[g.Key] = before;
             }
@@ -829,7 +836,9 @@ public sealed class ContentPackService(SignalDeskDbContext db, ContentWriter wri
         if (pack.CheckedBy == "numbers") reasons.Add("Only the numbers were checked, because Gemini did not answer.");
         reasons.AddRange(pack.Notes.Where(n => n == FinalEditor.NotRun || n.StartsWith(FinalEditor.NotWorth, StringComparison.Ordinal)
             || n.StartsWith(FactChecker.NothingListed, StringComparison.Ordinal)));
-        foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported).OrderBy(c => c.Channel))
+        // For a story that suits LinkedIn only, the texts of a video nobody will make are not the owner's problem. A video still needs them clean.
+        var linkedInOnly = pack.Notes.Any(n => n.StartsWith(FinalEditor.ShortNote + "No", StringComparison.Ordinal));
+        foreach (var c in pack.Claims.Where(c => c.Verdict == ClaimVerdict.Unsupported && (!linkedInOnly || c.Channel == ContentChannel.LinkedIn)).OrderBy(c => c.Channel))
             reasons.Add($"{ChannelName(c.Channel)}: \"{(c.Text.Length > 110 ? c.Text[..109] + "…" : c.Text)}\" — {c.Reason}");
         return new PackSignal(reasons.Count == 0, topic.Trust, reasons);
     }
