@@ -86,12 +86,24 @@ public static class Quotes
     /// </summary>
     public static bool Covers(string fact, string quote)
     {
+        if (DropsDoubt(fact, quote)) return false;
         static IEnumerable<string> Stems(string s) => Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(w => w.Length > 2 && !Filler.Contains(w)).Select(w => w.Length > 5 ? w[..5] : w.Length > 3 ? w.TrimEnd('s') : w).Distinct();
         var said = Stems(quote).ToHashSet(StringComparer.Ordinal);
         var fc = Stems(fact).ToList();
         return fc.Count == 0 || fc.Count(said.Contains) >= MinCover * fc.Count;
     }
+
+    private const string Unsure = @"reportedly|allegedly|alleged|supposedly|apparently|purported(ly)?|rumou?r(s|ed)?|unconfirmed|suspected|might|could|may(?!\s+\d)";
+    private static readonly System.Text.RegularExpressions.Regex Doubt = new($@"\b({Unsure})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly System.Text.RegularExpressions.Regex StillDoubt = new($@"\b({Unsure}|said to be|reports? (say|that)|according to|possib(le|ly))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// The source is not sure and the fact sounds sure. 31 Dec 2026: "The FBI is reportedly investigating" became "The FBI is investigating".
+    /// </summary>
+    public static bool DropsDoubt(string fact, string quote) => Doubt.IsMatch(quote) && !StillDoubt.IsMatch(fact);
 
     private static readonly HashSet<string> Filler = new(StringComparer.Ordinal)
     {

@@ -37,7 +37,8 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Most likely cause, reproduced in a test: the search found a page again that Echo had dated back to its real day, more than five days ago. The duplicate check looked only at recent days, the address is stored only once, and so saving the whole shift failed. The check now also looks for the same address at any age.
 - The failed shift stayed "running", so the backup waited 15 minutes. A failed shift is now closed at once and tried a second time straight away; if that fails too, the backup tries again every ten minutes or so (six tries a day at most). A failed topic build is tried twice as well.
 - Each workspace runs on its own, so a problem in one can't stop the next. The Telegram message gives the database's real reason.
-- Text the database can't hold (a zero character, half an emoji) is cleaned before saving. **411 automated tests.**
+- Text the database can't hold (a zero character, half an emoji) is cleaned before saving.
+- A source that isn't sure stays unsure: "The FBI is reportedly investigating" had become "The FBI is investigating". Code now keeps the source's own words when a fact drops such a word, and the writers and the fact-check have the same rule. **414 automated tests.**
 
 ### 30 Dec 2026 — Last fixes before the 7-day trial
 

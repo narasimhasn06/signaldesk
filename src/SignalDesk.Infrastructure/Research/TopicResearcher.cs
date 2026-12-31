@@ -186,7 +186,7 @@ public sealed class TopicResearcher(PageReader reader, GeminiClient gemini, Time
             and anything that went wrong or was stopped.
             A result that was measured on only some of the things studied names them: "82% of 360 conversations with three models", never just "82%".
             text = the fact in plain words. It says nothing that its own quote doesn't say: no detail from elsewhere on the page, no name or
-            word like "new", "beta" or "all" that the quote lacks. quote = the exact words from page p that prove it, copied character for
+            word like "new", "beta" or "all" that the quote lacks. When the quote is unsure ("reportedly", "may", "could"), the fact says so too. quote = the exact words from page p that prove it, copied character for
             character, 6 to 40 words, including every number in the fact. Pick a sentence that says it all rather than a heading.
             saidBy = the company or person who states it. ownFigure = true only for a measured result (benchmark, speed, memory, accuracy)
             that the maker reports about its own product and nobody independent measured; never for a plain feature, version or address.

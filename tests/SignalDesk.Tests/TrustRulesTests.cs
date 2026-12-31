@@ -53,6 +53,9 @@ public class TrustRulesTests
     [InlineData("To access either MCP server, users need to update their app to Things 3.26.", "To access either MCP server, users will need to update their app to Things 3.26, then follow the setup instructions", true)]
     [InlineData("Cultured Code says there are two MCP servers being made available with this launch, one running locally on Macs and the other in the cloud.", "Things’ developer, Cultured Code, says there are two MCP servers being made available with this launch. One runs on users’ Macs, while the other runs in the cloud.", true)]
     [InlineData("When web search is enabled, these healthcare configurations can search a dedicated healthcare index and cite medical evidence.", "With web search enabled, these configurations can search a dedicated healthcare index and cite medical evidence.", true)]
+    [InlineData("The FBI is investigating a cyberattack on Google in which hackers stole code from two Gemini models.", "The FBI is reportedly investigating the cyberattack against Google that enabled hackers to steal code from two recently released Gemini AI models.", false)]
+    [InlineData("The FBI is reportedly investigating the cyberattack against Google.", "The FBI is reportedly investigating the cyberattack against Google that enabled hackers to steal code.", true)]
+    [InlineData("The model was released on May 5.", "The model was released on May 5 for everybody.", true)]
     public void A_fact_may_not_say_more_than_its_quote(string fact, string quote, bool ok) => Assert.Equal(ok, Quotes.Covers(fact, quote));
 
     [Theory]
