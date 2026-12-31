@@ -15,7 +15,15 @@ public sealed class MorningPipeline(SignalDeskDbContext db, TopicBuilder builder
         if (shift.Status == ShiftStatus.Failed) return null;
         try
         {
-            var result = await builder.BuildAsync(workspace, shift.Id, ct);
+            TopicBuildResult result;
+            try { result = await builder.BuildAsync(workspace, shift.Id, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // Once more from the start: nothing has been sent yet, and a rebuild replaces what an earlier one stored.
+                log.LogWarning(ex, "Topic build failed for {Workspace}, trying again", workspace.Slug);
+                db.ChangeTracker.Clear();
+                result = await builder.BuildAsync(workspace, shift.Id, ct);
+            }
             var sent = 0;
             if (sendToTelegram)
             {
@@ -34,7 +42,7 @@ public sealed class MorningPipeline(SignalDeskDbContext db, TopicBuilder builder
         {
             // A topic problem must not turn a good shift into a failed request: the news is stored, topics can be rebuilt.
             log.LogError(ex, "Topic build failed for {Workspace}", workspace.Slug);
-            return new PipelineTopics(0, 0, 0, [$"topic build failed: {ex.Message}"]);
+            return new PipelineTopics(0, 0, 0, [$"topic build failed: {ex.GetBaseException().Message}"]);
         }
     }
 }

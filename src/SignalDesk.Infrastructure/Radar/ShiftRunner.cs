@@ -57,7 +57,20 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
         await db.SaveChangesAsync(ct);
         log.LogInformation("Shift {ShiftId} started for {Workspace} ({Trigger})", shift.Id, workspace.Slug, trigger);
         return await work.RunAsync(workspace.Id, WorkTasks.News, trigger == ShiftTrigger.Schedule ? "Morning shift" : "Shift started by hand", null,
-            () => CollectAsync(workspace, shift, now, cache, ct));
+            async () =>
+            {
+                try { return await CollectAsync(workspace, shift, now, cache, ct); }
+                catch (Exception)
+                {
+                    // Closed at once: a shift left "running" kept the backup waiting for 15 minutes (31 Dec 2026). What could not be saved is let go,
+                    // so that it can't spoil the next save.
+                    db.ChangeTracker.Clear();
+                    var ended = clock.GetUtcNow().UtcDateTime;
+                    await db.Shifts.Where(s => s.Id == shift.Id && s.Status == ShiftStatus.Running)
+                        .ExecuteUpdateAsync(x => x.SetProperty(s => s.Status, ShiftStatus.Failed).SetProperty(s => s.FinishedAt, ended), CancellationToken.None);
+                    throw;
+                }
+            });
     }
 
     private async Task<Shift> CollectAsync(Workspace workspace, Shift shift, DateTime now, FetchCache? cache, CancellationToken ct)
@@ -92,13 +105,15 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
                 var reason = NewsFilters.Check(item, now, maxAge, banned, source.RequireAiKeywords,
                     allowUndated: source.Kind == SourceKind.GroundedSearch, out var publishedAt);
                 if (reason == DropReason.None && sites is not null && !SiteRules.Allows(item.Url, sites.AllowedSites, sites.BlockedSites)) reason = DropReason.BlockedSite;
+                var address = UrlCanonicalizer.Canonicalize(item.Url);
+                if (reason == DropReason.None && (address is null || address.Length > 1000)) reason = DropReason.Invalid;
                 if (reason != DropReason.None)
                 {
                     var key = reason.ToString();
                     filtered[key] = filtered.GetValueOrDefault(key) + 1;
                     continue;
                 }
-                accepted.Add(new AcceptedItem(item, UrlCanonicalizer.Canonicalize(item.Url)!, TitleSimilarity.Normalize(item.Title), publishedAt));
+                accepted.Add(new AcceptedItem(item, address!, TitleSimilarity.Normalize(item.Title), publishedAt));
                 kept++;
             }
             runs.Add(new SourceRun(source.Id, source.Name, source.Kind.ToString(), status, items.Count, kept, error, ms));
@@ -113,7 +128,9 @@ public sealed class ShiftRunner(SignalDeskDbContext db, IEnumerable<INewsCollect
         // 3. Merge duplicates with what the last 72 hours already hold, then store.
         var window = TimeSpan.FromHours(o.DedupeWindowHours);
         var since = now - window - maxAge;
-        var recent = await db.NewsItems.Where(n => n.WorkspaceId == workspace.Id && n.PublishedAt >= since).ToListAsync(ct);
+        // Also anything older under the same address: a search result is dated back to its page's real day, and an address is stored only once.
+        var urls = accepted.Select(a => a.CanonicalUrl).Distinct().ToList();
+        var recent = await db.NewsItems.Where(n => n.WorkspaceId == workspace.Id && (n.PublishedAt >= since || urls.Contains(n.CanonicalUrl))).ToListAsync(ct);
         var result = NewsDeduper.Merge(recent, accepted, workspace.Id, shift.Id, now, window, o.TitleSimilarityThreshold);
         db.NewsItems.AddRange(result.Added);
 

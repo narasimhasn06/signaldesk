@@ -180,6 +180,98 @@ public class RadarApiTests(ApiFactory factory)
         Assert.Equal(demo.Runs + 1, after.Single(w => w.Id == demo.Id).Runs);
     }
 
+    // 31 Dec 2026: the search found a page again that had been dated back to its real day, outside the days the duplicate check looked at.
+    // The address is unique, so saving the whole shift failed.
+    [Fact]
+    public async Task A_page_found_again_long_after_its_date_does_not_stop_the_shift()
+    {
+        var owner = await factory.SignedInClientAsync(DemoSeeder.OwnerEmail);
+        (await owner.PostAsync($"/api/workspaces/{DemoSeeder.Dhruvika}/shifts", null)).EnsureSuccessStatusCode();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+        var news = db.NewsItems.Where(n => db.Workspaces.Any(w => w.Id == n.WorkspaceId && w.Slug == DemoSeeder.Dhruvika));
+        var before = await news.CountAsync();
+        Assert.True(before > 0);
+        var dates = await news.ToDictionaryAsync(n => n.Id, n => n.PublishedAt);
+        await news.ExecuteUpdateAsync(x => x.SetProperty(n => n.PublishedAt, DateTime.UtcNow.AddDays(-20)));
+        try
+        {
+            var again = await owner.PostAsync($"/api/workspaces/{DemoSeeder.Dhruvika}/shifts", null);
+            Assert.True(again.IsSuccessStatusCode, await again.Content.ReadAsStringAsync());
+            Assert.True((await again.Content.ReadFromJsonAsync<ShiftBody>())!.ItemsMerged >= before);
+        }
+        finally { foreach (var (id, at) in dates) await db.NewsItems.Where(n => n.Id == id).ExecuteUpdateAsync(x => x.SetProperty(n => n.PublishedAt, at)); }
+    }
+
+    /// <summary>Fails the next saves that would store a shift's result.</summary>
+    private sealed class BadSaves : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public int Left { get; set; }
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData data,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (Left > 0 && data.Context!.ChangeTracker.Entries<Shift>().Any(e => e.State == EntityState.Modified))
+            {
+                Left--;
+                throw new DbUpdateException("See the inner exception.", new InvalidOperationException("the real reason"));
+            }
+            return base.SavingChangesAsync(data, result, ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_shift_that_cannot_be_saved_is_tried_again_at_once_and_later_by_the_backup()
+    {
+        var bad = new BadSaves();
+        using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.ConfigureDbContext<SignalDeskDbContext>(o => o.AddInterceptors(bad))));
+        var morning = app.Services.GetRequiredService<SignalDesk.Api.Content.MorningRun>();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
+        var ws = await db.Workspaces.Where(w => w.Slug == DemoSeeder.Dhruvika).Select(w => w.Id).SingleAsync();
+        var mine = db.Shifts.AsNoTracking().Where(s => s.WorkspaceId == ws && s.Trigger == ShiftTrigger.Schedule);
+        await mine.ExecuteUpdateAsync(x => x.SetProperty(s => s.Trigger, ShiftTrigger.Manual));
+        Task<List<ShiftStatus>> States() => mine.OrderBy(s => s.StartedAt).Select(s => s.Status).ToListAsync();
+
+        // One bad save: the second try delivers, and nothing stays "running".
+        bad.Left = 1;
+        var once = await morning.Start([ws], "n8n");
+        Assert.Empty(once.Errors);
+        Assert.Single(once.Shifts);
+        var states = await States();
+        Assert.Equal(2, states.Count);
+        Assert.Equal(ShiftStatus.Failed, states[0]);
+        Assert.DoesNotContain(states[1], new[] { ShiftStatus.Failed, ShiftStatus.Running });
+
+        // Both tries fail: the real reason is reported, the backup waits ten minutes and then runs it.
+        await mine.ExecuteUpdateAsync(x => x.SetProperty(s => s.Trigger, ShiftTrigger.Manual));
+        bad.Left = 2;
+        Assert.Contains("the real reason", Assert.Single((await morning.Start([ws], "n8n")).Errors));
+        await db.Workspaces.Where(w => w.Id != ws && w.NewsShift).ExecuteUpdateAsync(x => x.SetProperty(w => w.PausedAt, DateTime.UtcNow));
+        try
+        {
+            var options = Microsoft.Extensions.Options.Options.Create(new RadarOptions { TimerEnabled = true, TimeZone = "UTC", DailyAt = DateTime.UtcNow.AddMinutes(-1).ToString("HH:mm") });
+            var timer = new SignalDesk.Api.Content.ShiftTimer(app.Services.GetRequiredService<IServiceScopeFactory>(), options, TimeProvider.System, morning,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<SignalDesk.Api.Content.ShiftTimer>.Instance);
+            await timer.TickAsync(CancellationToken.None);
+            Assert.Equal([ShiftStatus.Failed, ShiftStatus.Failed], await States());
+            var earlier = DateTime.UtcNow.AddMinutes(-11);
+            await mine.ExecuteUpdateAsync(x => x.SetProperty(s => s.StartedAt, earlier));
+            if (earlier.Date != DateTime.UtcNow.Date) return;   // just after midnight UTC the earlier tries belong to yesterday
+            await timer.TickAsync(CancellationToken.None);
+            await timer.TickAsync(CancellationToken.None);
+            Assert.Equal(3, (await States()).Count);
+        }
+        finally { await db.Workspaces.Where(w => w.Id != ws).ExecuteUpdateAsync(x => x.SetProperty(w => w.PausedAt, (DateTime?)null)); }
+    }
+
+    [Fact]
+    public void News_text_is_kept_storable()
+    {
+        Assert.Equal("ab", NewsDeduper.Storable("a\0b"));
+        Assert.Equal("ok 🎬", NewsDeduper.Storable("ok 🎬"));
+        Assert.Equal("cut ", NewsDeduper.Storable("cut 🎬"[..5]));   // a cut through the middle of an emoji
+    }
+
     [Fact]
     public async Task Owner_adds_edits_and_deletes_a_source()
     {

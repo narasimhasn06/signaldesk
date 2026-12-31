@@ -17,6 +17,9 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
 {
     public static readonly TimeSpan CatchUp = TimeSpan.FromHours(3);
 
+    public const int RetryMinutes = 10;
+    public const int MaxTries = 6;
+
     /// <summary>Today's start time in UTC, for the given zone and "HH:mm".</summary>
     public static DateTime DueUtc(DateTime nowUtc, string dailyAt, string timeZone)
     {
@@ -50,12 +53,15 @@ public sealed class ShiftTimer(IServiceScopeFactory scopes, IOptions<RadarOption
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SignalDeskDbContext>();
         if (morning.IsRunning) return;
-        // Per workspace: one that the 06:30 run did not reach, or did not finish, gets its shift here.
+        // Per workspace: one that the 06:30 run did not reach, did not finish, or that failed, gets its shift here. A failed one waits ten minutes
+        // and is left alone after six tries in a day.
+        var justNow = now.AddMinutes(-RetryMinutes);
         var stale = now.AddMinutes(-o.StaleShiftMinutes);
         var dayStart = DueUtc(now, "00:00", o.TimeZone);
         var missing = await db.Workspaces.AsNoTracking()
             .Where(w => w.PausedAt == null && w.NewsShift && !db.Shifts.Any(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart
-                && (s.Status != ShiftStatus.Running || s.StartedAt > stale)))
+                && (s.Status == ShiftStatus.Running ? s.StartedAt > stale : s.Status != ShiftStatus.Failed || s.StartedAt > justNow))
+                && db.Shifts.Count(s => s.WorkspaceId == w.Id && s.Trigger == ShiftTrigger.Schedule && s.StartedAt >= dayStart) < MaxTries)
             .Select(w => w.Id).ToListAsync(ct);
         if (missing.Count > 0) await morning.Start(missing, "timer");
     }

@@ -32,6 +32,13 @@ Newest entry at the top. Each day gets a status note when it is validated.
 
 ## Log
 
+### 31 Dec 2026 — The 06:30 shift failed; the backup delivered at 06:46
+
+- Most likely cause, reproduced in a test: the search found a page again that Echo had dated back to its real day, more than five days ago. The duplicate check looked only at recent days, the address is stored only once, and so saving the whole shift failed. The check now also looks for the same address at any age.
+- The failed shift stayed "running", so the backup waited 15 minutes. A failed shift is now closed at once and tried a second time straight away; if that fails too, the backup tries again every ten minutes or so (six tries a day at most). A failed topic build is tried twice as well.
+- Each workspace runs on its own, so a problem in one can't stop the next. The Telegram message gives the database's real reason.
+- Text the database can't hold (a zero character, half an emoji) is cleaned before saving. **411 automated tests.**
+
 ### 30 Dec 2026 — Last fixes before the 7-day trial
 
 - **What does the second article add?** (raised by the same LinkedIn reader) Another site now confirms a story only when it has a figure, a name, a quote or an answer given to that site that the first page doesn't have, proven to be in its text. A reworded press release earns nothing; own reporting that quotes the release at length keeps its points. Not caught: a rewrite that invents a detail. Side effect: some real but thin reports lose the 25 points too.
