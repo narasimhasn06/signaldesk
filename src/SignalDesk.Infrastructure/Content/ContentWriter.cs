@@ -209,7 +209,7 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             ContentChannel.LinkedIn => ("the LinkedIn post. Keep its \"Sources:\" block, its links and its hashtags exactly as they are. Under 3,000 characters.",
                 "{\"body\":\"...\"}"),
             ContentChannel.Script => ("the spoken Short script: hook, three beats and a call to action separated by blank lines, 120-150 words in total; "
-                + "plus 3-4 on-screen headlines under 45 characters each.", "{\"body\":\"...\",\"lines\":[\"...\"]}"),
+                + "plus on-screen headlines under 45 characters each: exactly one for every paragraph between the hook and the call to action, in the same order.", "{\"body\":\"...\",\"lines\":[\"...\"]}"),
             ContentChannel.YouTube => ("the YouTube title (under 70 characters), description (keep its source links), 8-12 tags and the pinned comment (under 240 characters, no links).",
                 "{\"title\":\"...\",\"body\":\"...\",\"tags\":[\"...\"],\"comment\":\"...\"}"),
             _ => ("the Instagram caption: 2-4 short sentences that name the sources, then its hashtags. Under 2,200 characters; and the pinned comment (under 240 characters, no links).", "{\"body\":\"...\",\"comment\":\"...\"}"),
@@ -293,7 +293,8 @@ public sealed class ContentWriter(GeminiClient gemini, ILogger<ContentWriter> lo
             Script: a 45-60 second Short read aloud, 120-150 words in total across hook, beats and cta (each beat 30-40 words,
             count them). The hook is under 10 words
             and makes people stay: a question the viewer has, or a surprising true fact. Three beats: what happened, why it matters, what to do about it. The cta asks people to follow
-            for more AI news; no numbers in the cta. Headlines: 3 or 4 on-screen lines, each under 45 characters.
+            for more AI news; no numbers in the cta. Headlines: exactly 3 on-screen lines, one for each beat in the same order, each under 45 characters.
+            Each one says what that beat says; none is about the hook or the cta.
             YouTube: title under 70 characters, no clickbait; description 2-3 sentences (Echo adds the source links); 8-12 tags.
             Instagram: caption of 2-4 short sentences that names the sources; 5-8 hashtags.
             Pinned comment: the first comment under the Short and the Reel, under 240 characters. One or two sentences with a true detail

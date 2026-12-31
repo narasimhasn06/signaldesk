@@ -515,7 +515,7 @@ function DraftEditor({ workspace, pack, draft, onSaved }: { workspace: Workspace
         </div>
       )}
       {draft.channel === 'script' && (
-        <label className="block text-sm font-medium">On-screen headlines (one per line)
+        <label className="block text-sm font-medium">On-screen headlines (one per line, one for each middle paragraph)
           <textarea className={`${input} mt-1`} rows={4} value={form.lines} readOnly={ro} onChange={e => setForm(f => ({ ...f, lines: e.target.value }))} />
         </label>
       )}

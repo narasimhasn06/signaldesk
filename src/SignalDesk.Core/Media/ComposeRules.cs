@@ -189,7 +189,8 @@ public static partial class ComposeRules
 
     /// <summary>
     /// The body's beats: its paragraphs, each timed from its first word to the next beat's first word, with the
-    /// on-screen headline for that beat (the script's lines in order; a beat without one gets its first words).
+    /// on-screen headline for that beat (the script's lines in order; with more lines than beats, the ones that fit the spoken words best;
+    /// a beat without one gets its first words).
     /// </summary>
     public static List<Beat> Beats(string bodyText, IReadOnlyList<CaptionWord> bodyWords, IReadOnlyList<string> headlines, double bodyDuration)
     {
@@ -197,6 +198,7 @@ public static partial class ComposeRules
             .Select(p => Regex.Replace(p, @"\s+", " ").Trim()).Where(p => p.Length > 0).ToList();
         if (paragraphs.Count == 0) return [];
         var lines = headlines.Select(h => (h ?? "").Trim()).Where(h => h.Length > 0).ToList();
+        if (lines.Count > paragraphs.Count) lines = BestLines(lines, paragraphs);
         var beats = new List<Beat>();
         var wordIndex = 0;
         var starts = new List<double>();
@@ -212,6 +214,26 @@ public static partial class ComposeRules
             beats.Add(new Beat(i + 1, paragraphs[i], Math.Round(starts[i], 3), Math.Round(Math.Max(end, starts[i] + 0.5), 3), headline, KeyNumber(paragraphs[i])));
         }
         return beats;
+    }
+
+    /// <summary>
+    /// As many lines as there are beats, still in order, sharing the most words with what is said. 30 Dec 2026: four headlines for three beats,
+    /// the first one about the hook, so every card was one beat behind the voice. On a tie the earlier lines stay.
+    /// </summary>
+    private static List<string> BestLines(List<string> lines, List<string> paragraphs)
+    {
+        static HashSet<string> Stems(string s) => [.. Trust.Quotes.Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 2).Select(w => w.Length > 5 ? w[..5] : w)];
+        var said = paragraphs.Select(Stems).ToList();
+        double Fit(int line, int beat) => Stems(lines[line]) is { Count: > 0 } s ? (double)s.Count(said[beat].Contains) / s.Count : 0;
+        // best[l] = the best choice for the beats so far that ends with line l.
+        var best = Enumerable.Range(0, lines.Count).Select(l => (Score: Fit(l, 0), Chosen: new List<int> { l })).ToList();
+        for (var b = 1; b < paragraphs.Count; b++)
+            best = Enumerable.Range(0, lines.Count).Select(l =>
+            {
+                var before = best.Take(l).Where(x => x.Chosen.Count == b).OrderByDescending(x => x.Score).FirstOrDefault();
+                return before.Chosen is null ? (Score: 0d, Chosen: new List<int>()) : (Score: before.Score + Fit(l, b), Chosen: [.. before.Chosen, l]);
+            }).ToList();
+        return [.. best.Where(x => x.Chosen.Count == paragraphs.Count).OrderByDescending(x => x.Score).First().Chosen.Select(i => lines[i])];
     }
 
     public static string FirstWords(string text, int n)

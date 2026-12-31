@@ -86,6 +86,20 @@ public class ComposeRulesTests
         Assert.Equal(3.4, beats[1].End, 3);
     }
 
+    // The Short of 30 Dec 2026: "Anthropic Says Enterprise Was Skipped" stood on the screen during the advice.
+    [Fact]
+    public void With_more_headlines_than_beats_each_card_shows_the_one_that_fits_what_is_said()
+    {
+        const string body = "Users called the undisclosed Umber Finch module spyware. Developer WildVariable caught it running 153 native system queries and building a 136-field report.\n\n"
+            + "Anthropic says the fraud-prevention test never read chats, and skipped team and enterprise accounts.\n\nKeep personal AI desktop apps off sensitive machines, and audit what local tools can query today.";
+        string[] Cards(params string[] lines) => [.. ComposeRules.Beats(body, [], lines, 40).Select(b => b.Headline)];
+        string[] right = ["153 System Queries, 136 Data Fields", "Anthropic Says Enterprise Was Skipped", "Audit Your Desktop AI Apps Today"];
+        Assert.Equal(right, Cards(["Claude Desktop Scanner Removed", .. right]));
+        Assert.Equal(right, Cards([.. right, "Follow for more"]));
+        Assert.Equal(right, Cards(right));
+        Assert.Equal(["One", "Two", "Three"], Cards("One", "Two", "Three", "Four"));   // nothing fits: in order, as before
+    }
+
     [Fact]
     public void Key_numbers_and_headline_sizes()
     {

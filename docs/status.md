@@ -40,7 +40,8 @@ Newest entry at the top. Each day gets a status note when it is validated.
 - Text the database can't hold (a zero character, half an emoji) is cleaned before saving.
 - A source that isn't sure stays unsure: "The FBI is reportedly investigating" had become "The FBI is investigating". Code now keeps the source's own words when a fact drops such a word, and the writers and the fact-check have the same rule.
 - The first draft of the day came back with five objections, each with the right sentence beside it, and left the pasting to the owner. The final editor now gives finished replacement words; Echo puts them in, changes nothing else, and has the draft checked again. Only objections without such words go to the writer.
-- The editor sees which part is the title, the text and the comment to pin (it had read the comment as text after the hashtags). For a story that suits LinkedIn only, problems in the unused video texts no longer count against "Ready". **416 automated tests.**
+- The editor sees which part is the title, the text and the comment to pin (it had read the comment as text after the hashtags). For a story that suits LinkedIn only, problems in the unused video texts no longer count against "Ready".
+- The Short's cards ran one beat behind the voice: the script had four headlines for three beats, the first about the hook. The writer now gives one headline per beat, and with more than that Echo picks the ones that fit what is said. **417 automated tests.**
 
 ### 30 Dec 2026 — Last fixes before the 7-day trial
 
